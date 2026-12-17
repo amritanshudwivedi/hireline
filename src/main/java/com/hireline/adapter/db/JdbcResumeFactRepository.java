@@ -18,15 +18,18 @@ class JdbcResumeFactRepository implements ResumeFactRepository {
         this.jdbc = jdbc;
     }
 
-    /** Callers run this inside a transaction together with the candidate status update. */
+    /**
+     * ON CONFLICT DO NOTHING: if two jobs read the same new criterion at once, the first answer stays.
+     * Callers run this inside a transaction together with the score and candidate status.
+     */
     @Override
-    public void replaceAll(long candidateId, List<ResumeFact> facts) {
-        jdbc.sql("DELETE FROM resume_fact WHERE candidate_id = :candidateId").param("candidateId", candidateId).update();
+    public void addMissing(long candidateId, List<ResumeFact> facts) {
         for (ResumeFact fact : facts) {
             jdbc.sql("""
                     INSERT INTO resume_fact (candidate_id, criterion, match, value, evidence_quote,
                                              quote_verified, prompt_version, model)
                     VALUES (:candidateId, :criterion, :match, :value, :quote, :verified, :promptVersion, :model)
+                    ON CONFLICT (candidate_id, criterion) DO NOTHING
                     """)
                     .param("candidateId", candidateId)
                     .param("criterion", fact.criterion())

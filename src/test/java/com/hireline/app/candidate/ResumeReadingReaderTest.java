@@ -76,7 +76,7 @@ class ResumeReadingReaderTest {
 
     @Test
     void inputListsOnlyCriterionNamesWithIds() {
-        String input = ExtractResumeFacts.input(List.of("B2B sales", "CRM"), "resume text");
+        String input = ScreenCandidate.input(List.of("B2B sales", "CRM"), "resume text");
 
         assertThat(input).startsWith("Criteria:\nC1: B2B sales\nC2: CRM\n").contains("resume text")
                 .doesNotContain("MUST").doesNotContain("weight");

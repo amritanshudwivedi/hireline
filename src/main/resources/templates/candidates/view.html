@@ -19,6 +19,40 @@
     Reading failed: <span th:text="${candidate.aiFactsError()}">error</span>
 </p>
 
+<th:block th:if="${score != null}">
+    <h2>Score <span th:text="${#numbers.formatDecimal(score.score(), 1, 1)}">78.8</span> / 100</h2>
+    <p th:if="${score.mustHavesMet()}" class="ok">✓ All must-haves met.</p>
+    <p th:unless="${score.mustHavesMet()}" class="problems">
+        ✗ Missing must-haves: <span th:text="${#strings.listJoin(score.missingMustHaves(), ', ')}">x</span>.
+        Ranked below everyone who has them all.
+    </p>
+    <p class="muted">
+        Scored by code against approved profile v<span th:text="${approvedProfile.version()}">1</span>:
+        YES earns the full weight, PARTIAL half, NO or an unverified quote nothing.
+        Score = points ÷ total weight × 100. A must-have is met only by a YES.
+    </p>
+    <table>
+        <tr><th>Criterion</th><th>Importance</th><th>Weight</th><th>Match</th><th>Points</th><th></th></tr>
+        <tr th:each="line : ${score.lines()}">
+            <td th:text="${line.criterion()}">criterion</td>
+            <td th:text="${line.importance().name() == 'MUST'} ? 'Must-have' : 'Nice-to-have'">MUST</td>
+            <td th:text="${line.weight()}">8</td>
+            <td th:text="${line.match()} ?: '—'">YES</td>
+            <td th:text="${#numbers.formatDecimal(line.points(), 1, 1)}">8.0</td>
+            <td class="muted" th:text="${line.note()}">note</td>
+        </tr>
+        <tfoot>
+        <tr>
+            <td colspan="2">Total</td>
+            <td th:text="${#aggregates.sum(score.lines().![weight()])}">40</td>
+            <td></td>
+            <td th:text="${#numbers.formatDecimal(#aggregates.sum(score.lines().![points()]), 1, 1)}">31.5</td>
+            <td></td>
+        </tr>
+        </tfoot>
+    </table>
+</th:block>
+
 <th:block th:unless="${facts.isEmpty()}">
     <h2>What the resume shows</h2>
     <p class="muted">

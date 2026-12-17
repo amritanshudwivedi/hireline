@@ -6,6 +6,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import com.hireline.app.InvalidInputException;
+import com.hireline.app.candidate.ScreenCandidate;
+import com.hireline.core.port.CandidateRepository;
 import com.hireline.core.port.GoalRepository;
 import com.hireline.core.port.RoleProfileRepository;
 import com.hireline.core.profile.ProfileDraft;
@@ -21,11 +23,16 @@ public class ReviewRoleProfile {
 
     private final GoalRepository goals;
     private final RoleProfileRepository profiles;
+    private final CandidateRepository candidates;
+    private final ScreenCandidate screener;
     private final TransactionTemplate tx;
 
-    public ReviewRoleProfile(GoalRepository goals, RoleProfileRepository profiles, TransactionTemplate tx) {
+    public ReviewRoleProfile(GoalRepository goals, RoleProfileRepository profiles, CandidateRepository candidates,
+                             ScreenCandidate screener, TransactionTemplate tx) {
         this.goals = goals;
         this.profiles = profiles;
+        this.candidates = candidates;
+        this.screener = screener;
         this.tx = tx;
     }
 
@@ -46,6 +53,8 @@ public class ReviewRoleProfile {
             throw new InvalidInputException("Enter your name to approve.");
         }
         profiles.approve(currentDraft(goalId).id(), approvedBy.strip());
+        // The bar changed: re-score everyone against it. Only criteria never read before need the AI.
+        candidates.findByGoal(goalId).forEach(candidate -> screener.screenInBackground(candidate.id()));
     }
 
     /** Copies the approved version into a new draft. If a draft already exists, returns it. */

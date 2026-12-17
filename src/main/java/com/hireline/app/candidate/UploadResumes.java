@@ -16,13 +16,11 @@ import com.hireline.core.port.ResumeTextExtractor;
 import com.hireline.core.port.RoleProfileRepository;
 import com.hireline.core.port.StageEventRepository;
 import com.hireline.core.port.UnreadableResumeException;
-import com.hireline.core.profile.Criterion;
-import com.hireline.core.profile.RoleProfile;
 import com.hireline.core.resume.ContactDetails;
 
 /**
  * Recruiter uploads resumes for a goal. Each readable file becomes a candidate at APPLIED,
- * then the AI reads it in the background. Unreadable files are reported, not fatal.
+ * then it is read by the AI and scored in the background. Unreadable files are reported, not fatal.
  */
 @Service
 public class UploadResumes {
@@ -34,18 +32,18 @@ public class UploadResumes {
     private final FileStore fileStore;
     private final CandidateRepository candidates;
     private final StageEventRepository stageEvents;
-    private final ExtractResumeFacts factExtractor;
+    private final ScreenCandidate screener;
     private final TransactionTemplate tx;
 
     public UploadResumes(RoleProfileRepository profiles, ResumeTextExtractor textExtractor, FileStore fileStore,
                          CandidateRepository candidates, StageEventRepository stageEvents,
-                         ExtractResumeFacts factExtractor, TransactionTemplate tx) {
+                         ScreenCandidate screener, TransactionTemplate tx) {
         this.profiles = profiles;
         this.textExtractor = textExtractor;
         this.fileStore = fileStore;
         this.candidates = candidates;
         this.stageEvents = stageEvents;
-        this.factExtractor = factExtractor;
+        this.screener = screener;
         this.tx = tx;
     }
 
@@ -58,8 +56,9 @@ public class UploadResumes {
 
     public Result upload(long goalId, List<ResumeFile> files) {
         // Design rule 3: nobody is judged against a bar a recruiter has not approved.
-        RoleProfile profile = profiles.findLatestApproved(goalId).orElseThrow(() -> new InvalidInputException(
-                "Approve the role profile before uploading resumes."));
+        if (profiles.findLatestApproved(goalId).isEmpty()) {
+            throw new InvalidInputException("Approve the role profile before uploading resumes.");
+        }
         List<ResumeFile> chosen = files.stream().filter(f -> f.content().length > 0 || !f.name().isBlank()).toList();
         if (chosen.isEmpty()) {
             throw new InvalidInputException("Choose at least one resume file.");
@@ -67,8 +66,6 @@ public class UploadResumes {
         if (chosen.size() > MAX_FILES) {
             throw new InvalidInputException("Upload at most " + MAX_FILES + " resumes at a time.");
         }
-        List<String> criteria = profile.criteria().stream().map(Criterion::name).toList();
-
         List<String> problems = new ArrayList<>();
         int uploaded = 0;
         for (ResumeFile file : chosen) {
@@ -86,7 +83,7 @@ public class UploadResumes {
                 stageEvents.record(created.id(), null, Stage.APPLIED, Actor.RECRUITER, "Resume uploaded");
                 return created;
             });
-            factExtractor.extractInBackground(candidate.id(), criteria);
+            screener.screenInBackground(candidate.id());
             uploaded++;
         }
         return new Result(uploaded, problems);

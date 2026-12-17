@@ -30,6 +30,8 @@ import com.hireline.core.profile.RoleProfile;
 @Controller
 class GoalController {
 
+    static final int PAGE_SIZE = 20;
+
     private final CreateGoal createGoal;
     private final ReviewRoleProfile review;
     private final GoalRepository goals;
@@ -77,10 +79,11 @@ class GoalController {
     }
 
     @GetMapping("/goals/{id}")
-    String view(@PathVariable long id, Model model) {
+    String view(@PathVariable long id, @RequestParam(defaultValue = "1") int page, Model model) {
         HiringGoal goal = goal(id);
         RoleProfile profile = profiles.findLatest(id).orElse(null);
         ProfileForm form = profile != null && !profile.isApproved() ? ProfileForm.from(goal, profile) : null;
+        addCandidates(id, page, model);
         return render(goal, profile, form, List.of(), null, model);
     }
 
@@ -99,16 +102,16 @@ class GoalController {
             return "redirect:/goals/" + id;
         } catch (InvalidInputException e) {
             form.removeEmptyRows();
+            addCandidates(id, 1, model);
             return render(goal(id), profiles.findLatest(id).orElse(null), form, e.problems(), approvedBy, model);
         }
     }
 
-    /** Just the candidate list, for the goal page to refresh while the AI reads resumes. */
+    /** Just the ranked list (one page), for the goal page to refresh while the AI reads resumes. */
     @GetMapping("/goals/{id}/candidates")
-    String candidateList(@PathVariable long id, Model model) {
+    String candidateList(@PathVariable long id, @RequestParam(defaultValue = "1") int page, Model model) {
         goal(id);
-        model.addAttribute("candidates", candidates.findByGoal(id));
-        model.addAttribute("goalId", id);
+        addCandidates(id, page, model);
         return "goals/view :: candidateList";
     }
 
@@ -126,11 +129,27 @@ class GoalController {
         model.addAttribute("form", form);
         model.addAttribute("problems", problems);
         model.addAttribute("approvedBy", approvedBy);
-        // Candidates section: resumes are read against the latest approved version, even while a newer draft exists.
-        model.addAttribute("approvedProfile", profiles.findLatestApproved(goal.id()).orElse(null));
-        model.addAttribute("candidates", candidates.findByGoal(goal.id()));
-        model.addAttribute("goalId", goal.id());
         return "goals/view";
+    }
+
+    /**
+     * One page of the ranking against the latest approved version (even while a newer draft exists).
+     * Out-of-range page numbers are clamped.
+     */
+    private void addCandidates(long goalId, int page, Model model) {
+        RoleProfile approved = profiles.findLatestApproved(goalId).orElse(null);
+        int total = candidates.countByGoal(goalId);
+        int pageCount = Math.max(1, (total + PAGE_SIZE - 1) / PAGE_SIZE);
+        int current = Math.clamp(page, 1, pageCount);
+        int offset = (current - 1) * PAGE_SIZE;
+        model.addAttribute("goalId", goalId);
+        model.addAttribute("approvedProfile", approved);
+        model.addAttribute("ranked", approved == null ? List.of()
+                : candidates.findRanked(goalId, approved.version(), PAGE_SIZE, offset));
+        model.addAttribute("total", total);
+        model.addAttribute("page", current);
+        model.addAttribute("pageCount", pageCount);
+        model.addAttribute("offset", offset);
     }
 
     private HiringGoal goal(long id) {

@@ -144,13 +144,26 @@
 
     <!-- Also served alone by GET /goals/{id}/candidates, so the script below can refresh just this part. -->
     <div id="candidate-list" th:fragment="candidateList"
-         th:with="reading=${candidates.?[aiFactsStatus().name() == 'EXTRACTING'].size() > 0}"
-         th:attr="data-reading=${reading},data-refresh-url=@{/goals/{id}/candidates(id=${goalId})}">
-        <table th:unless="${candidates.isEmpty()}">
-            <tr><th>Name</th><th>Email</th><th>Stage</th><th>AI reading</th></tr>
-            <tr th:each="c : ${candidates}">
-                <td><a th:href="@{/candidates/{id}(id=${c.id()})}" th:text="${c.name()}">name</a></td>
-                <td th:text="${c.email()} ?: '—'">email</td>
+         th:with="reading=${ranked.?[candidate().aiFactsStatus().name() == 'EXTRACTING'].size() > 0}"
+         th:attr="data-reading=${reading},data-refresh-url=@{/goals/{id}/candidates(id=${goalId},page=${page})}">
+        <p class="muted" th:unless="${ranked.isEmpty()}">
+            Ranked against approved profile v<span th:text="${approvedProfile.version()}">1</span>:
+            everyone with all must-haves first, then by score.
+        </p>
+        <table th:unless="${ranked.isEmpty()}">
+            <tr><th>#</th><th>Name</th><th>Score</th><th>Must-haves</th><th>Stage</th><th>AI reading</th></tr>
+            <tr th:each="r, s : ${ranked}" th:with="c=${r.candidate()}, score=${r.score()}">
+                <td th:text="${score != null ? offset + s.index + 1 : '—'}">1</td>
+                <td>
+                    <a th:href="@{/candidates/{id}(id=${c.id()})}" th:text="${c.name()}">name</a>
+                    <div class="muted" th:text="${c.email()}">email</div>
+                </td>
+                <td th:text="${score != null ? #numbers.formatDecimal(score.score(), 1, 1) : '—'}">78.8</td>
+                <td th:if="${score == null}">—</td>
+                <td th:if="${score != null and score.mustHavesMet()}" class="ok">✓ all</td>
+                <td th:if="${score != null and !score.mustHavesMet()}" class="problems"
+                    th:title="${#strings.listJoin(score.missingMustHaves(), ', ')}"
+                    th:text="|✗ ${score.missingMustHaves().size()} missing|">✗ 1 missing</td>
                 <td th:text="${c.stage()}">APPLIED</td>
                 <td th:switch="${c.aiFactsStatus().name()}">
                     <span th:case="'EXTRACTING'" class="badge">reading…</span>
@@ -159,6 +172,11 @@
                 </td>
             </tr>
         </table>
+        <p class="pager" th:if="${pageCount > 1}">
+            <a th:if="${page > 1}" th:href="@{/goals/{id}(id=${goalId},page=${page - 1})} + '#candidates'">← Previous</a>
+            <span th:text="|${offset + 1}–${offset + ranked.size()} of ${total}|">1–20 of 57</span>
+            <a th:if="${page < pageCount}" th:href="@{/goals/{id}(id=${goalId},page=${page + 1})} + '#candidates'">Next →</a>
+        </p>
         <p class="muted" th:if="${reading}">The AI is reading resumes…</p>
     </div>
     <script>

@@ -9,18 +9,23 @@ import java.util.Optional;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+
 import com.hireline.core.candidate.AiFactsStatus;
 import com.hireline.core.candidate.Candidate;
 import com.hireline.core.candidate.Stage;
 import com.hireline.core.port.CandidateRepository;
+import com.hireline.core.scoring.RankedCandidate;
 
 @Repository
 class JdbcCandidateRepository implements CandidateRepository {
 
     private final JdbcClient jdbc;
+    private final ObjectMapper json;
 
-    JdbcCandidateRepository(JdbcClient jdbc) {
+    JdbcCandidateRepository(JdbcClient jdbc, ObjectMapper json) {
         this.jdbc = jdbc;
+        this.json = json;
     }
 
     @Override
@@ -50,6 +55,44 @@ class JdbcCandidateRepository implements CandidateRepository {
                 .param("goalId", goalId)
                 .query(this::map)
                 .list();
+    }
+
+    /**
+     * The ranking rule lives in this ORDER BY, so paging is done by the database:
+     * must-haves met first, then score; not yet scored last; ties by upload order.
+     */
+    @Override
+    public List<RankedCandidate> findRanked(long goalId, int profileVersion, int limit, int offset) {
+        return jdbc.sql("""
+                SELECT c.*, s.score, s.must_haves_met, s.breakdown
+                FROM candidate c
+                LEFT JOIN resume_score s ON s.candidate_id = c.id AND s.profile_version = :version
+                WHERE c.goal_id = :goalId
+                ORDER BY s.must_haves_met DESC NULLS LAST, s.score DESC NULLS LAST, c.id
+                LIMIT :limit OFFSET :offset
+                """)
+                .param("goalId", goalId)
+                .param("version", profileVersion)
+                .param("limit", limit)
+                .param("offset", offset)
+                .query((rs, row) -> new RankedCandidate(map(rs, row),
+                        rs.getString("breakdown") == null ? null : ScoreJson.read(json, rs)))
+                .list();
+    }
+
+    @Override
+    public int countByGoal(long goalId) {
+        return jdbc.sql("SELECT count(*) FROM candidate WHERE goal_id = :goalId")
+                .param("goalId", goalId)
+                .query(Integer.class)
+                .single();
+    }
+
+    @Override
+    public void markFactsExtracting(long id) {
+        jdbc.sql("UPDATE candidate SET ai_facts_status = 'EXTRACTING', ai_facts_error = NULL WHERE id = :id")
+                .param("id", id)
+                .update();
     }
 
     @Override

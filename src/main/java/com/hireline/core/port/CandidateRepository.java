@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Optional;
 
 import com.hireline.core.candidate.Candidate;
+import com.hireline.core.scoring.RankedCandidate;
 
 public interface CandidateRepository {
 
@@ -14,6 +15,17 @@ public interface CandidateRepository {
 
     /** Newest first. */
     List<Candidate> findByGoal(long goalId);
+
+    /**
+     * The ranking: all must-haves met first, then highest score; candidates without a score
+     * against this profile version come last. One page of it.
+     */
+    List<RankedCandidate> findRanked(long goalId, int profileVersion, int limit, int offset);
+
+    int countByGoal(long goalId);
+
+    /** The AI is reading (again), e.g. for a criterion added in a new profile version. */
+    void markFactsExtracting(long id);
 
     void markFactsDone(long id, String name);
 

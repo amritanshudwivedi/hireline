@@ -21,6 +21,9 @@ import com.hireline.core.candidate.Candidate;
 import com.hireline.core.port.CandidateRepository;
 import com.hireline.core.port.GoalRepository;
 import com.hireline.core.port.ResumeFactRepository;
+import com.hireline.core.port.ResumeScoreRepository;
+import com.hireline.core.port.RoleProfileRepository;
+import com.hireline.core.profile.RoleProfile;
 
 /** Resume upload (on the goal page) and the candidate page. */
 @Controller
@@ -30,13 +33,17 @@ class CandidateController {
     private final GoalRepository goals;
     private final CandidateRepository candidates;
     private final ResumeFactRepository facts;
+    private final ResumeScoreRepository scores;
+    private final RoleProfileRepository profiles;
 
     CandidateController(UploadResumes uploadResumes, GoalRepository goals, CandidateRepository candidates,
-                        ResumeFactRepository facts) {
+                        ResumeFactRepository facts, ResumeScoreRepository scores, RoleProfileRepository profiles) {
         this.uploadResumes = uploadResumes;
         this.goals = goals;
         this.candidates = candidates;
         this.facts = facts;
+        this.scores = scores;
+        this.profiles = profiles;
     }
 
     @PostMapping("/goals/{goalId}/candidates")
@@ -65,6 +72,9 @@ class CandidateController {
         model.addAttribute("candidate", candidate);
         model.addAttribute("goal", goals.find(candidate.goalId()).orElseThrow());
         model.addAttribute("facts", facts.findByCandidate(id));
+        RoleProfile approved = profiles.findLatestApproved(candidate.goalId()).orElse(null);
+        model.addAttribute("approvedProfile", approved);
+        model.addAttribute("score", approved == null ? null : scores.find(id, approved.version()).orElse(null));
         return "candidates/view";
     }
 
