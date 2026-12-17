@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="utf-8">
+    <title>HireLine · Goal</title>
+    <link rel="stylesheet" href="/app.css">
+    <!-- Simple polling while the AI drafts in the background. -->
+    <meta th:if="${goal.draftStatus().name() == 'DRAFTING'}" http-equiv="refresh" content="2">
+</head>
+<body>
+<p><a href="/goals">← Goals</a></p>
+<h1 th:text="${goal.role()} ?: 'New hiring goal'">Role</h1>
+<p class="muted">Goal as written: “<span th:text="${goal.rawText()}">text</span>”</p>
+
+<p th:if="${goal.draftStatus().name() == 'DRAFTING'}">The AI is drafting a role profile…</p>
+<p th:if="${goal.draftStatus().name() == 'FAILED'}" class="problems">
+    Drafting failed: <span th:text="${goal.draftError()}">error</span>
+</p>
+
+<div th:unless="${goal.draftAssumptions().isEmpty()}" class="assumptions">
+    <b>The AI assumed:</b>
+    <ul><li th:each="a : ${goal.draftAssumptions()}" th:text="${a}">assumption</li></ul>
+    <span class="muted">If any of this is wrong, correct the profile below before approving.</span>
+</div>
+
+<th:block th:if="${profile != null}">
+    <h2>
+        Role profile v<span th:text="${profile.version()}">1</span>
+        <span th:if="${profile.isApproved()}" class="badge approved">approved</span>
+        <span th:unless="${profile.isApproved()}" class="badge">draft</span>
+    </h2>
+    <p class="muted">
+        From the AI draft by model <code th:text="${profile.model()}">fake</code>,
+        prompt <code th:text="${profile.promptVersion()}">v1</code>.
+    </p>
+
+    <!-- Approved: read-only. Changing it means a new version. -->
+    <th:block th:if="${profile.isApproved()}">
+        <p>Approved by <b th:text="${profile.approvedBy()}">name</b>
+            at <span th:text="${profile.approvedAt()}">time</span>.</p>
+        <p>Target: <b th:text="${goal.targetHires()}">20</b> hires
+            <span th:if="${goal.deadline()}">by <b th:text="${goal.deadline()}">date</b></span></p>
+        <table>
+            <tr><th>Criterion</th><th>Importance</th><th>Weight</th><th>Why</th></tr>
+            <tr th:each="c : ${profile.criteria()}">
+                <td th:text="${c.name()}">name</td>
+                <td th:text="${c.importance().name() == 'MUST'} ? 'Must-have' : 'Nice-to-have'">MUST</td>
+                <td th:text="${c.weight()}">5</td>
+                <td class="muted" th:text="${c.reason()}">reason</td>
+            </tr>
+        </table>
+        <form method="post" th:action="@{/goals/{id}/profile/new-version(id=${goal.id()})}">
+            <button>Edit (start version <span th:text="${profile.version() + 1}">2</span>)</button>
+        </form>
+    </th:block>
+
+    <!-- Draft: editable. -->
+    <form th:if="${form != null}" method="post" th:action="@{/goals/{id}/profile(id=${goal.id()})}" th:object="${form}">
+        <ul class="problems" th:unless="${problems.isEmpty()}">
+            <li th:each="p : ${problems}" th:text="${p}">problem</li>
+        </ul>
+        <label>Role <input th:field="*{role}" size="40"></label>
+        <label>Target hires <input type="number" min="1" th:field="*{targetHires}"></label>
+        <label>Deadline <input type="date" th:field="*{deadline}"></label>
+
+        <table>
+            <thead>
+            <tr><th>Criterion</th><th>Importance</th><th>Weight (1–10)</th><th>Why</th><th></th></tr>
+            </thead>
+            <tbody id="criteria-rows" th:attr="data-next-index=*{criteria.size()}">
+            <tr th:each="row, s : *{criteria}">
+                <td><input th:field="*{criteria[__${s.index}__].name}" size="30"></td>
+                <td>
+                    <select th:field="*{criteria[__${s.index}__].importance}">
+                        <option value="MUST">Must-have</option>
+                        <option value="NICE">Nice-to-have</option>
+                    </select>
+                </td>
+                <td><input type="number" min="1" max="10" th:field="*{criteria[__${s.index}__].weight}"></td>
+                <td><input th:field="*{criteria[__${s.index}__].reason}" size="40"></td>
+                <td><button type="button" class="remove-row">Remove</button></td>
+            </tr>
+            </tbody>
+        </table>
+        <p><button type="button" id="add-row">+ Add criterion</button></p>
+
+        <!-- Blank row used by "+ Add criterion". ROW_INDEX is replaced with the next free index. -->
+        <template id="new-row">
+            <tr>
+                <td><input name="criteria[ROW_INDEX].name" size="30"></td>
+                <td>
+                    <select name="criteria[ROW_INDEX].importance">
+                        <option value="MUST">Must-have</option>
+                        <option value="NICE" selected>Nice-to-have</option>
+                    </select>
+                </td>
+                <td><input type="number" min="1" max="10" name="criteria[ROW_INDEX].weight"></td>
+                <td><input name="criteria[ROW_INDEX].reason" size="40"></td>
+                <td><button type="button" class="remove-row">Remove</button></td>
+            </tr>
+        </template>
+        <script>
+            // Add/remove criterion rows in the browser. Indexes only need to be unique:
+            // gaps left by removed rows are fine, the server skips empty rows.
+            const rows = document.getElementById('criteria-rows');
+            let nextIndex = Number(rows.dataset.nextIndex);
+            document.getElementById('add-row').addEventListener('click', () => {
+                const html = document.getElementById('new-row').innerHTML.replaceAll('ROW_INDEX', nextIndex++);
+                rows.insertAdjacentHTML('beforeend', html);
+                rows.lastElementChild.querySelector('input').focus();
+            });
+            rows.addEventListener('click', event => {
+                if (event.target.matches('.remove-row')) {
+                    event.target.closest('tr').remove();
+                }
+            });
+        </script>
+
+        <button name="action" value="save">Save draft</button>
+        <p>
+            <label>Your name <input name="approvedBy" th:value="${approvedBy}"></label>
+            <button name="action" value="approve">Save and approve</button>
+        </p>
+    </form>
+</th:block>
+</body>
+</html>

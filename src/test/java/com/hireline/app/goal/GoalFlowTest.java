@@ -1,0 +1,169 @@
+package com.hireline.app.goal;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
+
+import java.time.Duration;
+import java.time.LocalDate;
+import java.util.List;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.client.TestRestTemplate;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpStatus;
+import org.springframework.util.LinkedMultiValueMap;
+
+import com.hireline.PostgresTestConfig;
+import com.hireline.app.InvalidInputException;
+import com.hireline.core.goal.DraftStatus;
+import com.hireline.core.goal.HiringGoal;
+import com.hireline.core.port.GoalRepository;
+import com.hireline.core.port.RoleProfileRepository;
+import com.hireline.core.profile.Criterion;
+import com.hireline.core.profile.Importance;
+import com.hireline.core.profile.ProfileDraft;
+import com.hireline.core.profile.RoleProfile;
+
+/** Phase 2 end to end: plain words → background AI draft (FakeLlmClient) → edit → approve → new version. */
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@Import(PostgresTestConfig.class)
+class GoalFlowTest {
+
+    @Autowired CreateGoal createGoal;
+    @Autowired ReviewRoleProfile review;
+    @Autowired GoalRepository goals;
+    @Autowired RoleProfileRepository profiles;
+    @Autowired TestRestTemplate http;
+
+    @Test
+    void aiDraftsInBackgroundThenRecruiterEditsApprovesAndRevises() {
+        long id = createdAndDrafted("Hire 20 SDRs for our B2B SaaS team by end of March");
+
+        HiringGoal goal = goals.find(id).orElseThrow();
+        assertThat(goal.role()).isEqualTo("Sales Development Representative");
+        assertThat(goal.targetHires()).isEqualTo(20);
+        assertThat(goal.draftAssumptions()).contains("No region given, so no location criterion.");
+
+        RoleProfile v1 = profiles.findLatest(id).orElseThrow();
+        assertThat(v1.version()).isEqualTo(1);
+        assertThat(v1.isApproved()).isFalse();
+        assertThat(v1.model()).isEqualTo("fake");
+        assertThat(v1.promptVersion()).isEqualTo("v2");
+        assertThat(v1.criteria()).hasSize(6);
+
+        // Recruiter lowers the target and drops the last criterion, then approves.
+        List<Criterion> edited = v1.criteria().subList(0, 5);
+        review.saveDraft(id, new ProfileDraft("SDR", 15, LocalDate.of(2027, 4, 30), edited));
+        review.approve(id, "Alex Recruiter");
+
+        RoleProfile approved = profiles.findLatest(id).orElseThrow();
+        assertThat(approved.approvedBy()).isEqualTo("Alex Recruiter");
+        assertThat(approved.criteria()).isEqualTo(edited);
+        assertThat(goals.find(id).orElseThrow().targetHires()).isEqualTo(15);
+
+        // Approved versions never change.
+        assertThatThrownBy(() -> review.saveDraft(id, new ProfileDraft("SDR", 15, null, edited)))
+                .isInstanceOf(InvalidInputException.class)
+                .hasMessageContaining("approved");
+
+        // Editing again opens v2 as a copy; v1 stays approved.
+        RoleProfile v2 = review.startNewVersion(id);
+        assertThat(v2.version()).isEqualTo(2);
+        assertThat(v2.isApproved()).isFalse();
+        assertThat(v2.criteria()).isEqualTo(edited);
+        assertThat(review.startNewVersion(id).id()).isEqualTo(v2.id()); // only one draft at a time
+    }
+
+    @Test
+    void invalidEditIsRejectedWithEveryProblem() {
+        long id = createdAndDrafted("Hire 5 account executives");
+
+        assertThatThrownBy(() -> review.saveDraft(id, new ProfileDraft("", 5, null,
+                List.of(new Criterion("CRM", Importance.NICE, 12, "")))))
+                .isInstanceOf(InvalidInputException.class)
+                .satisfies(e -> assertThat(((InvalidInputException) e).problems()).hasSize(3));
+    }
+
+    @Test
+    void approveNeedsAName() {
+        long id = createdAndDrafted("Hire 3 sales managers");
+
+        assertThatThrownBy(() -> review.approve(id, "  ")).isInstanceOf(InvalidInputException.class);
+    }
+
+    @Test
+    void formBindsCriteriaRowsAndApproves() {
+        long id = createdAndDrafted("Hire 10 SDRs");
+
+        var form = new LinkedMultiValueMap<String, String>();
+        form.add("role", "SDR");
+        form.add("targetHires", "10");
+        form.add("deadline", "2027-06-30");
+        form.add("criteria[0].name", "Cold calling");
+        form.add("criteria[0].importance", "MUST");
+        form.add("criteria[0].weight", "9");
+        form.add("criteria[0].reason", "Daily work");
+        // criteria[1] was removed in the browser: the gap must not matter.
+        form.add("criteria[2].name", "CRM tools");
+        form.add("criteria[2].importance", "NICE");
+        form.add("criteria[2].weight", "3");
+        form.add("criteria[3].name", "");            // added but left empty: skipped
+        form.add("criteria[3].importance", "NICE");
+        form.add("action", "approve");
+        form.add("approvedBy", "Alex Recruiter");
+
+        var response = http.postForEntity("/goals/" + id + "/profile", form, String.class);
+
+        // The test client follows the redirect back to the goal page.
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(response.getBody()).contains("Approved by").doesNotContain("class=\"problems\"");
+        RoleProfile approved = profiles.findLatest(id).orElseThrow();
+        assertThat(approved.isApproved()).isTrue();
+        assertThat(approved.criteria()).containsExactly(
+                new Criterion("Cold calling", Importance.MUST, 9, "Daily work"),
+                new Criterion("CRM tools", Importance.NICE, 3, ""));
+        assertThat(goals.find(id).orElseThrow().deadline()).isEqualTo(LocalDate.of(2027, 6, 30));
+    }
+
+    @Test
+    void rowWithoutNameIsReportedNotDropped() {
+        long id = createdAndDrafted("Hire 2 SDRs");
+
+        var form = new LinkedMultiValueMap<String, String>();
+        form.add("role", "SDR");
+        form.add("targetHires", "2");
+        form.add("criteria[0].name", "Cold calling");
+        form.add("criteria[0].importance", "MUST");
+        form.add("criteria[0].weight", "9");
+        form.add("criteria[1].name", "");
+        form.add("criteria[1].importance", "NICE");
+        form.add("criteria[1].weight", "5");
+        form.add("action", "save");
+
+        String page = http.postForObject("/goals/" + id + "/profile", form, String.class);
+
+        assertThat(page).contains("Criterion 2 needs a name.");
+        assertThat(profiles.findLatest(id).orElseThrow().criteria()).hasSize(6); // draft unchanged
+    }
+
+    @Test
+    void goalPageShowsTheDraftForm() {
+        long id = createdAndDrafted("Hire 20 SDRs");
+
+        String page = http.getForObject("/goals/" + id, String.class);
+
+        assertThat(page).contains("B2B sales experience").contains("Save and approve")
+                .contains("The AI assumed:").contains("No region given, so no location criterion.")
+                .contains("criteria[5].name").doesNotContain("criteria[6].name"); // 6 AI rows, no padding
+    }
+
+    private long createdAndDrafted(String text) {
+        long id = createGoal.create(text).id();
+        await().atMost(Duration.ofSeconds(10))
+                .until(() -> goals.find(id).orElseThrow().draftStatus() == DraftStatus.READY);
+        return id;
+    }
+}

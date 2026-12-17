@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="utf-8">
+    <title>HireLine · New goal</title>
+    <link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<p><a href="/goals">← Goals</a></p>
+<h1>New hiring goal</h1>
+<p class="muted">Describe it in plain words. The AI drafts a role profile; you review and approve it.</p>
+
+<ul class="problems" th:if="${problems}">
+    <li th:each="p : ${problems}" th:text="${p}">problem</li>
+</ul>
+
+<form method="post" action="/goals">
+    <textarea name="rawText" rows="4" maxlength="2000"
+              placeholder="Hire 20 SDRs for our B2B SaaS team by end of March"
+              th:text="${rawText}"></textarea>
+    <p><button>Create goal</button></p>
+</form>
+</body>
+</html>

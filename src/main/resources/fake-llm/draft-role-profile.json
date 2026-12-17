@@ -1,0 +1,24 @@
+{
+  "role": "Sales Development Representative",
+  "target_hires": 20,
+  "deadline": "2027-03-31",
+  "criteria": [
+    { "name": "B2B sales experience", "importance": "MUST", "weight": 9,
+      "reason": "SDRs must handle business buyers from day one." },
+    { "name": "Outbound prospecting (cold calls, cold email)", "importance": "MUST", "weight": 8,
+      "reason": "The role is mostly generating new pipeline." },
+    { "name": "Clear spoken and written English", "importance": "MUST", "weight": 7,
+      "reason": "Every customer touch is a call or an email." },
+    { "name": "Track record against a quota", "importance": "NICE", "weight": 7,
+      "reason": "Shows they can work to targets." },
+    { "name": "SaaS product knowledge", "importance": "NICE", "weight": 5,
+      "reason": "Shortens ramp-up on our product." },
+    { "name": "CRM tools (Salesforce, HubSpot)", "importance": "NICE", "weight": 4,
+      "reason": "Pipeline is tracked in a CRM." }
+  ],
+  "assumptions": [
+    "Read 'SDRs' as entry-level inside sales, not field sales.",
+    "No region given, so no location criterion.",
+    "Read 'end of March' as 2027-03-31."
+  ]
+}

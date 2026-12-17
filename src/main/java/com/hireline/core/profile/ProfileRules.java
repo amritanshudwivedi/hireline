@@ -1,0 +1,53 @@
+package com.hireline.core.profile;
+
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+
+/**
+ * The rules a role profile must meet, whether drafted by the AI or edited by a recruiter.
+ * Returns every problem at once, in words a recruiter can act on.
+ */
+public final class ProfileRules {
+
+    public static final int MIN_WEIGHT = 1;
+    public static final int MAX_WEIGHT = 10;
+
+    private ProfileRules() {
+    }
+
+    /** @return problems found; empty means the draft is valid */
+    public static List<String> check(ProfileDraft draft) {
+        List<String> problems = new ArrayList<>();
+
+        if (draft.role() == null || draft.role().isBlank()) {
+            problems.add("Role is required.");
+        }
+        if (draft.targetHires() == null || draft.targetHires() < 1) {
+            problems.add("Target hires must be at least 1.");
+        }
+        if (draft.criteria().isEmpty()) {
+            problems.add("Add at least one criterion.");
+        } else if (draft.criteria().stream().noneMatch(c -> c.importance() == Importance.MUST)) {
+            problems.add("At least one criterion must be a must-have.");
+        }
+
+        Set<String> seen = new HashSet<>();
+        for (int i = 0; i < draft.criteria().size(); i++) {
+            Criterion c = draft.criteria().get(i);
+            if (c.name().isBlank()) {
+                problems.add("Criterion " + (i + 1) + " needs a name.");
+                continue;
+            }
+            if (c.weight() < MIN_WEIGHT || c.weight() > MAX_WEIGHT) {
+                problems.add("'" + c.name() + "': weight must be between " + MIN_WEIGHT + " and " + MAX_WEIGHT + ".");
+            }
+            if (!seen.add(c.name().toLowerCase(Locale.ROOT))) {
+                problems.add("'" + c.name() + "' is listed twice.");
+            }
+        }
+        return problems;
+    }
+}

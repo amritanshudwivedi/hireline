@@ -1,0 +1,113 @@
+package com.hireline.adapter.db;
+
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.time.OffsetDateTime;
+import java.util.List;
+import java.util.Optional;
+
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Repository;
+
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.hireline.core.port.RoleProfileRepository;
+import com.hireline.core.profile.Criterion;
+import com.hireline.core.profile.RoleProfile;
+
+/** Criteria are stored as a jsonb array of {name, importance, weight, reason}. */
+@Repository
+class JdbcRoleProfileRepository implements RoleProfileRepository {
+
+    private static final TypeReference<List<Criterion>> CRITERIA = new TypeReference<>() {
+    };
+
+    private final JdbcClient jdbc;
+    private final ObjectMapper json;
+
+    JdbcRoleProfileRepository(JdbcClient jdbc, ObjectMapper json) {
+        this.jdbc = jdbc;
+        this.json = json;
+    }
+
+    @Override
+    public RoleProfile insert(long goalId, int version, List<Criterion> criteria, String promptVersion, String model) {
+        return jdbc.sql("""
+                INSERT INTO role_profile (goal_id, version, criteria, prompt_version, model)
+                VALUES (:goalId, :version, CAST(:criteria AS jsonb), :promptVersion, :model)
+                RETURNING *
+                """)
+                .param("goalId", goalId)
+                .param("version", version)
+                .param("criteria", toJson(criteria))
+                .param("promptVersion", promptVersion)
+                .param("model", model)
+                .query(this::map)
+                .single();
+    }
+
+    @Override
+    public Optional<RoleProfile> findLatest(long goalId) {
+        return jdbc.sql("SELECT * FROM role_profile WHERE goal_id = :goalId ORDER BY version DESC LIMIT 1")
+                .param("goalId", goalId)
+                .query(this::map)
+                .optional();
+    }
+
+    @Override
+    public void updateCriteria(long profileId, List<Criterion> criteria) {
+        int updated = jdbc.sql("""
+                UPDATE role_profile SET criteria = CAST(:criteria AS jsonb)
+                WHERE id = :id AND approved_at IS NULL
+                """)
+                .param("id", profileId)
+                .param("criteria", toJson(criteria))
+                .update();
+        requireOneRow(updated, profileId);
+    }
+
+    @Override
+    public void approve(long profileId, String approvedBy) {
+        int updated = jdbc.sql("""
+                UPDATE role_profile SET approved_by = :approvedBy, approved_at = now()
+                WHERE id = :id AND approved_at IS NULL
+                """)
+                .param("id", profileId)
+                .param("approvedBy", approvedBy)
+                .update();
+        requireOneRow(updated, profileId);
+    }
+
+    /** The "approved_at IS NULL" guard makes approved versions immutable even under a race. */
+    private static void requireOneRow(int updated, long profileId) {
+        if (updated != 1) {
+            throw new IllegalStateException("Role profile " + profileId + " is missing or already approved");
+        }
+    }
+
+    private String toJson(List<Criterion> criteria) {
+        try {
+            return json.writeValueAsString(criteria);
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("Could not serialize criteria", e);
+        }
+    }
+
+    private RoleProfile map(ResultSet rs, int row) throws SQLException {
+        try {
+            OffsetDateTime approvedAt = rs.getObject("approved_at", OffsetDateTime.class);
+            return new RoleProfile(
+                    rs.getLong("id"),
+                    rs.getLong("goal_id"),
+                    rs.getInt("version"),
+                    json.readValue(rs.getString("criteria"), CRITERIA),
+                    rs.getString("prompt_version"),
+                    rs.getString("model"),
+                    rs.getString("approved_by"),
+                    approvedAt == null ? null : approvedAt.toInstant());
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("Bad criteria JSON in role_profile " + rs.getLong("id"), e);
+        }
+    }
+}

@@ -1,0 +1,21 @@
+package com.hireline.core.port;
+
+import java.util.List;
+import java.util.Optional;
+
+import com.hireline.core.profile.Criterion;
+import com.hireline.core.profile.RoleProfile;
+
+public interface RoleProfileRepository {
+
+    /** Saves a new, unapproved version. */
+    RoleProfile insert(long goalId, int version, List<Criterion> criteria, String promptVersion, String model);
+
+    /** Highest version for the goal, approved or not. */
+    Optional<RoleProfile> findLatest(long goalId);
+
+    /** Only for unapproved versions; approved ones never change. */
+    void updateCriteria(long profileId, List<Criterion> criteria);
+
+    void approve(long profileId, String approvedBy);
+}

@@ -1,0 +1,73 @@
+package com.hireline.app.goal;
+
+import java.util.List;
+
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import com.hireline.app.InvalidInputException;
+import com.hireline.core.port.GoalRepository;
+import com.hireline.core.port.RoleProfileRepository;
+import com.hireline.core.profile.ProfileDraft;
+import com.hireline.core.profile.ProfileRules;
+import com.hireline.core.profile.RoleProfile;
+
+/**
+ * The recruiter's side (design rule 3): edit the draft, approve it, or open a new version.
+ * Approved versions are never changed, so any score can be traced to the exact criteria behind it.
+ */
+@Service
+public class ReviewRoleProfile {
+
+    private final GoalRepository goals;
+    private final RoleProfileRepository profiles;
+    private final TransactionTemplate tx;
+
+    public ReviewRoleProfile(GoalRepository goals, RoleProfileRepository profiles, TransactionTemplate tx) {
+        this.goals = goals;
+        this.profiles = profiles;
+        this.tx = tx;
+    }
+
+    public void saveDraft(long goalId, ProfileDraft edited) {
+        List<String> problems = ProfileRules.check(edited);
+        if (!problems.isEmpty()) {
+            throw new InvalidInputException(problems);
+        }
+        RoleProfile draft = currentDraft(goalId);
+        tx.executeWithoutResult(status -> {
+            goals.updateDetails(goalId, edited.role(), edited.targetHires(), edited.deadline());
+            profiles.updateCriteria(draft.id(), edited.criteria());
+        });
+    }
+
+    public void approve(long goalId, String approvedBy) {
+        if (approvedBy == null || approvedBy.isBlank()) {
+            throw new InvalidInputException("Enter your name to approve.");
+        }
+        profiles.approve(currentDraft(goalId).id(), approvedBy.strip());
+    }
+
+    /** Copies the approved version into a new draft. If a draft already exists, returns it. */
+    public RoleProfile startNewVersion(long goalId) {
+        RoleProfile latest = latest(goalId);
+        if (!latest.isApproved()) {
+            return latest;
+        }
+        return profiles.insert(goalId, latest.version() + 1, latest.criteria(), latest.promptVersion(), latest.model());
+    }
+
+    private RoleProfile currentDraft(long goalId) {
+        RoleProfile latest = latest(goalId);
+        if (latest.isApproved()) {
+            throw new InvalidInputException("Version " + latest.version()
+                    + " is approved and cannot change. Start a new version to edit.");
+        }
+        return latest;
+    }
+
+    private RoleProfile latest(long goalId) {
+        return profiles.findLatest(goalId)
+                .orElseThrow(() -> new InvalidInputException("This goal has no role profile yet."));
+    }
+}
