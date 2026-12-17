@@ -5,12 +5,17 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.ArrayDeque;
 import java.util.Deque;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.function.Supplier;
 
 import org.junit.jupiter.api.Test;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.hireline.core.port.LlmCache;
+import com.hireline.core.port.LlmClient;
 import com.hireline.core.port.LlmException;
 import com.hireline.core.port.LlmRequest;
 import com.hireline.core.port.LlmResponse;
@@ -28,12 +33,23 @@ class StructuredLlmCallTest {
     };
 
     private final Deque<Supplier<String>> answers = new ArrayDeque<>();
+    private final InMemoryCache cache = new InMemoryCache();
     private int calls;
 
-    private final StructuredLlmCall call = new StructuredLlmCall(request -> {
-        calls++;
-        return new LlmResponse(answers.removeFirst().get(), "test-model", request.promptVersion());
-    }, new ObjectMapper());
+    private final LlmClient llm = new LlmClient() {
+        @Override
+        public String model() {
+            return "test-model";
+        }
+
+        @Override
+        public LlmResponse complete(LlmRequest request) {
+            calls++;
+            return new LlmResponse(answers.removeFirst().get(), "test-model", request.promptVersion());
+        }
+    };
+
+    private final StructuredLlmCall call = new StructuredLlmCall(llm, cache, new ObjectMapper());
 
     @Test
     void returnsValueWithTraceInfo() {
@@ -82,5 +98,78 @@ class StructuredLlmCallTest {
                 .hasMessageContaining("test-prompt")
                 .hasMessageContaining("missing ok");
         assertThat(calls).isEqualTo(2);
+        assertThat(cache.entries).isEmpty();
+    }
+
+    @Test
+    void sameInputIsAnsweredFromCacheWithoutCallingTheAi() {
+        answers.add(() -> "{\"ok\": true}");
+
+        var first = call.call(REQUEST, READER);
+        var second = call.call(REQUEST, READER);
+
+        assertThat(calls).isEqualTo(1);
+        assertThat(second).isEqualTo(first);
+    }
+
+    @Test
+    void onlyValidAnswersAreCached() {
+        answers.add(() -> "{\"ok\": false}");
+        answers.add(() -> "{\"ok\": true}");
+
+        call.call(REQUEST, READER);
+
+        assertThat(cache.entries.values()).extracting(LlmResponse::rawJson).containsExactly("{\"ok\": true}");
+    }
+
+    @Test
+    void newPromptVersionOrInputMissesTheCache() {
+        answers.addAll(List.of(() -> "{\"ok\": true}", () -> "{\"ok\": true}", () -> "{\"ok\": true}"));
+
+        call.call(REQUEST, READER);
+        call.call(new LlmRequest("test-prompt", "v4", "system", "input"), READER);
+        call.call(new LlmRequest("test-prompt", "v3", "system", "other input"), READER);
+
+        assertThat(calls).isEqualTo(3);
+    }
+
+    @Test
+    void cachedAnswerThatNoLongerValidatesIsReplaced() {
+        cache.entries.put(StructuredLlmCall.cacheKey(REQUEST, "test-model"),
+                new LlmResponse("{\"ok\": false}", "test-model", "v3"));
+        answers.add(() -> "{\"ok\": true}");
+
+        assertThat(call.call(REQUEST, READER).value()).isEqualTo("accepted");
+        assertThat(calls).isEqualTo(1);
+        assertThat(cache.entries.values()).extracting(LlmResponse::rawJson).containsExactly("{\"ok\": true}");
+    }
+
+    @Test
+    void failedCacheWriteStillReturnsTheAnswer() {
+        var brokenCache = new InMemoryCache() {
+            @Override
+            public void save(String key, String promptName, LlmResponse response) {
+                throw new IllegalStateException("database down");
+            }
+        };
+        answers.add(() -> "{\"ok\": true}");
+
+        var result = new StructuredLlmCall(llm, brokenCache, new ObjectMapper()).call(REQUEST, READER);
+
+        assertThat(result.value()).isEqualTo("accepted");
+    }
+
+    private static class InMemoryCache implements LlmCache {
+        final Map<String, LlmResponse> entries = new HashMap<>();
+
+        @Override
+        public Optional<LlmResponse> find(String key) {
+            return Optional.ofNullable(entries.get(key));
+        }
+
+        @Override
+        public void save(String key, String promptName, LlmResponse response) {
+            entries.put(key, response);
+        }
     }
 }

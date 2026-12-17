@@ -9,6 +9,9 @@ package com.hireline.core.port;
  */
 public interface LlmClient {
 
+    /** Model this client calls, known before calling: part of the cache key (design rule 8). */
+    String model();
+
     /**
      * @throws LlmException if the provider fails or has no answer for this prompt
      */

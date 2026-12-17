@@ -1,6 +1,7 @@
 package com.hireline.adapter.web;
 
 import java.util.List;
+import java.util.Map;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Controller;
@@ -46,9 +47,13 @@ class GoalController {
         return "redirect:/goals";
     }
 
+    /** Newest first. Sorting and paging are planned for later. */
     @GetMapping("/goals")
     String list(Model model) {
-        model.addAttribute("goals", goals.findAll());
+        Map<Long, RoleProfile> latest = profiles.findLatestPerGoal();
+        model.addAttribute("rows", goals.findAll().stream()
+                .map(goal -> new GoalRow(goal, GoalStatus.of(goal, latest.get(goal.id()))))
+                .toList());
         return "goals/list";
     }
 

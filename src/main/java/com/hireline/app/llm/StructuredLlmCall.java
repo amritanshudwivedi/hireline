@@ -1,7 +1,12 @@
 package com.hireline.app.llm;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
+import java.util.HexFormat;
 import java.util.List;
+import java.util.Optional;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -10,14 +15,20 @@ import org.springframework.stereotype.Component;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.hireline.core.port.LlmCache;
 import com.hireline.core.port.LlmClient;
 import com.hireline.core.port.LlmException;
 import com.hireline.core.port.LlmRequest;
 import com.hireline.core.port.LlmResponse;
 
 /**
- * Calls the LLM and turns its answer into a checked Java value (design rule 6):
- * call → strip code fence → parse JSON → reader normalizes and validates → on any failure retry once → give up.
+ * Calls the LLM and turns its answer into a checked Java value:
+ * <ol>
+ *   <li>Cache: a validated answer for the same input is reused, not paid for again (design rule 8).</li>
+ *   <li>Call → strip code fence → parse JSON → reader normalizes and validates (design rule 6).</li>
+ *   <li>On any failure retry once, then give up.</li>
+ *   <li>Only answers that passed validation are cached, so a bad answer is never replayed.</li>
+ * </ol>
  * Shared by every AI step (role profile, resume facts, interview scoring).
  */
 @Component
@@ -29,10 +40,12 @@ public class StructuredLlmCall {
     private static final Logger log = LoggerFactory.getLogger(StructuredLlmCall.class);
 
     private final LlmClient llm;
+    private final LlmCache cache;
     private final ObjectMapper json;
 
-    public StructuredLlmCall(LlmClient llm, ObjectMapper json) {
+    public StructuredLlmCall(LlmClient llm, LlmCache cache, ObjectMapper json) {
         this.llm = llm;
+        this.cache = cache;
         this.json = json;
     }
 
@@ -48,12 +61,26 @@ public class StructuredLlmCall {
 
     /** @throws LlmCallFailedException if every attempt failed */
     public <T> Result<T> call(LlmRequest request, OutputReader<T> reader) {
+        String key = cacheKey(request, llm.model());
+
+        Optional<LlmResponse> cached = cache.find(key);
+        if (cached.isPresent()) {
+            try {
+                return read(cached.get(), reader);
+            } catch (JsonProcessingException | InvalidLlmOutputException e) {
+                // Validation rules got stricter since it was cached: ask again and replace it.
+                log.warn("Cached answer for '{}' no longer valid, calling the AI again: {}",
+                        request.promptName(), e.getMessage());
+            }
+        }
+
         List<String> failures = new ArrayList<>();
         for (int attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
             try {
                 LlmResponse response = llm.complete(request);
-                JsonNode output = json.readTree(stripCodeFence(response.rawJson()));
-                return new Result<>(reader.read(output), response.model(), response.promptVersion());
+                Result<T> result = read(response, reader);
+                saveToCache(key, request, response);
+                return result;
             } catch (LlmException | JsonProcessingException | InvalidLlmOutputException e) {
                 log.warn("AI call '{}' attempt {} of {} failed: {}",
                         request.promptName(), attempt, MAX_ATTEMPTS, e.getMessage());
@@ -61,6 +88,39 @@ public class StructuredLlmCall {
             }
         }
         throw new LlmCallFailedException(request.promptName(), failures);
+    }
+
+    private <T> Result<T> read(LlmResponse response, OutputReader<T> reader) throws JsonProcessingException {
+        JsonNode output = json.readTree(stripCodeFence(response.rawJson()));
+        return new Result<>(reader.read(output), response.model(), response.promptVersion());
+    }
+
+    /** A paid, valid answer is still returned if the cache write fails. */
+    private void saveToCache(String key, LlmRequest request, LlmResponse response) {
+        try {
+            cache.save(key, request.promptName(), response);
+        } catch (RuntimeException e) {
+            log.warn("Could not cache AI answer for '{}': {}", request.promptName(), e.getMessage());
+        }
+    }
+
+    /**
+     * Same prompt (name, version and text), same model, same input → same key.
+     * Prompt text is included so an edit without a version bump cannot serve stale answers.
+     * Model is included so a cached answer is never credited to a model that did not produce it.
+     */
+    static String cacheKey(LlmRequest request, String model) {
+        try {
+            MessageDigest sha256 = MessageDigest.getInstance("SHA-256");
+            for (String part : List.of(request.promptName(), request.promptVersion(), model,
+                    request.systemPrompt(), request.userContent())) {
+                sha256.update(part.getBytes(StandardCharsets.UTF_8));
+                sha256.update((byte) 0); // separator, so ("ab","c") and ("a","bc") differ
+            }
+            return HexFormat.of().formatHex(sha256.digest());
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 is always available", e);
+        }
     }
 
     /** Models often wrap JSON in ```json ... ``` despite being told not to. */

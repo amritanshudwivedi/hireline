@@ -14,7 +14,8 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /** Boots the whole app against a real Postgres, so the actual migration SQL is exercised. */
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+// Tests never call a real AI provider, whatever a local .env says.
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = "hireline.llm.provider=fake")
 @Import(PostgresTestConfig.class)
 class ApplicationStartupTest {
 
@@ -32,7 +33,7 @@ class ApplicationStartupTest {
     }
 
     @Test
-    void flywayCreatesAllCoreTables() {
+    void flywayCreatesAllTables() {
         List<String> tables = jdbc.queryForList("""
                 SELECT table_name FROM information_schema.tables
                 WHERE table_schema = 'public' AND table_name <> 'flyway_schema_history'
@@ -40,7 +41,8 @@ class ApplicationStartupTest {
 
         assertThat(tables).containsExactlyInAnyOrder(
                 "hiring_goal", "role_profile", "candidate", "resume_fact",
-                "resume_score", "interview", "stage_event");
+                "resume_score", "interview", "stage_event",
+                "llm_cache");
     }
 
     @Test

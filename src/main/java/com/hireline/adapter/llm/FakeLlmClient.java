@@ -26,6 +26,11 @@ public class FakeLlmClient implements LlmClient {
     private static final String CANNED_DIR = "fake-llm/";
 
     @Override
+    public String model() {
+        return MODEL;
+    }
+
+    @Override
     public LlmResponse complete(LlmRequest request) {
         var resource = new ClassPathResource(CANNED_DIR + request.promptName() + ".json");
         if (!resource.exists()) {

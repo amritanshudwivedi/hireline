@@ -14,6 +14,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.client.TestRestTemplate;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.util.LinkedMultiValueMap;
 
 import com.hireline.PostgresTestConfig;
@@ -28,7 +29,8 @@ import com.hireline.core.profile.ProfileDraft;
 import com.hireline.core.profile.RoleProfile;
 
 /** Phase 2 end to end: plain words → background AI draft (FakeLlmClient) → edit → approve → new version. */
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+// Tests never call a real AI provider, whatever a local .env says.
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = "hireline.llm.provider=fake")
 @Import(PostgresTestConfig.class)
 class GoalFlowTest {
 
@@ -37,6 +39,7 @@ class GoalFlowTest {
     @Autowired GoalRepository goals;
     @Autowired RoleProfileRepository profiles;
     @Autowired TestRestTemplate http;
+    @Autowired JdbcClient jdbc;
 
     @Test
     void aiDraftsInBackgroundThenRecruiterEditsApprovesAndRevises() {
@@ -53,6 +56,8 @@ class GoalFlowTest {
         assertThat(v1.model()).isEqualTo("fake");
         assertThat(v1.promptVersion()).isEqualTo("v2");
         assertThat(v1.criteria()).hasSize(6);
+        assertThat(jdbc.sql("SELECT count(*) FROM llm_cache WHERE prompt_name = 'draft-role-profile' AND model = 'fake'")
+                .query(Long.class).single()).isPositive();
 
         // Recruiter lowers the target and drops the last criterion, then approves.
         List<Criterion> edited = v1.criteria().subList(0, 5);
@@ -158,6 +163,24 @@ class GoalFlowTest {
         assertThat(page).contains("B2B sales experience").contains("Save and approve")
                 .contains("The AI assumed:").contains("No region given, so no location criterion.")
                 .contains("criteria[5].name").doesNotContain("criteria[6].name"); // 6 AI rows, no padding
+    }
+
+    @Test
+    void goalListShowsWhetherEachProfileNeedsApproval() {
+        long draft = createdAndDrafted("Hire 4 SDRs for the list test");
+        long approved = createdAndDrafted("Hire 6 SDRs for the list test");
+        review.approve(approved, "Alex Recruiter");
+
+        String list = http.getForObject("/goals", String.class);
+
+        assertThat(rowFor(list, draft)).contains("v1 draft · needs approval");
+        assertThat(rowFor(list, approved)).contains("v1 approved");
+    }
+
+    /** The HTML of the list row that links to this goal. */
+    private static String rowFor(String page, long goalId) {
+        int link = page.indexOf("href=\"/goals/" + goalId + "\"");
+        return page.substring(link, page.indexOf("</tr>", link));
     }
 
     private long createdAndDrafted(String text) {

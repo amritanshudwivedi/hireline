@@ -1,6 +1,7 @@
 package com.hireline.core.port;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import com.hireline.core.profile.Criterion;
@@ -13,6 +14,9 @@ public interface RoleProfileRepository {
 
     /** Highest version for the goal, approved or not. */
     Optional<RoleProfile> findLatest(long goalId);
+
+    /** Latest version of every goal that has one, keyed by goal id (one query, for lists). */
+    Map<Long, RoleProfile> findLatestPerGoal();
 
     /** Only for unapproved versions; approved ones never change. */
     void updateCriteria(long profileId, List<Criterion> criteria);

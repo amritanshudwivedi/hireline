@@ -4,7 +4,10 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -53,6 +56,14 @@ class JdbcRoleProfileRepository implements RoleProfileRepository {
                 .param("goalId", goalId)
                 .query(this::map)
                 .optional();
+    }
+
+    @Override
+    public Map<Long, RoleProfile> findLatestPerGoal() {
+        return jdbc.sql("SELECT DISTINCT ON (goal_id) * FROM role_profile ORDER BY goal_id, version DESC")
+                .query(this::map)
+                .stream()
+                .collect(Collectors.toMap(RoleProfile::goalId, Function.identity()));
     }
 
     @Override

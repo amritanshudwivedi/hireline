@@ -9,15 +9,16 @@
 <h1>Hiring goals</h1>
 <p><a href="/goals/new">+ New goal</a></p>
 
-<p th:if="${goals.isEmpty()}">No goals yet.</p>
-<table th:unless="${goals.isEmpty()}">
-    <tr><th>Goal</th><th>Role</th><th>Target</th><th>Deadline</th><th>Draft</th></tr>
-    <tr th:each="g : ${goals}">
+<p th:if="${rows.isEmpty()}">No goals yet.</p>
+<table th:unless="${rows.isEmpty()}">
+    <tr><th>Goal</th><th>Role</th><th>Target</th><th>Deadline</th><th>Status</th></tr>
+    <tr th:each="row : ${rows}" th:with="g=${row.goal()}">
         <td><a th:href="@{/goals/{id}(id=${g.id()})}" th:text="${g.rawText()}">goal text</a></td>
         <td th:text="${g.role()} ?: '—'">role</td>
         <td th:text="${g.targetHires()} ?: '—'">20</td>
         <td th:text="${g.deadline()} ?: '—'">2027-03-31</td>
-        <td><span class="badge" th:text="${g.draftStatus()}">READY</span></td>
+        <td><span class="badge" th:classappend="${row.status().css()}"
+                  th:text="${row.status().label()}">v1 draft · needs approval</span></td>
     </tr>
 </table>
 </body>

@@ -10,3 +10,5 @@ label { display: block; margin: .5rem 0; }
 .badge.approved { background: #d4f4dd; }
 .badge.failed { background: #fbd5d5; }
 .assumptions { background: #fff8e1; border-left: 4px solid #f0b400; padding: .5rem 1rem; margin: 1rem 0; }
+.badge.pending { background: #fff1c2; }
+.badge { white-space: nowrap; }
