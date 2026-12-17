@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="utf-8">
+    <title>HireLine · Candidate</title>
+    <link rel="stylesheet" href="/app.css">
+    <meta th:if="${candidate.aiFactsStatus().name() == 'EXTRACTING'}" http-equiv="refresh" content="2">
+</head>
+<body>
+<p><a th:href="@{/goals/{id}(id=${goal.id()})} + '#candidates'">← <span th:text="${goal.role()}">Goal</span></a></p>
+<h1 th:text="${candidate.name()}">Name</h1>
+<p>
+    <span th:text="${candidate.email()} ?: 'No email found'">email</span> ·
+    Stage <b th:text="${candidate.stage()}">APPLIED</b>
+</p>
+
+<p th:if="${candidate.aiFactsStatus().name() == 'EXTRACTING'}">The AI is reading this resume…</p>
+<p th:if="${candidate.aiFactsStatus().name() == 'FAILED'}" class="problems">
+    Reading failed: <span th:text="${candidate.aiFactsError()}">error</span>
+</p>
+
+<th:block th:unless="${facts.isEmpty()}">
+    <h2>What the resume shows</h2>
+    <p class="muted">
+        Read by model <code th:text="${facts[0].model()}">fake</code>,
+        prompt <code th:text="${facts[0].promptVersion()}">v1</code>.
+        Every quote is checked against the resume text; a claim whose quote is not found is not counted.
+    </p>
+    <table>
+        <tr><th>Criterion</th><th>Match</th><th>What the AI read</th><th>Evidence</th></tr>
+        <tr th:each="f : ${facts}">
+            <td th:text="${f.criterion()}">criterion</td>
+            <td><span class="badge" th:classappend="${f.match().name() == 'YES'} ? 'approved' : (${f.match().name() == 'PARTIAL'} ? 'pending' : '')"
+                      th:text="${f.match()}">YES</span></td>
+            <td th:text="${f.value()}">value</td>
+            <td>
+                <q th:if="${!f.evidenceQuote().isEmpty()}" th:text="${f.evidenceQuote()}">quote</q>
+                <div th:if="${f.match().name() != 'NO' and f.quoteVerified()}" class="muted">✓ found in resume</div>
+                <div th:if="${!f.isTrusted()}" class="problems">⚠ not found in resume, so not counted</div>
+            </td>
+        </tr>
+    </table>
+</th:block>
+
+<details>
+    <summary>Resume text</summary>
+    <pre class="resume" th:text="${candidate.resumeText()}">text</pre>
+</details>
+</body>
+</html>

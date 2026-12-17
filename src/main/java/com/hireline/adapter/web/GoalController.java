@@ -18,6 +18,7 @@ import com.hireline.app.InvalidInputException;
 import com.hireline.app.goal.CreateGoal;
 import com.hireline.app.goal.ReviewRoleProfile;
 import com.hireline.core.goal.HiringGoal;
+import com.hireline.core.port.CandidateRepository;
 import com.hireline.core.port.GoalRepository;
 import com.hireline.core.port.RoleProfileRepository;
 import com.hireline.core.profile.RoleProfile;
@@ -33,13 +34,15 @@ class GoalController {
     private final ReviewRoleProfile review;
     private final GoalRepository goals;
     private final RoleProfileRepository profiles;
+    private final CandidateRepository candidates;
 
     GoalController(CreateGoal createGoal, ReviewRoleProfile review,
-                   GoalRepository goals, RoleProfileRepository profiles) {
+                   GoalRepository goals, RoleProfileRepository profiles, CandidateRepository candidates) {
         this.createGoal = createGoal;
         this.review = review;
         this.goals = goals;
         this.profiles = profiles;
+        this.candidates = candidates;
     }
 
     @GetMapping("/")
@@ -100,6 +103,15 @@ class GoalController {
         }
     }
 
+    /** Just the candidate list, for the goal page to refresh while the AI reads resumes. */
+    @GetMapping("/goals/{id}/candidates")
+    String candidateList(@PathVariable long id, Model model) {
+        goal(id);
+        model.addAttribute("candidates", candidates.findByGoal(id));
+        model.addAttribute("goalId", id);
+        return "goals/view :: candidateList";
+    }
+
     @PostMapping("/goals/{id}/profile/new-version")
     String newVersion(@PathVariable long id) {
         goal(id);
@@ -114,6 +126,10 @@ class GoalController {
         model.addAttribute("form", form);
         model.addAttribute("problems", problems);
         model.addAttribute("approvedBy", approvedBy);
+        // Candidates section: resumes are read against the latest approved version, even while a newer draft exists.
+        model.addAttribute("approvedProfile", profiles.findLatestApproved(goal.id()).orElse(null));
+        model.addAttribute("candidates", candidates.findByGoal(goal.id()));
+        model.addAttribute("goalId", goal.id());
         return "goals/view";
     }
 

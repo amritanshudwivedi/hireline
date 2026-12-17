@@ -10,14 +10,12 @@ import java.util.List;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.client.TestRestTemplate;
-import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.util.LinkedMultiValueMap;
 
-import com.hireline.PostgresTestConfig;
+import com.hireline.HireLineIntegrationTest;
 import com.hireline.app.InvalidInputException;
 import com.hireline.core.goal.AiDraftStatus;
 import com.hireline.core.goal.HiringGoal;
@@ -29,9 +27,7 @@ import com.hireline.core.profile.ProfileDraft;
 import com.hireline.core.profile.RoleProfile;
 
 /** Phase 2 end to end: plain words → background AI draft (FakeLlmClient) → edit → approve → new version. */
-// Tests never call a real AI provider, whatever a local .env says.
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = "hireline.llm.provider=fake")
-@Import(PostgresTestConfig.class)
+@HireLineIntegrationTest
 class GoalFlowTest {
 
     @Autowired CreateGoal createGoal;

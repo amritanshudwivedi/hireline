@@ -7,16 +7,12 @@ import java.util.List;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.client.TestRestTemplate;
-import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /** Boots the whole app against a real Postgres, so the actual migration SQL is exercised. */
-// Tests never call a real AI provider, whatever a local .env says.
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = "hireline.llm.provider=fake")
-@Import(PostgresTestConfig.class)
+@HireLineIntegrationTest
 class ApplicationStartupTest {
 
     @Autowired

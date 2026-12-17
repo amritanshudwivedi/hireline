@@ -15,6 +15,9 @@ public interface RoleProfileRepository {
     /** Highest version for the goal, approved or not. */
     Optional<RoleProfile> findLatest(long goalId);
 
+    /** Highest approved version: the bar resumes are judged against. */
+    Optional<RoleProfile> findLatestApproved(long goalId);
+
     /** Latest version of every goal that has one, keyed by goal id (one query, for lists). */
     Map<Long, RoleProfile> findLatestPerGoal();
 

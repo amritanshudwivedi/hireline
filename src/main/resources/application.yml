@@ -11,6 +11,16 @@ spring:
   flyway:
     enabled: true
     locations: classpath:db/migration
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 50MB
+
+server:
+  servlet:
+    session:
+      # Keep session ids out of URLs (the upload message uses a flash attribute).
+      tracking-modes: cookie
 
 management:
   endpoints:
@@ -22,6 +32,8 @@ management:
       show-details: always
 
 hireline:
+  # Uploaded resume files (git-ignored).
+  uploads-dir: ${UPLOADS_DIR:uploads}
   llm:
     # fake: canned JSON from classpath:fake-llm/, no network, no cost (default; tests always use it).
     # openai-compatible: any OpenAI-format API. Defaults below point at DeepSeek.

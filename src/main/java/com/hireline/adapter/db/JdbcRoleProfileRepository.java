@@ -59,6 +59,17 @@ class JdbcRoleProfileRepository implements RoleProfileRepository {
     }
 
     @Override
+    public Optional<RoleProfile> findLatestApproved(long goalId) {
+        return jdbc.sql("""
+                SELECT * FROM role_profile WHERE goal_id = :goalId AND approved_at IS NOT NULL
+                ORDER BY version DESC LIMIT 1
+                """)
+                .param("goalId", goalId)
+                .query(this::map)
+                .optional();
+    }
+
+    @Override
     public Map<Long, RoleProfile> findLatestPerGoal() {
         return jdbc.sql("SELECT DISTINCT ON (goal_id) * FROM role_profile ORDER BY goal_id, version DESC")
                 .query(this::map)

@@ -12,3 +12,5 @@ label { display: block; margin: .5rem 0; }
 .assumptions { background: #fff8e1; border-left: 4px solid #f0b400; padding: .5rem 1rem; margin: 1rem 0; }
 .badge.pending { background: #fff1c2; }
 .badge { white-space: nowrap; }
+pre.resume { white-space: pre-wrap; background: #f7f7f7; padding: 1rem; font-size: .85rem; }
+q { font-style: italic; }

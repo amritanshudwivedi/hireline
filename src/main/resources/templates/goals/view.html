@@ -123,5 +123,64 @@
         </p>
     </form>
 </th:block>
+
+<section id="candidates" th:if="${goal.aiDraftStatus().name() == 'DONE'}">
+    <h2>Candidates</h2>
+    <p th:if="${approvedProfile == null}" class="muted">Approve the role profile to start uploading resumes.</p>
+
+    <th:block th:if="${approvedProfile != null}">
+        <p class="muted">Resumes are read against approved profile
+            v<span th:text="${approvedProfile.version()}">1</span>.</p>
+        <p th:if="${uploadMessage}" th:text="${uploadMessage}">3 resumes uploaded.</p>
+        <ul class="problems" th:if="${uploadProblems != null and !uploadProblems.isEmpty()}">
+            <li th:each="p : ${uploadProblems}" th:text="${p}">problem</li>
+        </ul>
+        <form method="post" enctype="multipart/form-data" th:action="@{/goals/{id}/candidates(id=${goal.id()})}">
+            <input type="file" name="files" multiple required accept=".pdf,.doc,.docx,.txt">
+            <button>Upload resumes</button>
+            <span class="muted">PDF, Word or text, up to 5 MB each.</span>
+        </form>
+    </th:block>
+
+    <!-- Also served alone by GET /goals/{id}/candidates, so the script below can refresh just this part. -->
+    <div id="candidate-list" th:fragment="candidateList"
+         th:with="reading=${candidates.?[aiFactsStatus().name() == 'EXTRACTING'].size() > 0}"
+         th:attr="data-reading=${reading},data-refresh-url=@{/goals/{id}/candidates(id=${goalId})}">
+        <table th:unless="${candidates.isEmpty()}">
+            <tr><th>Name</th><th>Email</th><th>Stage</th><th>AI reading</th></tr>
+            <tr th:each="c : ${candidates}">
+                <td><a th:href="@{/candidates/{id}(id=${c.id()})}" th:text="${c.name()}">name</a></td>
+                <td th:text="${c.email()} ?: '—'">email</td>
+                <td th:text="${c.stage()}">APPLIED</td>
+                <td th:switch="${c.aiFactsStatus().name()}">
+                    <span th:case="'EXTRACTING'" class="badge">reading…</span>
+                    <span th:case="'DONE'" class="badge approved">done</span>
+                    <span th:case="'FAILED'" class="badge failed">failed</span>
+                </td>
+            </tr>
+        </table>
+        <p class="muted" th:if="${reading}">The AI is reading resumes…</p>
+    </div>
+    <script>
+        // While any resume is being read, refresh only the candidate list every 2 seconds.
+        // Reloading the whole page would lose a file the recruiter is choosing.
+        (function poll() {
+            const list = document.getElementById('candidate-list');
+            if (!list || list.dataset.reading !== 'true') {
+                return;
+            }
+            setTimeout(async () => {
+                try {
+                    const response = await fetch(list.dataset.refreshUrl);
+                    if (response.ok) {
+                        list.outerHTML = await response.text();
+                    }
+                } finally {
+                    poll();
+                }
+            }, 2000);
+        })();
+    </script>
+</section>
 </body>
 </html>
