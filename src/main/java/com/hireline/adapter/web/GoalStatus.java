@@ -12,10 +12,10 @@ import com.hireline.core.profile.RoleProfile;
 record GoalStatus(String label, String css) {
 
     static GoalStatus of(HiringGoal goal, RoleProfile latestProfile) {
-        return switch (goal.draftStatus()) {
+        return switch (goal.aiDraftStatus()) {
             case DRAFTING -> new GoalStatus("AI drafting…", "");
             case FAILED -> new GoalStatus("Draft failed", "failed");
-            case READY -> latestProfile.isApproved()
+            case DONE -> latestProfile.isApproved()
                     ? new GoalStatus("v" + latestProfile.version() + " approved", "approved")
                     : new GoalStatus("v" + latestProfile.version() + " draft · needs approval", "pending");
         };

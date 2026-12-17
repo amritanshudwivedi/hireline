@@ -15,11 +15,11 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
-import com.hireline.core.goal.DraftStatus;
+import com.hireline.core.goal.AiDraftStatus;
 import com.hireline.core.goal.HiringGoal;
 import com.hireline.core.port.GoalRepository;
 
-/** draft_assumptions is stored as a jsonb array of strings. */
+/** ai_draft_assumptions is stored as a jsonb array of strings. */
 @Repository
 class JdbcGoalRepository implements GoalRepository {
 
@@ -58,12 +58,12 @@ class JdbcGoalRepository implements GoalRepository {
     }
 
     @Override
-    public void markReady(long id, String role, int targetHires, LocalDate deadline, List<String> assumptions) {
+    public void markDraftDone(long id, String role, int targetHires, LocalDate deadline, List<String> assumptions) {
         jdbc.sql("""
                 UPDATE hiring_goal
                 SET role = :role, target_hires = :targetHires, deadline = :deadline,
-                    draft_assumptions = CAST(:assumptions AS jsonb),
-                    draft_status = 'READY', draft_error = NULL
+                    ai_draft_assumptions = CAST(:assumptions AS jsonb),
+                    ai_draft_status = 'DONE', ai_draft_error = NULL
                 WHERE id = :id
                 """)
                 .param("id", id)
@@ -75,8 +75,8 @@ class JdbcGoalRepository implements GoalRepository {
     }
 
     @Override
-    public void markFailed(long id, String error) {
-        jdbc.sql("UPDATE hiring_goal SET draft_status = 'FAILED', draft_error = :error WHERE id = :id")
+    public void markDraftFailed(long id, String error) {
+        jdbc.sql("UPDATE hiring_goal SET ai_draft_status = 'FAILED', ai_draft_error = :error WHERE id = :id")
                 .param("id", id)
                 .param("error", error)
                 .update();
@@ -104,7 +104,7 @@ class JdbcGoalRepository implements GoalRepository {
         try {
             return json.readValue(value, STRINGS);
         } catch (JsonProcessingException e) {
-            throw new IllegalStateException("Bad draft_assumptions JSON", e);
+            throw new IllegalStateException("Bad ai_draft_assumptions JSON", e);
         }
     }
 
@@ -115,9 +115,9 @@ class JdbcGoalRepository implements GoalRepository {
                 rs.getString("role"),
                 rs.getObject("target_hires", Integer.class),
                 rs.getObject("deadline", LocalDate.class),
-                DraftStatus.valueOf(rs.getString("draft_status")),
-                rs.getString("draft_error"),
-                fromJson(rs.getString("draft_assumptions")),
+                AiDraftStatus.valueOf(rs.getString("ai_draft_status")),
+                rs.getString("ai_draft_error"),
+                fromJson(rs.getString("ai_draft_assumptions")),
                 rs.getObject("created_at", OffsetDateTime.class).toInstant());
     }
 }

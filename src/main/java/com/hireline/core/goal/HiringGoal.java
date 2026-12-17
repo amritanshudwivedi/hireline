@@ -6,9 +6,9 @@ import java.util.List;
 
 /**
  * A business hiring goal, entered in plain words.
- * role, targetHires and deadline are null until the AI draft is READY.
+ * role, targetHires and deadline are null until the AI draft is DONE.
  *
- * @param draftAssumptions gaps the AI filled when reading rawText, shown to the recruiter
+ * @param aiDraftAssumptions gaps the AI filled when reading rawText, shown to the recruiter
  */
 public record HiringGoal(
         long id,
@@ -16,12 +16,12 @@ public record HiringGoal(
         String role,
         Integer targetHires,
         LocalDate deadline,
-        DraftStatus draftStatus,
-        String draftError,
-        List<String> draftAssumptions,
+        AiDraftStatus aiDraftStatus,
+        String aiDraftError,
+        List<String> aiDraftAssumptions,
         Instant createdAt) {
 
     public HiringGoal {
-        draftAssumptions = draftAssumptions == null ? List.of() : List.copyOf(draftAssumptions);
+        aiDraftAssumptions = aiDraftAssumptions == null ? List.of() : List.copyOf(aiDraftAssumptions);
     }
 }

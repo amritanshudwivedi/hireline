@@ -46,7 +46,7 @@ public class DraftRoleProfile {
         this.tx = tx;
     }
 
-    /** Returns at once; the goal moves to READY or FAILED when done (design rule 5). */
+    /** Returns at once; the goal moves to DONE or FAILED when done (design rule 5). */
     @Async
     public void draftInBackground(long goalId) {
         draft(goalId);
@@ -64,15 +64,15 @@ public class DraftRoleProfile {
             ProfileDraft draft = result.value().profile();
             tx.executeWithoutResult(status -> {
                 profiles.insert(goalId, 1, draft.criteria(), result.promptVersion(), result.model());
-                goals.markReady(goalId, draft.role(), draft.targetHires(), draft.deadline(),
+                goals.markDraftDone(goalId, draft.role(), draft.targetHires(), draft.deadline(),
                         result.value().assumptions());
             });
         } catch (LlmCallFailedException e) {
-            goals.markFailed(goalId, e.getMessage());
+            goals.markDraftFailed(goalId, e.getMessage());
         } catch (RuntimeException e) {
             // Never leave a goal stuck in DRAFTING.
             log.error("Drafting role profile for goal {} failed", goalId, e);
-            goals.markFailed(goalId, "Unexpected error: " + e.getMessage());
+            goals.markDraftFailed(goalId, "Unexpected error: " + e.getMessage());
         }
     }
 }

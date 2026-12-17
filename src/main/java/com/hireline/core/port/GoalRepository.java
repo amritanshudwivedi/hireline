@@ -16,9 +16,9 @@ public interface GoalRepository {
     /** Newest first. */
     List<HiringGoal> findAll();
 
-    void markReady(long id, String role, int targetHires, LocalDate deadline, List<String> assumptions);
+    void markDraftDone(long id, String role, int targetHires, LocalDate deadline, List<String> assumptions);
 
-    void markFailed(long id, String error);
+    void markDraftFailed(long id, String error);
 
     void updateDetails(long id, String role, int targetHires, LocalDate deadline);
 }

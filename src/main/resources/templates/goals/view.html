@@ -5,21 +5,21 @@
     <title>HireLine · Goal</title>
     <link rel="stylesheet" href="/app.css">
     <!-- Simple polling while the AI drafts in the background. -->
-    <meta th:if="${goal.draftStatus().name() == 'DRAFTING'}" http-equiv="refresh" content="2">
+    <meta th:if="${goal.aiDraftStatus().name() == 'DRAFTING'}" http-equiv="refresh" content="2">
 </head>
 <body>
 <p><a href="/goals">← Goals</a></p>
 <h1 th:text="${goal.role()} ?: 'New hiring goal'">Role</h1>
 <p class="muted">Goal as written: “<span th:text="${goal.rawText()}">text</span>”</p>
 
-<p th:if="${goal.draftStatus().name() == 'DRAFTING'}">The AI is drafting a role profile…</p>
-<p th:if="${goal.draftStatus().name() == 'FAILED'}" class="problems">
-    Drafting failed: <span th:text="${goal.draftError()}">error</span>
+<p th:if="${goal.aiDraftStatus().name() == 'DRAFTING'}">The AI is drafting a role profile…</p>
+<p th:if="${goal.aiDraftStatus().name() == 'FAILED'}" class="problems">
+    Drafting failed: <span th:text="${goal.aiDraftError()}">error</span>
 </p>
 
-<div th:unless="${goal.draftAssumptions().isEmpty()}" class="assumptions">
+<div th:unless="${goal.aiDraftAssumptions().isEmpty()}" class="assumptions">
     <b>The AI assumed:</b>
-    <ul><li th:each="a : ${goal.draftAssumptions()}" th:text="${a}">assumption</li></ul>
+    <ul><li th:each="a : ${goal.aiDraftAssumptions()}" th:text="${a}">assumption</li></ul>
     <span class="muted">If any of this is wrong, correct the profile below before approving.</span>
 </div>
 

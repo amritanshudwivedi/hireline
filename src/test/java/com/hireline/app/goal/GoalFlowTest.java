@@ -19,7 +19,7 @@ import org.springframework.util.LinkedMultiValueMap;
 
 import com.hireline.PostgresTestConfig;
 import com.hireline.app.InvalidInputException;
-import com.hireline.core.goal.DraftStatus;
+import com.hireline.core.goal.AiDraftStatus;
 import com.hireline.core.goal.HiringGoal;
 import com.hireline.core.port.GoalRepository;
 import com.hireline.core.port.RoleProfileRepository;
@@ -48,7 +48,7 @@ class GoalFlowTest {
         HiringGoal goal = goals.find(id).orElseThrow();
         assertThat(goal.role()).isEqualTo("Sales Development Representative");
         assertThat(goal.targetHires()).isEqualTo(20);
-        assertThat(goal.draftAssumptions()).contains("No region given, so no location criterion.");
+        assertThat(goal.aiDraftAssumptions()).contains("No region given, so no location criterion.");
 
         RoleProfile v1 = profiles.findLatest(id).orElseThrow();
         assertThat(v1.version()).isEqualTo(1);
@@ -186,7 +186,7 @@ class GoalFlowTest {
     private long createdAndDrafted(String text) {
         long id = createGoal.create(text).id();
         await().atMost(Duration.ofSeconds(10))
-                .until(() -> goals.find(id).orElseThrow().draftStatus() == DraftStatus.READY);
+                .until(() -> goals.find(id).orElseThrow().aiDraftStatus() == AiDraftStatus.DONE);
         return id;
     }
 }
