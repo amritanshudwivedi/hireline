@@ -11,8 +11,11 @@ The scope: how existing data is shown. No new features, no table or rule changes
 - **One primary button per page.** Every other action is a secondary button or a link.
 - **A "Next:" line** at the top, under the heading. It says what to do next and is worked out from data
   we already have.
-- **Top nav: Goals only.** Dashboard becomes a real link when Phase 6 is built.
+- **Left sidebar nav, dark style,** with the app name at the top.
+  - Links: Goals only. Dashboard becomes a real link when Phase 6 is built.
   - No greyed-out "soon" links, no Candidates link, no Settings link.
+  - One shared Thymeleaf fragment, used by every recruiter page.
+- **Our own styling.** Colours, spacing and type are HireLine's own. We don't copy any other product's look.
 - **Audit data hidden by default, one click away.** This covers quotes, prompt versions, models and emails.
   It goes in a collapsible "Details" with a one-line summary.
 - **Never hidden:** failures ("could not read / score: Try again") and the manipulation warning.
@@ -60,7 +63,7 @@ The scope: how existing data is shown. No new features, no table or rule changes
 
 - **Keep:**
   - a one-line summary: target, deadline, and whether applications are open or closed;
-  - the ranked candidate table;
+  - the candidate board (below), with the ranked table behind a "List" toggle;
   - the upload box.
 - **Hide in Details:**
   1. the approved criteria and the round plan, read-only, with the "Edit (start version N)" button;
@@ -72,6 +75,23 @@ The scope: how existing data is shown. No new features, no table or rule changes
 - **Next line:** for example, "3 candidates are screened and waiting for an AI interview invite",
   or "Upload resumes or share the job link."
 - **Primary:** **Upload resumes**. Opening a candidate is a link.
+
+### Candidate board
+
+- **Columns:** one per stage from the goal's round plan: Applied, Screened, Round 1 … Round N, Offer, Hired.
+  - Each column header shows its count.
+  - Rejected is a collapsed column at the end, also with a count; it opens with one click.
+  - N comes from the largest plan any candidate on this goal follows. A candidate pinned to an older,
+    longer plan therefore still has a column.
+  - Round columns are labelled with the latest plan's round names ("Round 2: Deal review"). Extra columns
+    that only older plans have are labelled plain "Round N".
+- **Cards:**
+  - Each card shows the name, the score, and the AI verdict badge (ADVANCE, BORDERLINE, REJECT, or none).
+  - The whole card links to the candidate page.
+  - Order inside a column: the ranked order (all must-haves first, then score).
+- **No moves on the board.** Cards have no move buttons, no dropdowns and no dragging. Moves happen only in
+  the candidate page's action box, so reasons, interviewers and overrides are always captured.
+- **"List" toggle:** switches to today's ranked table, with paging. The board is the default.
 
 ## 4. Candidate page (`/candidates/{id}`)
 
@@ -127,8 +147,8 @@ These are the job list, job page, thank-you page, interview page and "delete my 
 
 ## What the build touches
 
-- **Templates:** the 10 page templates, plus one shared nav fragment.
-- **`app.css`:** the nav, the primary button, the timeline, and how Details looks.
+- **Templates:** the 10 page templates, plus one shared sidebar fragment and the board fragment.
+- **`app.css`:** the dark sidebar, the primary button, the timeline, the board and cards, and how Details looks.
 - **Controllers:** small helpers for the "Next:" line and the stage labels.
 - **Tests:** page tests are updated where the text they check changes. End-to-end tests use stable ids
   or `data-testid` attributes, so this change doesn't break them.
