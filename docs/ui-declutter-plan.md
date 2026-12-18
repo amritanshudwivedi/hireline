@@ -1,0 +1,134 @@
+# UI declutter plan
+
+Approved, not built yet. It is built after step 5c and the Phase 6 dashboard. The dashboard follows these
+rules from the start.
+
+The point of view: a recruiter seeing HireLine for the first time, in a 7-minute demo.
+The scope: how existing data is shown. No new features, no table or rule changes.
+
+## Rules for every recruiter page
+
+- **One primary button per page.** Every other action is a secondary button or a link.
+- **A "Next:" line** at the top, under the heading. It says what to do next and is worked out from data
+  we already have.
+- **Top nav: Goals only.** Dashboard becomes a real link when Phase 6 is built.
+  - No greyed-out "soon" links, no Candidates link, no Settings link.
+- **Audit data hidden by default, one click away.** This covers quotes, prompt versions, models and emails.
+  It goes in a collapsible "Details" with a one-line summary.
+- **Never hidden:** failures ("could not read / score: Try again") and the manipulation warning.
+- **Plain stage names:** "Round 2: Deal review", not `ROUND_2`.
+- **Readable times:** "18 Dec, 14:42", not raw ISO times.
+
+## 1. Goal list (`/goals`)
+
+- **Keep:** the table of goal, role, target, deadline and status.
+- **Hide in Details:** nothing; the page is already short.
+- **Change:**
+  - each row links by role name, with the raw goal text under it in grey;
+  - "Open jobs" moves to the goal page, next to the job link.
+- **Next line:** "Open a goal to review its role profile or candidates."
+  If there are no goals: "Create your first hiring goal."
+- **Primary:** **New goal**.
+
+## 2. New goal (`/goals/new`)
+
+- **Keep:** the text box and the number of rounds (default 3).
+- **Hide in Details:** the hint that round 1 is the AI interview.
+- **Next line:** "Describe the goal in plain words. The AI drafts a role profile for you to approve."
+- **Primary:** **Create goal**.
+
+## 3. Goal page (`/goals/{id}`)
+
+### While the profile is a draft
+
+- **Keep:**
+  - the AI's assumptions to confirm or correct;
+  - role, target and deadline;
+  - the criteria table;
+  - the rounds table;
+  - your name, then Approve.
+- **Hide in Details:**
+  - the "why" column of the criteria;
+  - each round's "what it checks";
+  - the model and prompt version;
+  - the help text about redrafting.
+- **Next line:** "Check the AI's assumptions and criteria, then approve."
+- **Primary:** **Save and approve**.
+- **Secondary:** Redraft with these, Save draft.
+
+### After approval
+
+- **Keep:**
+  - a one-line summary: target, deadline, and whether applications are open or closed;
+  - the ranked candidate table;
+  - the upload box.
+- **Hide in Details:**
+  1. the approved criteria and the round plan, read-only, with the "Edit (start version N)" button;
+  2. the job-page box: link, Copy link, "Open jobs", last day to apply, open/close, and who changed it;
+  3. the AI's assumptions and your corrections;
+  4. approved by whom and when, the model, prompt and profile version;
+  5. in the table: each candidate's email and the "AI reading" column. A badge appears only while a
+     resume is being read or has failed.
+- **Next line:** for example, "3 candidates are screened and waiting for an AI interview invite",
+  or "Upload resumes or share the job link."
+- **Primary:** **Upload resumes**. Opening a candidate is a link.
+
+## 4. Candidate page (`/candidates/{id}`)
+
+### Top of the page
+
+- the name;
+- a stage timeline: Applied → Screened → Round 1 … Round n → Offer → Hired. The current step is
+  highlighted, and REJECTED is shown as an off-ramp;
+- one line with the score, must-haves met, and the AI interview's verdict.
+
+### Next line
+
+For example: "The AI interview recommends ADVANCE. Choose an interviewer and move to Round 2."
+
+### One action box
+
+- **Primary:** the forward move, such as "Move to Round 2: Deal review" or "Invite to AI interview".
+- **Secondary:** Reject, as a link that opens the reason box.
+- **Undo rejection** replaces both when the candidate is rejected.
+- The interviewer picker and the reason box appear only for the chosen move.
+- The override warning stays visible, because it changes what is required.
+- The duplicate "Invite again" button in the interview section is removed; it lives only in the action box.
+
+### Visible but short
+
+- **Resume:** one line per criterion with ✓, ½ or ✗.
+- **AI interview:** status, the rule's verdict, and the AI-written strengths and concerns.
+
+### Hidden in Details, each with a one-line summary
+
+1. **History:** the full stage history, including who moved them, reasons, interviewer and the override
+   badge. It is open today; it becomes closed.
+2. **Resume evidence:** the quote for each criterion, the "found in resume" check, the scoring rule text,
+   the weights and points table, and the model and prompt version.
+3. **Interview evidence:**
+   - the per-skill scores with quotes;
+   - the rule text;
+   - the AI's own recommendation, and whether it differs from the rule's;
+   - the model, prompt and rubric version.
+4. **Transcript:** already hidden.
+5. **Emails:** the list with status, Cancel and Send again. The summary line shows
+   "1 email waiting to send" when something is queued, so Cancel stays one click away.
+6. **Round plan source,** plus the resume text, which is already hidden.
+
+## 5. Candidate-facing pages
+
+These are the job list, job page, thank-you page, interview page and "delete my data" page.
+
+- **No recruiter nav and no audit data:** they are already lean.
+- **One primary button each:** Apply, Start, Send, or Withdraw and delete.
+- **"Finish the conversation"** stays secondary.
+- **No "Next:" line on the interview page:** the brief already does that job.
+
+## What the build touches
+
+- **Templates:** the 10 page templates, plus one shared nav fragment.
+- **`app.css`:** the nav, the primary button, the timeline, and how Details looks.
+- **Controllers:** small helpers for the "Next:" line and the stage labels.
+- **Tests:** page tests are updated where the text they check changes. End-to-end tests use stable ids
+  or `data-testid` attributes, so this change doesn't break them.

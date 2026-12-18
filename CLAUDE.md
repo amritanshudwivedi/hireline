@@ -174,6 +174,10 @@ Candidate communication (added; built in this order, one step at a time):
    Also a "hours saved" meter: resumes read and interviews run by the AI, each times a fixed number of
    minutes (set in config), shown as "AI saved the recruiter X hours". This matches PeopleStrong's message
    of giving hours back to people.
+   The dashboard follows the UI rules in `docs/ui-declutter-plan.md` from the start: one primary button,
+   a "Next:" line, and audit data in Details.
+7. UI declutter (after 5c and 6): `docs/ui-declutter-plan.md`. Top nav is Goals only; Dashboard is added
+   when Phase 6 is built. No new features.
 
 P1 (only if 1 to 6 are done): budget-aware resume unlocking; AI notes from a pasted interview transcript;
 a "Why did the AI decide this?" page per candidate (each AI step with its evidence quotes, prompt_version,
