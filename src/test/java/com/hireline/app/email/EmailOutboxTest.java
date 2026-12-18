@@ -7,6 +7,7 @@ import java.time.Instant;
 import java.util.Arrays;
 import java.util.Map;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.client.TestRestTemplate;
@@ -34,6 +35,15 @@ class EmailOutboxTest {
     @Autowired CandidateRepository candidates;
     @Autowired JdbcClient jdbc;
     @Autowired TestRestTemplate http;
+
+    /**
+     * The test database is shared: other tests leave invite and thank-you emails queued (the scheduled
+     * sender is off in tests). One send run handles at most 20, so leftovers could crowd out this test's email.
+     */
+    @BeforeEach
+    void cancelOtherTestsQueuedEmails() {
+        jdbc.sql("UPDATE email_message SET status = 'CANCELLED' WHERE status = 'QUEUED'").update();
+    }
 
     @Test
     void dueEmailIsSentOnceAndLaterOneWaits() {

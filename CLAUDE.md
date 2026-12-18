@@ -100,7 +100,10 @@ Rule: core never imports from adapter or Spring. Dependencies point inward.
 APPLIED → SCREENED → ROUND_1 … ROUND_n → OFFER → HIRED, where n (3 to 7) is the size of the candidate's
 round plan. Any stage except HIRED → REJECTED; HIRED is final. REJECTED → back to the stage it came from (undo).
 Forward one step at a time; only allowed moves pass, everything else is refused. Code: `StageRules`.
-- Entering ROUND_1 is the AI interview invite; it pins the candidate's round plan (profile version and source).
+- Entering ROUND_1 is the AI interview invite, and only the invite can do it (a direct SCREENED → ROUND_1 move is
+  refused); it pins the candidate's round plan (profile version and source).
+- The AI interview's recommendation is the rule's verdict on the candidate's latest interview only. After a re-invite,
+  until the new interview is scored, there is no recommendation.
 - A reason is required for every reject, every undo, and every override: a move against the AI interview's
   recommendation (advancing a REJECT, rejecting an ADVANCE). BORDERLINE is the recruiter's call.
   An optional reason left empty is saved as "No reason given." (or "Followed the AI interview's recommendation").

@@ -1,7 +1,6 @@
 package com.hireline.app.candidate;
 
 import java.util.List;
-import java.util.Objects;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -80,10 +79,28 @@ public class MoveStage {
     }
 
     /**
+     * A recruiter's move. SCREENED → ROUND_1 is refused here: entering round 1 is the AI interview invite,
+     * so it only happens through {@link #enterAiInterview}, which the invite calls with the interview it creates.
+     *
      * @param expectedFrom the stage the recruiter saw; if the candidate has moved since, nothing happens
      * @param reason       the reason, or round notes for moves into human rounds and OFFER; may be blank when not required
      */
     public void move(long candidateId, Stage expectedFrom, Stage to, String reason, Long interviewerId) {
+        if (expectedFrom == Stage.SCREENED && to == Stage.ROUND_1) {
+            throw new InvalidInputException("Use \"Invite to AI interview\" to move a screened candidate into round 1.");
+        }
+        apply(candidateId, expectedFrom, to, reason, interviewerId);
+    }
+
+    /**
+     * SCREENED → ROUND_1, for the AI interview invite only: it calls this inside the transaction that creates
+     * the interview and queues its email, so no candidate is ever in round 1 without an invite.
+     */
+    public void enterAiInterview(long candidateId) {
+        apply(candidateId, Stage.SCREENED, Stage.ROUND_1, "Invited to the AI interview", null);
+    }
+
+    private void apply(long candidateId, Stage expectedFrom, Stage to, String reason, Long interviewerId) {
         tx.executeWithoutResult(status -> {
             Candidate candidate = candidate(candidateId);
             if (candidate.stage() != expectedFrom) {
@@ -143,12 +160,14 @@ public class MoveStage {
                 candidate.stage() == Stage.ROUND_1 ? recommendation(candidate.id()) : null);
     }
 
-    /** The latest scored AI interview's recommendation (the rule's, not the AI's own). */
+    /**
+     * The rule's recommendation from the candidate's latest AI interview only. After a re-invite the new
+     * interview counts, and until it is scored there is no recommendation: an older verdict never stands in.
+     */
     private Decision recommendation(long candidateId) {
         return interviews.findByCandidate(candidateId).stream()
-                .map(Interview::decision)
-                .filter(Objects::nonNull)
                 .findFirst()
+                .map(Interview::decision)
                 .orElse(null);
     }
 

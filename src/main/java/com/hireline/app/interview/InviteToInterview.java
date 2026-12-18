@@ -75,7 +75,7 @@ public class InviteToInterview {
         String role = goals.find(candidate.goalId()).map(goal -> goal.role()).orElse("this");
         return tx.execute(status -> {
             if (candidate.stage() == Stage.SCREENED) {
-                moveStage.move(candidateId, Stage.SCREENED, Stage.ROUND_1, "Invited to the AI interview", null);
+                moveStage.enterAiInterview(candidateId);
             }
             Interview created = interviews.create(candidateId, newToken(), settings.rubricVersion(),
                     settings.linkValidFor());

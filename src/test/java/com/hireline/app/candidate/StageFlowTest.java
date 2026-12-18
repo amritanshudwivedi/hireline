@@ -26,6 +26,7 @@ import com.hireline.core.interview.Decision;
 import com.hireline.core.interviewer.Interviewer;
 import com.hireline.core.port.CandidateRepository;
 import com.hireline.core.port.GoalRepository;
+import com.hireline.core.port.InterviewRepository;
 import com.hireline.core.port.InterviewerRepository;
 import com.hireline.core.port.StageEventRepository;
 import com.hireline.core.profile.PlanInUse;
@@ -41,6 +42,7 @@ class StageFlowTest {
     @Autowired MoveStage moveStage;
     @Autowired InviteToInterview invite;
     @Autowired StageEventRepository events;
+    @Autowired InterviewRepository interviews;
     @Autowired InterviewerRepository interviewers;
     @Autowired JdbcClient jdbc;
     @Autowired TestRestTemplate http;
@@ -139,6 +141,50 @@ class StageFlowTest {
     }
 
     @Test
+    void roundOneIsOnlyEnteredThroughTheInvite() {
+        long id = candidate(goal(3), "noinvite@example.com");
+        moveStage.move(id, Stage.APPLIED, Stage.SCREENED, null, null);
+
+        assertThatThrownBy(() -> moveStage.move(id, Stage.SCREENED, Stage.ROUND_1, null, null))
+                .isInstanceOf(InvalidInputException.class).hasMessageContaining("Invite to AI interview");
+        var form = new LinkedMultiValueMap<String, String>();
+        form.add("from", "SCREENED");
+        form.add("to", "ROUND_1");
+        assertThat(http.postForObject("/candidates/" + id + "/stage", form, String.class))
+                .contains("to move a screened candidate into round 1");
+        assertThat(candidates.find(id).orElseThrow().stage()).isEqualTo(Stage.SCREENED);
+        assertThat(interviews.findByCandidate(id)).isEmpty();
+
+        invite.invite(id);
+        assertThat(candidates.find(id).orElseThrow().stage()).isEqualTo(Stage.ROUND_1);
+        assertThat(interviews.findByCandidate(id)).hasSize(1);
+    }
+
+    @Test
+    void afterAReInviteOnlyTheNewInterviewsVerdictCounts() {
+        long id = candidate(goal(3), "reinvite@example.com");
+        moveStage.move(id, Stage.APPLIED, Stage.SCREENED, null, null);
+        invite.invite(id);
+        scoreInterview(id, Decision.REJECT);
+        assertThat(moveStage.options(id).recommendation()).isEqualTo(Decision.REJECT);
+
+        invite.invite(id); // the first interview is over: a new link
+        assertThat(interviews.findByCandidate(id)).hasSize(2);
+
+        // Not scored yet: no recommendation, so advancing is no override and needs no reason.
+        assertThat(moveStage.options(id).recommendation()).isNull();
+        assertThat(moveStage.options(id).moves()).filteredOn(m -> m.to() == Stage.ROUND_2)
+                .singleElement().satisfies(m -> assertThat(m.override()).isFalse());
+
+        scoreInterview(id, Decision.ADVANCE);
+        assertThat(moveStage.options(id).recommendation()).isEqualTo(Decision.ADVANCE);
+        moveStage.move(id, Stage.ROUND_1, Stage.ROUND_2, null, interviewer("Kavya Menon"));
+        StageEvent event = events.findByCandidate(id).getLast().event();
+        assertThat(event.recommendation()).isEqualTo(Decision.ADVANCE);
+        assertThat(event.overridesRecommendation()).isFalse();
+    }
+
+    @Test
     void illegalMoveFromThePageShowsTheProblemNotAnError() {
         long id = candidate(goal(3), "illegal@example.com");
         var form = new LinkedMultiValueMap<String, String>();
@@ -209,11 +255,11 @@ class StageFlowTest {
         return interviewers.findActive().stream().filter(i -> i.name().equals(name)).findFirst().orElseThrow().id();
     }
 
-    /** Stands in for a finished, scored AI interview: only the rule's decision matters for stage moves. */
+    /** Stands in for finishing and scoring the candidate's latest AI interview: only the rule's decision matters here. */
     private void scoreInterview(long candidateId, Decision decision) {
         jdbc.sql("""
                 UPDATE interview SET status = 'COMPLETED', scoring_status = 'DONE', decision = :decision
-                WHERE candidate_id = :candidateId
+                WHERE id = (SELECT max(id) FROM interview WHERE candidate_id = :candidateId)
                 """).param("decision", decision.name()).param("candidateId", candidateId).update();
     }
 }
