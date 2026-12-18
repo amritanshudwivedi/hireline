@@ -89,6 +89,26 @@ class JdbcCandidateRepository implements CandidateRepository {
     }
 
     @Override
+    public List<Long> findNeedingScreening() {
+        return jdbc.sql("""
+                SELECT c.id
+                FROM candidate c
+                JOIN LATERAL (
+                    SELECT version FROM role_profile p
+                    WHERE p.goal_id = c.goal_id AND p.approved_at IS NOT NULL
+                    ORDER BY version DESC LIMIT 1
+                ) approved ON true
+                WHERE c.ai_facts_status = 'EXTRACTING'
+                   OR (c.ai_facts_status = 'DONE' AND NOT EXISTS (
+                        SELECT 1 FROM resume_score s
+                        WHERE s.candidate_id = c.id AND s.profile_version = approved.version))
+                ORDER BY c.id
+                """)
+                .query(Long.class)
+                .list();
+    }
+
+    @Override
     public void markFactsExtracting(long id) {
         jdbc.sql("UPDATE candidate SET ai_facts_status = 'EXTRACTING', ai_facts_error = NULL WHERE id = :id")
                 .param("id", id)

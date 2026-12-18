@@ -24,6 +24,12 @@ public interface CandidateRepository {
 
     int countByGoal(long goalId);
 
+    /**
+     * Candidates to re-screen at startup: stuck "reading" from before a restart, or read but
+     * not scored against their goal's latest approved version. FAILED ones are not included.
+     */
+    List<Long> findNeedingScreening();
+
     /** The AI is reading (again), e.g. for a criterion added in a new profile version. */
     void markFactsExtracting(long id);
 
