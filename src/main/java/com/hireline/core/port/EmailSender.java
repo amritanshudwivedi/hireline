@@ -4,6 +4,9 @@ import com.hireline.core.email.OutgoingEmail;
 
 public interface EmailSender {
 
-    /** Throws if the mail server does not accept the email. */
+    /**
+     * Throws EmailServerUnavailableException when the server cannot take any email now,
+     * EmailRejectedException when it refused this one for good, or another exception otherwise.
+     */
     void send(OutgoingEmail email);
 }

@@ -64,7 +64,10 @@ Rule: core never imports from adapter or Spring. Dependencies point inward.
     cancelled before it goes, and shown on the candidate page. Email text comes from template files we wrote,
     never from the AI. Locally, Mailpit (Docker Compose) catches every email; nothing reaches a real person
     unless a real mail provider is configured through environment variables. Every email has a
-    "delete my data" link.
+    "delete my data" link. The outbox is the durable queue: when the mail server is down, the run stops
+    and emails wait, retried for about two days (1m … 24h) before FAILED; a refused address fails at once;
+    a recruiter can send a FAILED email again. The database clock decides when an email is due.
+    A mail outage never marks the app unhealthy.
 
 ## Tables
 

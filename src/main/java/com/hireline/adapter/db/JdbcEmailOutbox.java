@@ -2,7 +2,7 @@ package com.hireline.adapter.db;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.sql.Timestamp;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.List;
@@ -27,10 +27,10 @@ class JdbcEmailOutbox implements EmailOutbox {
 
     @Override
     public EmailMessage queue(long candidateId, EmailKind kind, String toAddress, String subject, String body,
-                              Instant sendAfter) {
+                              Duration delay) {
         return jdbc.sql("""
                 INSERT INTO email_message (candidate_id, kind, to_address, subject, body, send_after)
-                VALUES (:candidateId, :kind, :to, :subject, :body, :sendAfter)
+                VALUES (:candidateId, :kind, :to, :subject, :body, now() + make_interval(secs => :delaySeconds))
                 RETURNING *
                 """)
                 .param("candidateId", candidateId)
@@ -38,7 +38,7 @@ class JdbcEmailOutbox implements EmailOutbox {
                 .param("to", toAddress)
                 .param("subject", subject)
                 .param("body", body)
-                .param("sendAfter", Timestamp.from(sendAfter))
+                .param("delaySeconds", delay.toMillis() / 1000.0)
                 .query(this::map)
                 .single();
     }
@@ -70,17 +70,17 @@ class JdbcEmailOutbox implements EmailOutbox {
     }
 
     @Override
-    public void markAttemptFailed(long id, String error, Instant retryAt) {
+    public void markAttemptFailed(long id, String error, Duration retryIn) {
         jdbc.sql("""
                 UPDATE email_message
                 SET attempts = attempts + 1, last_error = :error,
-                    status = CASE WHEN CAST(:retryAt AS timestamptz) IS NULL THEN 'FAILED' ELSE 'QUEUED' END,
-                    send_after = COALESCE(CAST(:retryAt AS timestamptz), send_after)
+                    status = CASE WHEN CAST(:retrySeconds AS float8) IS NULL THEN 'FAILED' ELSE 'QUEUED' END,
+                    send_after = COALESCE(now() + make_interval(secs => CAST(:retrySeconds AS float8)), send_after)
                 WHERE id = :id
                 """)
                 .param("id", id)
                 .param("error", error)
-                .param("retryAt", retryAt == null ? null : Timestamp.from(retryAt))
+                .param("retrySeconds", retryIn == null ? null : retryIn.toMillis() / 1000.0, java.sql.Types.DOUBLE)
                 .update();
     }
 
@@ -88,6 +88,18 @@ class JdbcEmailOutbox implements EmailOutbox {
     public boolean cancel(long id) {
         return jdbc.sql("UPDATE email_message SET status = 'CANCELLED' WHERE id = :id AND status = 'QUEUED'")
                 .param("id", id)
+                .update() == 1;
+    }
+
+    @Override
+    public boolean requeueFailed(long candidateId, long emailId) {
+        return jdbc.sql("""
+                UPDATE email_message
+                SET status = 'QUEUED', attempts = 0, last_error = NULL, send_after = now()
+                WHERE id = :id AND candidate_id = :candidateId AND status = 'FAILED'
+                """)
+                .param("id", emailId)
+                .param("candidateId", candidateId)
                 .update() == 1;
     }
 

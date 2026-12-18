@@ -42,6 +42,11 @@ management:
   endpoint:
     health:
       show-details: always
+  health:
+    # A mail outage must not mark the app unhealthy (and get it restarted): the outbox waits and
+    # retries, and each email shows its own status on the candidate page.
+    mail:
+      enabled: false
 
 hireline:
   mail:
@@ -51,6 +56,9 @@ hireline:
     # A real mail server (not localhost) is refused at startup unless redirect-to is set or this is true.
     allow-real-recipients: ${MAIL_ALLOW_REAL_RECIPIENTS:false}
     send-every: ${MAIL_SEND_EVERY:30s}
+    # Waits between attempts while the mail server is down or an email fails (about two days in all).
+    # After the last one the email is FAILED; a recruiter can send it again from the candidate page.
+    retry-delays: ${MAIL_RETRY_DELAYS:1m,5m,15m,1h,3h,6h,12h,24h}
     # How long after applying the thank-you email goes out.
     thank-you-delay: ${MAIL_THANK_YOU_DELAY:0s}
   # Start of links in emails (e.g. "delete my data"). Set to the public address when deployed.

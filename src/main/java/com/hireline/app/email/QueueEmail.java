@@ -1,7 +1,6 @@
 package com.hireline.app.email;
 
 import java.time.Duration;
-import java.time.Instant;
 import java.util.Map;
 import java.util.Optional;
 
@@ -37,7 +36,6 @@ public class QueueEmail {
             return Optional.empty();
         }
         EmailTemplate.Rendered email = templates.load(kind).render(values);
-        return Optional.of(outbox.queue(candidateId, kind, toAddress.strip(), email.subject(), email.body(),
-                Instant.now().plus(delay)));
+        return Optional.of(outbox.queue(candidateId, kind, toAddress.strip(), email.subject(), email.body(), delay));
     }
 }

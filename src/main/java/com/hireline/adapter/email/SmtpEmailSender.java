@@ -3,13 +3,20 @@ package com.hireline.adapter.email;
 import java.util.Set;
 
 import org.springframework.boot.autoconfigure.mail.MailProperties;
+import org.springframework.mail.MailAuthenticationException;
+import org.springframework.mail.MailException;
+import org.springframework.mail.MailSendException;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.stereotype.Component;
 
 import com.hireline.app.email.MailRouting;
+import com.hireline.core.email.EmailRejectedException;
+import com.hireline.core.email.EmailServerUnavailableException;
 import com.hireline.core.email.OutgoingEmail;
+
+import jakarta.mail.SendFailedException;
 import com.hireline.core.port.EmailSender;
 
 /**
@@ -47,6 +54,30 @@ class SmtpEmailSender implements EmailSender {
         message.setTo(email.to());
         message.setSubject(email.subject());
         message.setText(email.body());
-        mail.send(message);
+        try {
+            mail.send(message);
+        } catch (MailException e) {
+            throw classify(e);
+        }
+    }
+
+    /**
+     * Turns Spring's mail errors into the two cases the sender acts on. A refused recipient address
+     * is this email's problem; anything else (connection, timeout, login, a "try later" reply)
+     * means the server cannot take email right now.
+     */
+    static RuntimeException classify(MailException e) {
+        if (e instanceof MailAuthenticationException) {
+            return new EmailServerUnavailableException("Mail server rejected the login: " + e.getMessage(), e);
+        }
+        if (e instanceof MailSendException send) {
+            for (Exception cause : send.getFailedMessages().values()) {
+                if (cause instanceof SendFailedException failed && failed.getInvalidAddresses() != null
+                        && failed.getInvalidAddresses().length > 0) {
+                    return new EmailRejectedException("Recipient refused: " + failed.getMessage(), e);
+                }
+            }
+        }
+        return new EmailServerUnavailableException("Mail server unavailable: " + e.getMessage(), e);
     }
 }

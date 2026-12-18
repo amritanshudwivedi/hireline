@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.Map;
 
 import org.junit.jupiter.api.Test;
@@ -68,7 +69,13 @@ class EmailOutboxTest {
         long candidate = candidate("flaky@example.com");
         EmailMessage email = queue(candidate, "flaky@example.com", Duration.ZERO);
 
-        for (int attempt = 1; attempt <= SendDueEmails.MAX_ATTEMPTS; attempt++) {
+        sender.failNext("flaky@example.com", 1);
+        sendDueEmails.sendDue();
+        EmailMessage afterOne = find(email);
+        assertThat(afterOne.status()).isEqualTo(EmailStatus.QUEUED);
+        assertThat(afterOne.sendAfter()).isBetween(Instant.now().plusSeconds(50), Instant.now().plusSeconds(70)); // 1m
+
+        for (int attempt = 2; attempt <= sendDueEmails.maxAttempts(); attempt++) {
             sender.failNext("flaky@example.com", 1);
             makeDue(email);
             sendDueEmails.sendDue();
@@ -76,9 +83,63 @@ class EmailOutboxTest {
 
         EmailMessage after = find(email);
         assertThat(after.status()).isEqualTo(EmailStatus.FAILED);
-        assertThat(after.attempts()).isEqualTo(3);
+        assertThat(after.attempts()).isEqualTo(9); // first try + 8 retries over about two days
         assertThat(after.lastError()).isEqualTo("Mail server said no");
         assertThat(sender.sentTo("flaky@example.com")).isEmpty();
+
+        // The recruiter sends it again once the problem is fixed.
+        assertThat(http.postForObject("/candidates/" + candidate + "/emails/" + email.id() + "/retry", null, String.class))
+                .contains("<h2 id=\"emails\">Emails</h2>");
+        sendDueEmails.sendDue();
+        assertThat(find(email).status()).isEqualTo(EmailStatus.SENT);
+    }
+
+    @Test
+    void outageStopsTheRunAndOnlyTheTriedEmailUsesAnAttempt() {
+        long candidate = candidate("outage1@example.com");
+        EmailMessage first = queue(candidate, "outage1@example.com", Duration.ZERO);
+        EmailMessage second = queue(candidate, "outage2@example.com", Duration.ZERO);
+        EmailMessage third = queue(candidate, "outage3@example.com", Duration.ZERO);
+        sendDueEmails.sendDue(); // send whatever other tests left due, so this run starts clean
+        first = find(first);
+        assertThat(first.status()).isEqualTo(EmailStatus.SENT);
+        EmailMessage fourth = queue(candidate, "outage4@example.com", Duration.ZERO);
+        EmailMessage fifth = queue(candidate, "outage5@example.com", Duration.ZERO);
+
+        sender.serverDown(true);
+        try {
+            assertThat(sendDueEmails.sendDue()).isEqualTo(1);
+        } finally {
+            sender.serverDown(false);
+        }
+
+        assertThat(find(fourth).attempts() + find(fifth).attempts()).isEqualTo(1);
+        assertThat(find(fourth).status()).isEqualTo(EmailStatus.QUEUED);
+        assertThat(find(fifth).status()).isEqualTo(EmailStatus.QUEUED);
+        assertThat(Arrays.asList(find(fourth).lastError(), find(fifth).lastError())).contains("Connection refused");
+
+        // Server back: the untouched one goes now, the tried one at its next retry.
+        sendDueEmails.sendDue();
+        makeDue(fourth);
+        makeDue(fifth);
+        sendDueEmails.sendDue();
+        assertThat(find(fourth).status()).isEqualTo(EmailStatus.SENT);
+        assertThat(find(fifth).status()).isEqualTo(EmailStatus.SENT);
+        assertThat(find(second).status()).isEqualTo(EmailStatus.SENT);
+        assertThat(find(third).status()).isEqualTo(EmailStatus.SENT);
+    }
+
+    @Test
+    void refusedAddressFailsAtOnce() {
+        long candidate = candidate("nobody@example.com");
+        sender.refuse("nobody@example.com");
+        EmailMessage email = queue(candidate, "nobody@example.com", Duration.ZERO);
+
+        sendDueEmails.sendDue();
+
+        assertThat(find(email).status()).isEqualTo(EmailStatus.FAILED);
+        assertThat(find(email).attempts()).isEqualTo(1);
+        assertThat(find(email).lastError()).isEqualTo("550 No such user");
     }
 
     @Test
@@ -106,7 +167,7 @@ class EmailOutboxTest {
         queue(candidate, "page@example.com", Duration.ofHours(1));
 
         assertThat(http.getForObject("/candidates/" + candidate, String.class))
-                .contains("<h2>Emails</h2>").contains("Thanks for applying: AE").contains("queued");
+                .contains("<h2 id=\"emails\">Emails</h2>").contains("Thanks for applying: AE").contains("queued");
     }
 
     private long candidate(String email) {

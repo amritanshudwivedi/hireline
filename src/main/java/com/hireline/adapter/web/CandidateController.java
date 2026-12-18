@@ -17,6 +17,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import com.hireline.app.InvalidInputException;
 import com.hireline.app.candidate.UploadResumes;
+import com.hireline.app.email.RetryEmail;
 import com.hireline.core.candidate.Candidate;
 import com.hireline.core.port.CandidateRepository;
 import com.hireline.core.port.EmailOutbox;
@@ -37,10 +38,11 @@ class CandidateController {
     private final ResumeScoreRepository scores;
     private final RoleProfileRepository profiles;
     private final EmailOutbox emails;
+    private final RetryEmail retryEmail;
 
     CandidateController(UploadResumes uploadResumes, GoalRepository goals, CandidateRepository candidates,
                         ResumeFactRepository facts, ResumeScoreRepository scores, RoleProfileRepository profiles,
-                        EmailOutbox emails) {
+                        EmailOutbox emails, RetryEmail retryEmail) {
         this.uploadResumes = uploadResumes;
         this.goals = goals;
         this.candidates = candidates;
@@ -48,6 +50,17 @@ class CandidateController {
         this.scores = scores;
         this.profiles = profiles;
         this.emails = emails;
+        this.retryEmail = retryEmail;
+    }
+
+    @PostMapping("/candidates/{id}/emails/{emailId}/retry")
+    String retryEmail(@PathVariable long id, @PathVariable long emailId) {
+        try {
+            retryEmail.retry(id, emailId);
+        } catch (InvalidInputException e) {
+            // Already sent or re-queued (e.g. a double click): the page shows the current status.
+        }
+        return "redirect:/candidates/" + id + "#emails";
     }
 
     @PostMapping("/goals/{goalId}/candidates")
