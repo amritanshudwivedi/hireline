@@ -90,7 +90,8 @@ Rule: core never imports from adapter or Spring. Dependencies point inward.
    from the interview spec's skills. NULL on versions approved before round plans: code uses DefaultRoundPlan (4 rounds).
    interview_spec (JSON, step 5c): the AI interview for this version (title, persona, scenario, candidate brief,
    opening line, a goal and fallback line per part, 3 to 5 skills each with its part and source criterion).
-   Drafted by the AI with the criteria, text edited and approved with them; skills change only by a redraft.
+   Drafted by the AI with the criteria, text edited and approved with them; skills change only by a redraft,
+   except that relaxing a must-have from the dashboard also makes the skills from that criterion nice-to-have.
    NULL on versions from before 5c: code uses the built-in default spec (sales-role-play.v3).
 3. `candidate`: goal_id, name, email, resume_file, resume_text, stage, AI reading status,
    source (UPLOAD/APPLIED), access_token (the private "delete my data" link),
@@ -147,6 +148,16 @@ Forward one step at a time; only allowed moves pass, everything else is refused.
   talks about the candidate's result: code refuses such a reply (retry once, then the scripted line). The AI's own recommendation is shown, but the rule's decision is the one that counts.
 - Pipeline gap: needed at a stage = hires still needed / pass rate from that stage to hire.
   If short, raise an alert and suggest fixes (e.g. relax a criterion, showing how many people it adds).
+  A step's pass rate is measured (passed / (passed + now rejected from it), from stage_event) once it has
+  10 decisions, else assumed from config (hireline.pipeline); the page says which. Rate to hire = product of
+  the step rates after a stage; expected hires = hired + Σ people at a stage × its rate to hire. Stages follow
+  the latest approved profile's round plan. "Lower the bar": for each must-have (never the last one), how many
+  people at screening (APPLIED, or rejected from APPLIED/SCREENED) would meet the bar (all must-haves and
+  score ≥ 70) as a nice-to-have, re-scored from saved facts with no AI (only fully read resumes count); acting
+  on it only starts a profile draft the recruiter approves, through the same guards and rules as an edit, and
+  never leaves the profile or the AI interview without a must-have. A candidate pinned to a plan with another
+  number of rounds is read through the current one (their last round stays last). Code: core/pipeline (Funnel, MustHaveRelaxation); use cases PipelineForecast
+  and BarRelaxation have no web code, so the dashboard and the Phase 7 agent share them.
 
 ## Phases
 
@@ -185,12 +196,15 @@ Candidate communication (added; built in this order, one step at a time):
      that a politely worded scenario could make the AI tell a candidate they passed; code now refuses any AI reply
      about the candidate's result (OutcomeTalk) and such spec text. Old part names (DISCOVERY, OBJECTION_PRICE, …)
      in saved transcripts and sales-role-play.v2 read as the new ones.
-6. Dashboard: hires vs goal + gap alert with "lower the bar" suggestion.
+6. ✓ Dashboard: hires vs goal + gap alert with "lower the bar" suggestion.
    Also a "hours saved" meter: resumes read and interviews run by the AI, each times a fixed number of
    minutes (set in config), shown as "AI saved the recruiter X hours". This matches PeopleStrong's message
    of giving hours back to people.
    The dashboard follows the UI rules in `docs/ui-declutter-plan.md` from the start: one primary button,
    a "Next:" line, and audit data in Details.
+   Done as /dashboard?goal=: progress bar, funnel table, gap alert with up to 3 suggestions ("Draft this
+   change"), and "about X hours saved (estimate)" (6 min per resume read, 30 per AI interview scored, config).
+   A plain "Dashboard" link sits next to Goals until the declutter adds the sidebar.
 UI declutter (after 5c and 6, not a numbered phase): `docs/ui-declutter-plan.md`.
    Dark left sidebar with Goals only; Dashboard is added when Phase 6 is built. The goal page shows
    a read-only stage board (moves only on the candidate page). No new features.
