@@ -121,9 +121,14 @@ Candidate communication (added; built in this order, one step at a time):
 
 4. AI chat interview (sales role-play) via private link → LLM scores skills with quotes + summary
 5. Stage rules, recruiter override with reason
-6. Dashboard: hires vs goal + gap alert with "lower the bar" suggestion
+6. Dashboard: hires vs goal + gap alert with "lower the bar" suggestion.
+   Also a "hours saved" meter: resumes read and interviews run by the AI, each times a fixed number of
+   minutes (set in config), shown as "AI saved the recruiter X hours". This matches PeopleStrong's message
+   of giving hours back to people.
 
 P1 (only if 1 to 6 are done): budget-aware resume unlocking; AI notes from a pasted interview transcript;
+a "Why did the AI decide this?" page per candidate (each AI step with its evidence quotes, prompt_version,
+model, and who approved it; built from data we already store, no new AI calls);
 company context from uploaded docs (see below).
 
 ### P1: Company context from uploaded docs
@@ -138,6 +143,8 @@ company context from uploaded docs (see below).
 ## Out of scope (mention as future work)
 
 Voice interviews, auto-posting to job sites, RAG, learning from outcomes, real job-portal integration.
+Internal candidates first: score existing employees against the same role profile before outside hiring,
+similar to PeopleStrong's Career Hub.
 Also: goal list sorting; history of every assumption round (only the latest is kept); duplicate-candidate
 detection; login and spam protection for the public pages; several app instances (the startup job and
 the email sender assume one).
