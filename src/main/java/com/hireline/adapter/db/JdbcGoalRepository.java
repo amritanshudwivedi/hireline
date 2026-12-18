@@ -58,6 +58,17 @@ class JdbcGoalRepository implements GoalRepository {
     }
 
     @Override
+    public List<HiringGoal> findOpen() {
+        return jdbc.sql("""
+                SELECT * FROM hiring_goal g
+                WHERE EXISTS (SELECT 1 FROM role_profile p WHERE p.goal_id = g.id AND p.approved_at IS NOT NULL)
+                ORDER BY g.created_at DESC, g.id DESC
+                """)
+                .query(this::map)
+                .list();
+    }
+
+    @Override
     public void markDraftDone(long id, String role, int targetHires, LocalDate deadline, List<String> assumptions) {
         jdbc.sql("""
                 UPDATE hiring_goal

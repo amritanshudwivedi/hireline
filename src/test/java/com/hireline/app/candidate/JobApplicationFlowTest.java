@@ -120,6 +120,19 @@ class JobApplicationFlowTest {
         assertThat(candidates.countByGoal(closed)).isZero();
     }
 
+    @Test
+    void jobsListShowsOpenJobsOnlyAndGoalPageLinksToTheJob() {
+        long open = goal("Hire 3 AEs, listed", true);
+        long draft = goal("Hire 3 AEs, not listed", false);
+
+        String list = http.getForObject("/jobs", String.class);
+        assertThat(list).contains("href=\"/jobs/" + open + "\"").doesNotContain("href=\"/jobs/" + draft + "\"");
+
+        assertThat(http.getForObject("/goals/" + open, String.class)).contains("Job page (open to candidates)")
+                .contains("href=\"/jobs/" + open + "\"");
+        assertThat(http.getForObject("/goals/" + draft, String.class)).doesNotContain("Job page (open to candidates)");
+    }
+
     private long goal(String text, boolean approve) {
         long id = createGoal.create(text).id();
         await().atMost(Duration.ofSeconds(10)).until(() -> goals.find(id).orElseThrow().aiDraftStatus() == AiDraftStatus.DONE);

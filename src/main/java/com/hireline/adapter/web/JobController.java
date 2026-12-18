@@ -40,6 +40,13 @@ class JobController {
         this.profiles = profiles;
     }
 
+    /** Every open job, for candidates. */
+    @GetMapping("/jobs")
+    String list(Model model) {
+        model.addAttribute("jobs", goals.findOpen());
+        return "jobs/list";
+    }
+
     @GetMapping("/jobs/{goalId}")
     String job(@PathVariable long goalId, Model model) {
         return render(goalId, "", "", List.of(), model);

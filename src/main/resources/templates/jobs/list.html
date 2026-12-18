@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="utf-8">
+    <title>Open jobs</title>
+    <link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<h1>Open jobs</h1>
+<p th:if="${jobs.isEmpty()}" class="muted">No open jobs right now.</p>
+<table th:unless="${jobs.isEmpty()}">
+    <tr><th>Role</th><th>Hiring until</th><th></th></tr>
+    <tr th:each="job : ${jobs}">
+        <td><a th:href="@{/jobs/{id}(id=${job.id()})}" th:text="${job.role()}">Account Executive</a></td>
+        <td th:text="${job.deadline()} ?: '—'">2027-03-31</td>
+        <td><a th:href="@{/jobs/{id}(id=${job.id()})}">View and apply</a></td>
+    </tr>
+</table>
+</body>
+</html>

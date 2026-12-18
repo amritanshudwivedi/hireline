@@ -11,6 +11,17 @@
 <p><a href="/goals">← Goals</a></p>
 <h1 th:text="${goal.role()} ?: 'New hiring goal'">Role</h1>
 <p class="muted">Goal as written: “<span th:text="${goal.rawText()}">text</span>”</p>
+<p th:if="${approvedProfile != null}" th:with="jobPath=@{/jobs/{id}(id=${goal.id()})}">
+    Job page (open to candidates):
+    <a th:href="${jobPath}" target="_blank" th:text="${jobPath}">/jobs/1</a>
+    <button type="button" id="copy-job-link" th:attr="data-path=${jobPath}">Copy link</button>
+    <script>
+        document.getElementById('copy-job-link').addEventListener('click', async event => {
+            await navigator.clipboard.writeText(location.origin + event.target.dataset.path);
+            event.target.textContent = 'Copied';
+        });
+    </script>
+</p>
 
 <p th:if="${goal.aiDraftStatus().name() == 'DRAFTING'}">The AI is drafting a role profile…</p>
 <p th:if="${goal.aiDraftStatus().name() == 'FAILED'}" class="problems">
@@ -178,8 +189,7 @@
     <th:block th:if="${approvedProfile != null}">
         <p class="muted">Resumes are read against approved profile
             v<span th:text="${approvedProfile.version()}">1</span>.
-            Candidates can also apply on the
-            <a th:href="@{/jobs/{id}(id=${goal.id()})}" target="_blank">public job page</a>.</p>
+            Candidates can also apply on the job page linked above.</p>
         <p th:if="${uploadMessage}" th:text="${uploadMessage}">3 resumes uploaded.</p>
         <ul class="problems" th:if="${uploadProblems != null and !uploadProblems.isEmpty()}">
             <li th:each="p : ${uploadProblems}" th:text="${p}">problem</li>

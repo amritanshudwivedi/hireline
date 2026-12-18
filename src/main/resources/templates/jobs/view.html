@@ -6,6 +6,7 @@
     <link rel="stylesheet" href="/app.css">
 </head>
 <body>
+<p><a href="/jobs">← All jobs</a></p>
 <h1 th:text="${goal.role()} ?: 'Job'">Account Executive</h1>
 
 <p th:if="${profile == null}" class="muted">This job is not accepting applications right now.</p>

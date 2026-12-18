@@ -16,6 +16,9 @@ public interface GoalRepository {
     /** Newest first. */
     List<HiringGoal> findAll();
 
+    /** Goals with an approved profile: the open jobs (same rule as the job page). Newest first. */
+    List<HiringGoal> findOpen();
+
     void markDraftDone(long id, String role, int targetHires, LocalDate deadline, List<String> assumptions);
 
     void markDraftFailed(long id, String error);
