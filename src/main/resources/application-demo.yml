@@ -1,0 +1,8 @@
+# Demo profile (SPRING_PROFILES_ACTIVE=demo): stage emails go out after 30 seconds instead of
+# 15 minutes / 24 hours, so a walkthrough can show them arriving. Still cancellable meanwhile.
+hireline:
+  mail:
+    next-round-delay: 30s
+    rejection-delay: 30s
+    # A demo never writes to a real candidate: a real mail server needs MAIL_REDIRECT_TO, whatever the env says.
+    allow-real-recipients: false

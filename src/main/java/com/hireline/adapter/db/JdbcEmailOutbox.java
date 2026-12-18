@@ -5,6 +5,7 @@ import java.sql.SQLException;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -89,6 +90,20 @@ class JdbcEmailOutbox implements EmailOutbox {
         return jdbc.sql("UPDATE email_message SET status = 'CANCELLED' WHERE id = :id AND status = 'QUEUED'")
                 .param("id", id)
                 .update() == 1;
+    }
+
+    @Override
+    public int cancelQueued(long candidateId, Collection<EmailKind> kinds) {
+        if (kinds.isEmpty()) {
+            return 0;
+        }
+        return jdbc.sql("""
+                UPDATE email_message SET status = 'CANCELLED'
+                WHERE candidate_id = :candidateId AND status = 'QUEUED' AND kind IN (:kinds)
+                """)
+                .param("candidateId", candidateId)
+                .param("kinds", kinds.stream().map(Enum::name).toList())
+                .update();
     }
 
     @Override

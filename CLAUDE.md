@@ -68,6 +68,12 @@ Rule: core never imports from adapter or Spring. Dependencies point inward.
     and emails wait, retried for about two days (1m … 24h) before FAILED; a refused address fails at once;
     a recruiter can send a FAILED email again. The database clock decides when an email is due.
     A mail outage never marks the app unhealthy.
+    Redirect (MAIL_REDIRECT_TO) sends every email to one address with a +tag per candidate (you+c21@...);
+    a real mail server needs it unless real recipients are allowed on purpose, and the demo profile never allows them.
+    Credentials (MAIL_PASSWORD) come from the environment only. Test addresses use example.com.
+    Stage emails: "next round" on moves into a human round (after 15 min), a rejection without the reason
+    (after 24 h) only to people who applied or reached round 1; none for OFFER/HIRED. Every move cancels the
+    candidate's unsent stage emails; undoing a reject sends none. The candidate page can cancel any unsent email. Profile "demo": both 30 s.
 
 ## Tables
 
@@ -92,7 +98,8 @@ Rule: core never imports from adapter or Spring. Dependencies point inward.
    recommendation (the AI interview's, when it applied), overrides_recommendation, interviewer_id,
    source (MANUAL now, AGENT in Phase 7; NULL on older rows)
 8. `llm_cache`: hash of (prompt, version, model, input) → validated answer
-9. `email_message`: candidate_id, kind, to, subject, body, status, send_after, sent_at
+9. `email_message`: candidate_id, kind (THANK_YOU, INTERVIEW_INVITE, NEXT_ROUND, REJECTION), to, subject, body,
+   status, send_after, sent_at
 10. `interviewer`: name, role, skills (text), active. Shared by every goal; seeded with 6 made-up people.
 
 ## Stages (state machine)
@@ -156,6 +163,7 @@ Candidate communication (added; built in this order, one step at a time):
    - ✓ 5a. Round plan drafted with the role profile (prompt draft-role-profile v5), edited and approved with it.
      The recruiter picks the number of rounds when creating the goal; the page stops adding rounds at 7.
    - ✓ 5b. Stages follow the candidate's round plan; recruiter moves with reason or round notes; interviewers.
+   - ✓ 5b.1. Candidate emails on stage moves (next round, rejection), Cancel on unsent emails, "demo" profile.
    - 5c. Interview per role: code owns a generic skeleton (OPENING, EXPLORE, CHALLENGE_1, CHALLENGE_2, CLOSE;
      Finish after CHALLENGE_1). The AI drafts an interview spec with the round plan (scenario, persona, 3 to 5
      skills from the profile incl. must-haves, what each part covers, two challenges, fallback lines); code

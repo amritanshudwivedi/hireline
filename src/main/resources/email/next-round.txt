@@ -1,0 +1,17 @@
+Subject: Next step: round {{roundNumber}} for {{role}}
+
+Hi {{name}},
+
+Good news: you have moved to round {{roundNumber}} of our process for the {{role}} role.
+
+Round {{roundNumber}}: {{roundName}}
+With: {{interviewerName}}, {{interviewerRole}}
+What it covers: {{checks}}
+
+We will be in touch shortly to find a time that works for you.
+
+Best regards,
+The hiring team
+
+--
+Changed your mind? Withdraw and delete your data: {{deleteLink}}

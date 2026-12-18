@@ -51,7 +51,8 @@ management:
 hireline:
   mail:
     from: ${MAIL_FROM:HireLine <jobs@hireline.local>}
-    # Send every email to this one address instead of the candidate (demo and testing).
+    # Send every email to this one address instead of the candidate (demo and testing), with a +tag per
+    # candidate (you+c21@...), so each candidate's emails can be told apart in one inbox.
     redirect-to: ${MAIL_REDIRECT_TO:}
     # A real mail server (not localhost) is refused at startup unless redirect-to is set or this is true.
     allow-real-recipients: ${MAIL_ALLOW_REAL_RECIPIENTS:false}
@@ -59,6 +60,10 @@ hireline:
     # Waits between attempts while the mail server is down or an email fails (about two days in all).
     # After the last one the email is FAILED; a recruiter can send it again from the candidate page.
     retry-delays: ${MAIL_RETRY_DELAYS:1m,5m,15m,1h,3h,6h,12h,24h}
+    # Stage emails wait so a wrong move can be caught: the email is cancelled by the next move,
+    # or by hand from the candidate page. The demo profile shortens both to 30 seconds.
+    next-round-delay: ${MAIL_NEXT_ROUND_DELAY:15m}
+    rejection-delay: ${MAIL_REJECTION_DELAY:24h}
     # How long after applying the thank-you email goes out.
     thank-you-delay: ${MAIL_THANK_YOU_DELAY:0s}
   # Phase 4: the AI role-play interview. Code enforces these limits, whatever the AI or candidate does.

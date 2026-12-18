@@ -22,7 +22,10 @@ import org.springframework.context.annotation.Import;
         "hireline.mail.send-every=1h",
         "hireline.interview.check-every=1h",
         "hireline.mail.redirect-to=",
-        "spring.mail.host=localhost"})
+        "spring.mail.host=localhost",
+        // Bind to 127.0.0.1, where the test client connects: other local apps listen on random 127.0.0.1-only
+        // ports, and a port picked as free on all addresses could already be theirs there.
+        "server.address=127.0.0.1"})
 @Import(PostgresTestConfig.class)
 public @interface HireLineIntegrationTest {
 }

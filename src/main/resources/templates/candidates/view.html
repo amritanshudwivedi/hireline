@@ -239,6 +239,10 @@
                       th:action="@{/candidates/{c}/emails/{e}/retry(c=${candidate.id()},e=${e.id()})}">
                     <button>Send again</button>
                 </form>
+                <form th:if="${e.status().name() == 'QUEUED'}" method="post"
+                      th:action="@{/candidates/{c}/emails/{e}/cancel(c=${candidate.id()},e=${e.id()})}">
+                    <button class="secondary">Cancel</button>
+                </form>
             </td>
             <td class="muted" th:text="${e.sentAt() != null ? 'sent ' + e.sentAt()
                     : (e.status().name() == 'QUEUED' ? (e.attempts() > 0 ? 'next try ' : 'due ') + e.sendAfter() : '')}">when</td>

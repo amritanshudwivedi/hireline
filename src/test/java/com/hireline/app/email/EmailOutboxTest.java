@@ -153,14 +153,15 @@ class EmailOutboxTest {
     }
 
     @Test
-    void redirectSendsToOneAddressAndSaysWhoItWasFor() {
+    void redirectSendsToOneAddressWithATagPerCandidateAndSaysWhoItWasFor() {
         MailRouting routing = new MailRouting("HireLine <jobs@hireline.local>", "me@example.com", false);
-        EmailMessage message = new EmailMessage(1, 1, EmailKind.THANK_YOU, "asha@example.com", "Thanks", "Hi Asha",
+        EmailMessage message = new EmailMessage(1, 21, EmailKind.THANK_YOU, "asha@example.com", "Thanks", "Hi Asha",
                 EmailStatus.QUEUED, Instant.now(), 0, null, null, null);
 
         OutgoingEmail routed = routing.route(message);
 
-        assertThat(routed.to()).isEqualTo("me@example.com");
+        assertThat(routed.to()).isEqualTo("me+c21@example.com");
+        assertThat(MailRouting.tagged("me+hireline@example.com", 21)).isEqualTo("me+hireline-c21@example.com");
         assertThat(routed.subject()).isEqualTo("[to: asha@example.com] Thanks");
         assertThat(routed.body()).startsWith("In production this email would go to asha@example.com.").endsWith("Hi Asha");
     }

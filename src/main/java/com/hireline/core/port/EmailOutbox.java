@@ -1,6 +1,7 @@
 package com.hireline.core.port;
 
 import java.time.Duration;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -25,6 +26,9 @@ public interface EmailOutbox {
 
     /** Only a QUEUED email can be cancelled. Returns false if it was already sent or gone. */
     boolean cancel(long id);
+
+    /** Cancels this candidate's emails of these kinds that have not gone yet. Returns how many. */
+    int cancelQueued(long candidateId, Collection<EmailKind> kinds);
 
     /** FAILED → QUEUED with fresh attempts, due now. False unless the email is this candidate's and FAILED. */
     boolean requeueFailed(long candidateId, long emailId);

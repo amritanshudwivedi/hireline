@@ -1,0 +1,92 @@
+package com.hireline.app.candidate;
+
+import java.time.Duration;
+import java.util.List;
+import java.util.Map;
+
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Service;
+
+import com.hireline.app.email.QueueEmail;
+import com.hireline.core.candidate.Candidate;
+import com.hireline.core.candidate.CandidateSource;
+import com.hireline.core.candidate.Stage;
+import com.hireline.core.email.EmailKind;
+import com.hireline.core.interviewer.Interviewer;
+import com.hireline.core.port.EmailOutbox;
+import com.hireline.core.port.GoalRepository;
+import com.hireline.core.profile.Round;
+
+/**
+ * Candidate emails on stage moves (design rule 11): template text, through the outbox, after a delay so a
+ * wrong move can be caught. Every move first cancels this candidate's stage emails that have not gone yet:
+ * a "next round" email never follows a reject, and an undone reject never sends its email.
+ * <ul>
+ *   <li>Into a human round: "next round", with the round, interviewer and what it covers.</li>
+ *   <li>Into REJECTED: a short, polite email without the recruiter's reason, and only to someone who knows
+ *       they are in our process (they applied, or reached round 1). A recruiter-uploaded CV that never heard
+ *       from us gets nothing.</li>
+ *   <li>OFFER and HIRED: none; the recruiter handles those personally.</li>
+ *   <li>Undoing a reject: none. It only cancels the unsent rejection; the candidate already had their
+ *       "next round" email. If the rejection went out, the recruiter contacts them personally.</li>
+ * </ul>
+ */
+@Service
+public class StageEmails {
+
+    static final List<EmailKind> STAGE_KINDS = List.of(EmailKind.NEXT_ROUND, EmailKind.REJECTION);
+
+    private final QueueEmail queueEmail;
+    private final EmailOutbox outbox;
+    private final GoalRepository goals;
+    private final Duration nextRoundDelay;
+    private final Duration rejectionDelay;
+    private final String publicBaseUrl;
+
+    public StageEmails(QueueEmail queueEmail, EmailOutbox outbox, GoalRepository goals,
+                       @Value("${hireline.mail.next-round-delay:15m}") Duration nextRoundDelay,
+                       @Value("${hireline.mail.rejection-delay:24h}") Duration rejectionDelay,
+                       @Value("${hireline.public-base-url}") String publicBaseUrl) {
+        this.queueEmail = queueEmail;
+        this.outbox = outbox;
+        this.goals = goals;
+        this.nextRoundDelay = nextRoundDelay;
+        this.rejectionDelay = rejectionDelay;
+        this.publicBaseUrl = publicBaseUrl.replaceAll("/+$", "");
+    }
+
+    /**
+     * @param candidate   as they were before the move
+     * @param round       the round they moved into, if any
+     * @param interviewer who runs it, for a human round
+     */
+    void afterMove(Candidate candidate, Stage to, Round round, Interviewer interviewer) {
+        outbox.cancelQueued(candidate.id(), STAGE_KINDS);
+        if (candidate.stage() == Stage.REJECTED) {
+            return; // an undo
+        }
+        String role = goals.find(candidate.goalId()).map(goal -> goal.role()).orElse("this");
+        String deleteLink = publicBaseUrl + "/privacy/" + candidate.accessToken();
+        if (interviewer != null && round != null) {
+            queueEmail.queue(candidate.id(), candidate.email(), EmailKind.NEXT_ROUND, Map.of(
+                    "name", candidate.name(),
+                    "role", role,
+                    "roundNumber", String.valueOf(to.roundNumber()),
+                    "roundName", round.name(),
+                    "interviewerName", interviewer.name(),
+                    "interviewerRole", interviewer.role(),
+                    "checks", round.checks(),
+                    "deleteLink", deleteLink), nextRoundDelay);
+        } else if (to == Stage.REJECTED && knowsTheyAreInOurProcess(candidate)) {
+            queueEmail.queue(candidate.id(), candidate.email(), EmailKind.REJECTION, Map.of(
+                    "name", candidate.name(),
+                    "role", role,
+                    "deleteLink", deleteLink), rejectionDelay);
+        }
+    }
+
+    /** They applied themselves, or were invited to round 1 (which pins their round plan). */
+    static boolean knowsTheyAreInOurProcess(Candidate candidate) {
+        return candidate.source() == CandidateSource.APPLIED || candidate.roundPlanVersion() != null;
+    }
+}

@@ -40,10 +40,12 @@ public class MoveStage {
     private final StageEventRepository events;
     private final InterviewerRepository interviewers;
     private final TransactionTemplate tx;
+    private final StageEmails stageEmails;
 
     public MoveStage(CandidateRepository candidates, RoleProfileRepository profiles, RoundPlans roundPlans,
                      InterviewRepository interviews, StageEventRepository events, InterviewerRepository interviewers,
-                     TransactionTemplate tx) {
+                     TransactionTemplate tx, StageEmails stageEmails) {
+        this.stageEmails = stageEmails;
         this.candidates = candidates;
         this.profiles = profiles;
         this.roundPlans = roundPlans;
@@ -128,6 +130,9 @@ public class MoveStage {
             events.record(new StageEvent(candidateId, expectedFrom, to, Actor.RECRUITER,
                     reasonOrDefault(reason, recommendation, to), recommendation, check.override(), interviewerId,
                     StageEvent.Source.MANUAL));
+            // Same transaction: a move that fails sends nothing.
+            stageEmails.afterMove(candidate, to, round(plan, to),
+                    interviewerId == null ? null : interviewers.find(interviewerId).orElseThrow());
         });
     }
 

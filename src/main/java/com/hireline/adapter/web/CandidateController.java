@@ -118,6 +118,15 @@ class CandidateController {
         return "goal".equals(back) ? "redirect:/goals/" + candidate.goalId() + "#candidates" : "redirect:/candidates/" + id;
     }
 
+    /** Stops an email that has not gone yet. Only this candidate's own emails. */
+    @PostMapping("/candidates/{id}/emails/{emailId}/cancel")
+    String cancelEmail(@PathVariable long id, @PathVariable long emailId) {
+        if (emails.findByCandidate(id).stream().anyMatch(e -> e.id() == emailId)) {
+            emails.cancel(emailId); // false if it went meanwhile: the page shows the current status
+        }
+        return "redirect:/candidates/" + id + "#emails";
+    }
+
     @PostMapping("/candidates/{id}/emails/{emailId}/retry")
     String retryEmail(@PathVariable long id, @PathVariable long emailId) {
         try {
