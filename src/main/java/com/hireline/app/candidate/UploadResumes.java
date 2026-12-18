@@ -9,7 +9,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import com.hireline.app.InvalidInputException;
 import com.hireline.core.candidate.Actor;
 import com.hireline.core.candidate.Candidate;
-import com.hireline.core.candidate.Stage;
+import com.hireline.core.candidate.StageEvent;
 import com.hireline.core.port.CandidateRepository;
 import com.hireline.core.port.FileStore;
 import com.hireline.core.port.ResumeTextExtractor;
@@ -80,7 +80,7 @@ public class UploadResumes {
             Candidate candidate = tx.execute(status -> {
                 Candidate created = candidates.create(goalId, nameFromFile(file.name()),
                         ContactDetails.findEmail(text).orElse(null), storedFile, text);
-                stageEvents.record(created.id(), null, Stage.APPLIED, Actor.RECRUITER, "Resume uploaded");
+                stageEvents.record(StageEvent.entry(created.id(), Actor.RECRUITER, "Resume uploaded"));
                 return created;
             });
             screener.screenInBackground(candidate.id());

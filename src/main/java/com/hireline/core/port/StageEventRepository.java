@@ -1,11 +1,19 @@
 package com.hireline.core.port;
 
-import com.hireline.core.candidate.Actor;
+import java.util.List;
+import java.util.Optional;
+
 import com.hireline.core.candidate.Stage;
+import com.hireline.core.candidate.StageEvent;
 
 /** Append-only audit of stage moves (design rule 4). */
 public interface StageEventRepository {
 
-    /** @param from null when the candidate first enters the pipeline */
-    void record(long candidateId, Stage from, Stage to, Actor actor, String reason);
+    void record(StageEvent event);
+
+    /** Oldest first. */
+    List<StageEvent.Logged> findByCandidate(long candidateId);
+
+    /** For a rejected candidate: the stage of their latest rejection's from_stage, to undo it. */
+    Optional<Stage> rejectedFrom(long candidateId);
 }

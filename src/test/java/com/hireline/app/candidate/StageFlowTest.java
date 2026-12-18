@@ -1,0 +1,219 @@
+package com.hireline.app.candidate;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
+
+import java.time.Duration;
+import java.util.List;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.web.client.TestRestTemplate;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.util.LinkedMultiValueMap;
+
+import com.hireline.HireLineIntegrationTest;
+import com.hireline.app.InvalidInputException;
+import com.hireline.app.goal.CreateGoal;
+import com.hireline.app.goal.ReviewRoleProfile;
+import com.hireline.app.interview.InviteToInterview;
+import com.hireline.core.candidate.Actor;
+import com.hireline.core.candidate.Stage;
+import com.hireline.core.candidate.StageEvent;
+import com.hireline.core.goal.AiDraftStatus;
+import com.hireline.core.interview.Decision;
+import com.hireline.core.interviewer.Interviewer;
+import com.hireline.core.port.CandidateRepository;
+import com.hireline.core.port.GoalRepository;
+import com.hireline.core.port.InterviewerRepository;
+import com.hireline.core.port.StageEventRepository;
+import com.hireline.core.profile.PlanInUse;
+
+/** Phase 5b: stages follow the candidate's round plan; every move is audited. */
+@HireLineIntegrationTest
+class StageFlowTest {
+
+    @Autowired CreateGoal createGoal;
+    @Autowired ReviewRoleProfile review;
+    @Autowired GoalRepository goals;
+    @Autowired CandidateRepository candidates;
+    @Autowired MoveStage moveStage;
+    @Autowired InviteToInterview invite;
+    @Autowired StageEventRepository events;
+    @Autowired InterviewerRepository interviewers;
+    @Autowired JdbcClient jdbc;
+    @Autowired TestRestTemplate http;
+
+    @Test
+    void fromAppliedToHiredOnAFourRoundPlan() {
+        long id = candidate(goal(4), "full@example.com");
+        long kavya = interviewer("Kavya Menon");
+        long rohan = interviewer("Rohan Kapoor");
+
+        moveStage.move(id, Stage.APPLIED, Stage.SCREENED, null, null);
+        invite.invite(id); // SCREENED → ROUND_1, plan pinned
+        assertThat(candidates.find(id).orElseThrow().roundPlanSource()).isEqualTo(PlanInUse.Source.PROFILE);
+        scoreInterview(id, Decision.ADVANCE);
+        moveStage.move(id, Stage.ROUND_1, Stage.ROUND_2, "", kavya);
+        moveStage.move(id, Stage.ROUND_2, Stage.ROUND_3, "Strong mock deal; slightly rushed close.", rohan);
+        moveStage.move(id, Stage.ROUND_3, Stage.ROUND_4, null, kavya);
+        moveStage.move(id, Stage.ROUND_4, Stage.OFFER, "Culture fit: good.", null);
+        moveStage.move(id, Stage.OFFER, Stage.HIRED, "Signed.", null);
+
+        assertThat(candidates.find(id).orElseThrow().stage()).isEqualTo(Stage.HIRED);
+        List<StageEvent.Logged> history = events.findByCandidate(id);
+        assertThat(history).extracting(h -> h.event().to()).containsExactly(Stage.APPLIED, Stage.SCREENED, Stage.ROUND_1,
+                Stage.ROUND_2, Stage.ROUND_3, Stage.ROUND_4, Stage.OFFER, Stage.HIRED);
+        assertThat(history).allMatch(h -> h.event().source() == StageEvent.Source.MANUAL);
+        StageEvent intoRound2 = history.get(3).event();
+        assertThat(intoRound2.actor()).isEqualTo(Actor.RECRUITER);
+        assertThat(intoRound2.recommendation()).isEqualTo(Decision.ADVANCE);
+        assertThat(intoRound2.overridesRecommendation()).isFalse();
+        assertThat(intoRound2.reason()).isEqualTo("Followed the AI interview's recommendation (ADVANCE).");
+        assertThat(intoRound2.interviewerId()).isEqualTo(kavya);
+        assertThat(history.get(4).event().reason()).isEqualTo("Strong mock deal; slightly rushed close."); // round notes
+        assertThat(history.get(4).interviewerName()).isEqualTo("Rohan Kapoor");
+
+        String page = http.getForObject("/candidates/" + id, String.class);
+        assertThat(page).contains("Rohan Kapoor (Regional head of sales)").contains("Strong mock deal")
+                .contains("No moves from here.");
+    }
+
+    @Test
+    void rejectNeedsAReasonAndCanBeUndoneToTheSameStage() {
+        long id = candidate(goal(3), "reject@example.com");
+        moveStage.move(id, Stage.APPLIED, Stage.SCREENED, null, null);
+
+        assertThatThrownBy(() -> moveStage.move(id, Stage.SCREENED, Stage.REJECTED, " ", null))
+                .isInstanceOf(InvalidInputException.class).hasMessageContaining("reason for the rejection");
+        moveStage.move(id, Stage.SCREENED, Stage.REJECTED, "No B2B experience", null);
+        assertThatThrownBy(() -> moveStage.move(id, Stage.REJECTED, Stage.APPLIED, "undo", null))
+                .isInstanceOf(InvalidInputException.class).hasMessageContaining("cannot move to APPLIED");
+
+        moveStage.move(id, Stage.REJECTED, Stage.SCREENED, "Missed the B2B role on page 2", null);
+        assertThat(candidates.find(id).orElseThrow().stage()).isEqualTo(Stage.SCREENED);
+    }
+
+    @Test
+    void advancingAgainstARejectRecommendationIsAnOverrideWithAReason() {
+        long id = candidate(goal(3), "override@example.com");
+        moveStage.move(id, Stage.APPLIED, Stage.SCREENED, null, null);
+        invite.invite(id);
+        scoreInterview(id, Decision.REJECT);
+        long kavya = interviewer("Kavya Menon");
+
+        assertThatThrownBy(() -> moveStage.move(id, Stage.ROUND_1, Stage.ROUND_2, "", kavya))
+                .isInstanceOf(InvalidInputException.class).hasMessageContaining("against the AI interview's recommendation");
+        moveStage.move(id, Stage.ROUND_1, Stage.ROUND_2, "Nervous on chat; strong references from last role.", kavya);
+
+        StageEvent event = events.findByCandidate(id).getLast().event();
+        assertThat(event.overridesRecommendation()).isTrue();
+        assertThat(event.recommendation()).isEqualTo(Decision.REJECT);
+        assertThat(http.getForObject("/candidates/" + id, String.class)).contains("override of REJECT");
+    }
+
+    @Test
+    void humanRoundNeedsAnActiveInterviewer() {
+        long id = candidate(goal(3), "panel@example.com");
+        moveStage.move(id, Stage.APPLIED, Stage.SCREENED, null, null);
+        invite.invite(id);
+
+        assertThatThrownBy(() -> moveStage.move(id, Stage.ROUND_1, Stage.ROUND_2, null, null))
+                .isInstanceOf(InvalidInputException.class).hasMessageContaining("Choose the interviewer for ROUND_2");
+        long inactive = jdbc.sql("SELECT id FROM interviewer WHERE NOT active LIMIT 1").query(Long.class).single();
+        assertThatThrownBy(() -> moveStage.move(id, Stage.ROUND_1, Stage.ROUND_2, null, inactive))
+                .isInstanceOf(InvalidInputException.class).hasMessageContaining("active interviewer");
+        assertThat(interviewers.findActive()).extracting(Interviewer::id).doesNotContain(inactive);
+    }
+
+    @Test
+    void aStaleOrRepeatedMoveMovesNoOne() {
+        long id = candidate(goal(3), "stale@example.com");
+        moveStage.move(id, Stage.APPLIED, Stage.SCREENED, null, null);
+
+        // A second click, or another tab, still showing APPLIED.
+        assertThatThrownBy(() -> moveStage.move(id, Stage.APPLIED, Stage.SCREENED, null, null))
+                .isInstanceOf(InvalidInputException.class).hasMessageContaining("now in SCREENED");
+        assertThat(events.findByCandidate(id)).hasSize(2); // entry + one move
+    }
+
+    @Test
+    void illegalMoveFromThePageShowsTheProblemNotAnError() {
+        long id = candidate(goal(3), "illegal@example.com");
+        var form = new LinkedMultiValueMap<String, String>();
+        form.add("from", "APPLIED");
+        form.add("to", "OFFER");
+
+        var response = http.postForEntity("/candidates/" + id + "/stage", form, String.class);
+
+        assertThat(response.getStatusCode().value()).isEqualTo(200);
+        assertThat(response.getBody()).contains("A candidate in APPLIED cannot move to OFFER.");
+        assertThat(candidates.find(id).orElseThrow().stage()).isEqualTo(Stage.APPLIED);
+    }
+
+    @Test
+    void candidateIsPinnedToThePlanTheyEnteredWith() {
+        long goalId = goal(3);
+        long id = candidate(goalId, "pinned@example.com");
+        moveStage.move(id, Stage.APPLIED, Stage.SCREENED, null, null);
+        invite.invite(id);
+
+        // The recruiter approves a 4-round v2 later: this candidate still finishes after round 3.
+        review.startNewVersion(goalId);
+        jdbc.sql("""
+                UPDATE role_profile SET round_plan = round_plan || '[{"name":"Extra","owner":"HUMAN","ownerRole":"CEO","checks":"Vision"}]'
+                WHERE goal_id = :goalId AND version = 2
+                """).param("goalId", goalId).update();
+        review.approve(goalId, "Alex Recruiter");
+
+        assertThat(candidates.find(id).orElseThrow().roundPlanVersion()).isEqualTo(1);
+        var options = moveStage.options(id);
+        assertThat(options.plan().plan().size()).isEqualTo(3);
+        moveStage.move(id, Stage.ROUND_1, Stage.ROUND_2, null, interviewer("Kavya Menon"));
+        moveStage.move(id, Stage.ROUND_2, Stage.ROUND_3, null, interviewer("Kavya Menon"));
+        assertThat(moveStage.options(id).moves()).extracting(MoveStage.Option::to).containsExactly(Stage.OFFER, Stage.REJECTED);
+    }
+
+    @Test
+    void versionWithoutAPlanPinsTheDefaultAndRecordsIt() {
+        long goalId = goal(3);
+        jdbc.sql("UPDATE role_profile SET round_plan = NULL WHERE goal_id = :goalId").param("goalId", goalId).update();
+        long id = candidate(goalId, "legacy@example.com");
+        moveStage.move(id, Stage.APPLIED, Stage.SCREENED, null, null);
+        invite.invite(id);
+
+        var candidate = candidates.find(id).orElseThrow();
+        assertThat(candidate.roundPlanSource()).isEqualTo(PlanInUse.Source.DEFAULT);
+        assertThat(candidate.roundPlanVersion()).isEqualTo(1);
+        assertThat(moveStage.options(id).plan().plan().size()).isEqualTo(4); // DefaultRoundPlan
+        assertThat(http.getForObject("/candidates/" + id, String.class)).contains("the default plan");
+    }
+
+    // --- helpers ---
+
+    private long goal(int rounds) {
+        long id = createGoal.create("Hire 5 SDRs, stage test " + System.nanoTime(), rounds).id();
+        await().atMost(Duration.ofSeconds(10)).until(() -> goals.find(id).orElseThrow().aiDraftStatus() == AiDraftStatus.DONE);
+        review.approve(id, "Alex Recruiter");
+        return id;
+    }
+
+    private long candidate(long goalId, String email) {
+        long id = candidates.create(goalId, "Stage Candidate", email, "f", "text").id();
+        events.record(StageEvent.entry(id, Actor.RECRUITER, "Resume uploaded"));
+        return id;
+    }
+
+    private long interviewer(String name) {
+        return interviewers.findActive().stream().filter(i -> i.name().equals(name)).findFirst().orElseThrow().id();
+    }
+
+    /** Stands in for a finished, scored AI interview: only the rule's decision matters for stage moves. */
+    private void scoreInterview(long candidateId, Decision decision) {
+        jdbc.sql("""
+                UPDATE interview SET status = 'COMPLETED', scoring_status = 'DONE', decision = :decision
+                WHERE candidate_id = :candidateId
+                """).param("decision", decision.name()).param("candidateId", candidateId).update();
+    }
+}

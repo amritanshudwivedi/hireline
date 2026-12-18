@@ -15,6 +15,7 @@ import com.hireline.core.candidate.AiFactsStatus;
 import com.hireline.core.candidate.Candidate;
 import com.hireline.core.candidate.CandidateSource;
 import com.hireline.core.candidate.Stage;
+import com.hireline.core.profile.PlanInUse;
 import com.hireline.core.port.CandidateRepository;
 import com.hireline.core.scoring.RankedCandidate;
 
@@ -182,6 +183,29 @@ class JdbcCandidateRepository implements CandidateRepository {
                 rs.getString("ai_facts_error"),
                 CandidateSource.valueOf(rs.getString("source")),
                 rs.getString("access_token"),
+                rs.getObject("round_plan_version", Integer.class),
+                rs.getString("round_plan_source") == null ? null : PlanInUse.Source.valueOf(rs.getString("round_plan_source")),
                 rs.getObject("created_at", OffsetDateTime.class).toInstant());
+    }
+
+    @Override
+    public boolean moveStage(long id, Stage from, Stage to) {
+        return jdbc.sql("UPDATE candidate SET stage = :to WHERE id = :id AND stage = :from")
+                .param("id", id)
+                .param("from", from.name())
+                .param("to", to.name())
+                .update() == 1;
+    }
+
+    @Override
+    public boolean enterRoundOne(long id, int planVersion, PlanInUse.Source planSource) {
+        return jdbc.sql("""
+                UPDATE candidate SET stage = 'ROUND_1', round_plan_version = :version, round_plan_source = :source
+                WHERE id = :id AND stage = 'SCREENED'
+                """)
+                .param("id", id)
+                .param("version", planVersion)
+                .param("source", planSource.name())
+                .update() == 1;
     }
 }

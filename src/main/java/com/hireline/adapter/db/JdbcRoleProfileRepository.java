@@ -59,6 +59,15 @@ class JdbcRoleProfileRepository implements RoleProfileRepository {
     }
 
     @Override
+    public Optional<RoleProfile> find(long goalId, int version) {
+        return jdbc.sql("SELECT * FROM role_profile WHERE goal_id = :goalId AND version = :version")
+                .param("goalId", goalId)
+                .param("version", version)
+                .query(this::map)
+                .optional();
+    }
+
+    @Override
     public Optional<RoleProfile> findLatest(long goalId) {
         return jdbc.sql("SELECT * FROM role_profile WHERE goal_id = :goalId ORDER BY version DESC LIMIT 1")
                 .param("goalId", goalId)

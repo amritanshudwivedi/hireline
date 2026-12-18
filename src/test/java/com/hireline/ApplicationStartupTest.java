@@ -38,7 +38,7 @@ class ApplicationStartupTest {
         assertThat(tables).containsExactlyInAnyOrder(
                 "hiring_goal", "role_profile", "candidate", "resume_fact",
                 "resume_score", "interview", "stage_event",
-                "llm_cache", "email_message");
+                "llm_cache", "email_message", "interviewer");
     }
 
     @Test

@@ -18,7 +18,7 @@ import com.hireline.app.email.QueueEmail;
 import com.hireline.core.candidate.Actor;
 import com.hireline.core.candidate.Candidate;
 import com.hireline.core.candidate.CandidateSource;
-import com.hireline.core.candidate.Stage;
+import com.hireline.core.candidate.StageEvent;
 import com.hireline.core.email.EmailKind;
 import com.hireline.core.goal.HiringGoal;
 import com.hireline.core.port.CandidateRepository;
@@ -104,7 +104,7 @@ public class ApplyForJob {
         String storedFile = fileStore.save(application.content(), application.fileName());
         Candidate candidate = tx.execute(status -> {
             Candidate created = candidates.create(goalId, name, email, storedFile, text, CandidateSource.APPLIED);
-            stageEvents.record(created.id(), null, Stage.APPLIED, Actor.CANDIDATE, "Applied via job page");
+            stageEvents.record(StageEvent.entry(created.id(), Actor.CANDIDATE, "Applied via job page"));
             queueEmail.queue(created.id(), email, EmailKind.THANK_YOU, Map.of(
                     "name", name,
                     "role", goal.role(),

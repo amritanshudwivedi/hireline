@@ -12,7 +12,78 @@
 <p>
     <span th:text="${candidate.email()} ?: 'No email found'">email</span> ·
     Stage <b th:text="${candidate.stage()}">APPLIED</b>
+    <span th:if="${stages.currentRound() != null}" th:text="|(round ${candidate.stage().roundNumber()} of ${stages.plan().plan().size()}: ${stages.currentRound().name()})|">(round)</span>
 </p>
+
+<div id="stage" class="job-box">
+    <h2>Stage</h2>
+    <ul class="problems" th:unless="${stageProblems.isEmpty()}">
+        <li th:each="p : ${stageProblems}" th:text="${p}">problem</li>
+    </ul>
+    <p class="muted" th:if="${stages.planVersion() != null}">
+        Round plan from role profile v<span th:text="${stages.planVersion()}">1</span>
+        <span th:if="${stages.plan().source().name() == 'DEFAULT'}">(the default plan: that version had none of its own)</span>
+        <span th:if="${candidate.roundPlanVersion() == null}">, fixed for this candidate once they enter round 1</span>.
+    </p>
+    <p th:if="${stages.recommendation() != null}">
+        AI interview recommendation (by the rule): <b th:text="${stages.recommendation()}">ADVANCE</b>
+    </p>
+    <p class="muted" th:if="${stages.moves().isEmpty()}">No moves from here.</p>
+    <p class="muted" th:if="${candidate.stage().name() == 'SCREENED' and stages.plan() == null}">
+        Approve the role profile to plan the interview rounds.</p>
+
+    <div th:each="m : ${stages.moves()}" class="stage-move">
+        <!-- Round 1 is the AI interview: entering it is the invite. -->
+        <form th:if="${m.to().name() == 'ROUND_1' and candidate.stage().name() == 'SCREENED'}" method="post"
+              th:action="@{/candidates/{id}/interview(id=${candidate.id()})}">
+            <button>Invite to AI interview (moves to round 1)</button>
+            <span class="muted">Sends a private link by email.</span>
+        </form>
+        <form th:unless="${m.to().name() == 'ROUND_1' and candidate.stage().name() == 'SCREENED'}" method="post"
+              th:action="@{/candidates/{id}/stage(id=${candidate.id()})}">
+            <input type="hidden" name="from" th:value="${candidate.stage()}">
+            <input type="hidden" name="to" th:value="${m.to()}">
+            <p th:if="${m.override()}" class="warning">
+                This goes against the AI interview's recommendation (<span th:text="${stages.recommendation()}">REJECT</span>).
+                It is saved as an override, with your reason.</p>
+            <p th:if="${m.round() != null}" class="muted">
+                <span th:text="|Round ${m.to().roundNumber()}: ${m.round().name()}|">Round 2</span>
+                <span th:if="${m.round().ownerRole() != null}" th:text="|· run by a ${m.round().ownerRole()}|">· role</span>
+                · checks: <span th:text="${m.round().checks()}">what it checks</span></p>
+            <label th:if="${m.needsInterviewer()}">Interviewer
+                <select name="interviewerId" required>
+                    <option value="">Choose…</option>
+                    <option th:each="i : ${stages.interviewers()}" th:value="${i.id()}"
+                            th:text="|${i.name()} · ${i.role()} · ${i.skills()}|">name</option>
+                </select>
+            </label>
+            <label>
+                <span th:text="${m.needsReason()} ? 'Reason (required)' : (${m.roundNotes()} ? 'Round notes (optional)' : 'Reason (optional)')">Reason</span>
+                <textarea name="reason" rows="2" th:required="${m.needsReason()}"></textarea>
+            </label>
+            <button th:text="${m.to().name() == 'REJECTED'} ? 'Reject'
+                    : (${candidate.stage().name() == 'REJECTED'} ? |Undo rejection (back to ${m.to()})| : |Move to ${m.to()}|)">Move</button>
+        </form>
+    </div>
+
+    <details th:unless="${stages.history().isEmpty()}" open>
+        <summary>History</summary>
+        <table>
+            <tr><th>When</th><th>Move</th><th>Who</th><th>Interviewer</th><th>Reason or notes</th></tr>
+            <tr th:each="h : ${stages.history()}">
+                <td class="muted" th:text="${#temporals.format(h.localTime(), 'd MMM yyyy HH:mm')}">time</td>
+                <td>
+                    <span th:text="${h.event().from() != null} ? |${h.event().from()} → ${h.event().to()}| : ${h.event().to()}">A → B</span>
+                    <span th:if="${h.event().overridesRecommendation()}" class="badge"
+                          th:text="|override of ${h.event().recommendation()}|">override</span>
+                </td>
+                <td th:text="${h.event().actor()} + (${h.event().source() != null} ? ' · ' + ${h.event().source()} : '')">RECRUITER</td>
+                <td th:text="${h.interviewerName() != null} ? |${h.interviewerName()} (${h.interviewerRole()})| : ''">name</td>
+                <td th:text="${h.event().reason()}">reason</td>
+            </tr>
+        </table>
+    </details>
+</div>
 
 <p th:if="${candidate.aiFactsStatus().name() == 'EXTRACTING'}">The AI is reading this resume…</p>
 <div th:if="${candidate.aiFactsStatus().name() == 'FAILED'}">
@@ -60,10 +131,12 @@
 
 <h2 id="interview">AI interview (round 1)</h2>
 <th:block th:with="latest=${interviews.isEmpty() ? null : interviews[0]}">
-    <form th:if="${latest == null or latest.status().name() == 'EXPIRED' or latest.status().name() == 'COMPLETED'}"
+    <p class="muted" th:if="${latest == null and candidate.stage().name() != 'ROUND_1'}">
+        Invite from the Stage box once the candidate is screened.</p>
+    <form th:if="${candidate.stage().name() == 'ROUND_1' and (latest == null or latest.status().name() == 'EXPIRED' or latest.status().name() == 'COMPLETED')}"
           method="post" th:action="@{/candidates/{id}/interview(id=${candidate.id()})}">
         <button th:text="${latest == null} ? 'Invite to AI interview' : 'Invite again'">Invite</button>
-        <span class="muted">Sends a private link by email. The stage does not change.</span>
+        <span class="muted">Sends a private link by email.</span>
     </form>
 
     <th:block th:if="${latest != null}" th:with="status=${latest.status().name()}">

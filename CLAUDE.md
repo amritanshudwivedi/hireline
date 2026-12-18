@@ -79,7 +79,8 @@ Rule: core never imports from adapter or Spring. Dependencies point inward.
    criteria, edited and approved with them. Round 1 is the AI interview and its "what it checks" is written by code
    from the interview rubric. NULL on versions approved before round plans: code uses DefaultRoundPlan (4 rounds).
 3. `candidate`: goal_id, name, email, resume_file, resume_text, stage, AI reading status,
-   source (UPLOAD/APPLIED), access_token (the private "delete my data" link)
+   source (UPLOAD/APPLIED), access_token (the private "delete my data" link),
+   round_plan_version and round_plan_source (PROFILE/DEFAULT): the plan they follow, pinned when they enter round 1
 4. `resume_fact`: candidate_id, criterion, match (YES/PARTIAL/NO), value, evidence_quote, quote_verified,
    prompt_version, model. Add-only: one fact per criterion, never overwritten.
 5. `resume_score`: candidate_id, profile_version, score, must_haves_met, breakdown (JSON). Kept per version.
@@ -87,14 +88,25 @@ Rule: core never imports from adapter or Spring. Dependencies point inward.
    transcript (JSON), expires_at, started_at, scoring_status, skill_scores (JSON), summary (JSON),
    decision and reasons, manipulation flag, prompt_version, model, ended_by (CANDIDATE/TURN_LIMIT/TIME_LIMIT).
    One open interview per candidate.
-7. `stage_event`: candidate_id, from_stage, to_stage, actor, reason, created_at
+7. `stage_event`: candidate_id, from_stage, to_stage, actor, reason (or round notes), created_at,
+   recommendation (the AI interview's, when it applied), overrides_recommendation, interviewer_id,
+   source (MANUAL now, AGENT in Phase 7; NULL on older rows)
 8. `llm_cache`: hash of (prompt, version, model, input) → validated answer
 9. `email_message`: candidate_id, kind, to, subject, body, status, send_after, sent_at
+10. `interviewer`: name, role, skills (text), active. Shared by every goal; seeded with 6 made-up people.
 
 ## Stages (state machine)
 
-APPLIED → SCREENED → AI_INTERVIEW → ROUND_2 → FINAL → OFFER → HIRED
-Any stage → REJECTED. Only allowed moves pass; everything else throws.
+APPLIED → SCREENED → ROUND_1 … ROUND_n → OFFER → HIRED, where n (3 to 7) is the size of the candidate's
+round plan. Any stage except HIRED → REJECTED; HIRED is final. REJECTED → back to the stage it came from (undo).
+Forward one step at a time; only allowed moves pass, everything else is refused. Code: `StageRules`.
+- Entering ROUND_1 is the AI interview invite; it pins the candidate's round plan (profile version and source).
+- A reason is required for every reject, every undo, and every override: a move against the AI interview's
+  recommendation (advancing a REJECT, rejecting an ADVANCE). BORDERLINE is the recruiter's call.
+  An optional reason left empty is saved as "No reason given." (or "Followed the AI interview's recommendation").
+- A move into a human round needs one active interviewer; no other move takes one. For moves into human rounds
+  and OFFER the reason box holds optional round notes.
+- The move and its stage_event are saved together, and only if the candidate is still where the recruiter saw them.
 
 ## Decision rules
 
@@ -140,7 +152,7 @@ Candidate communication (added; built in this order, one step at a time):
 5. Stage rules, recruiter override with reason. Built in two parts:
    - ✓ 5a. Round plan drafted with the role profile (prompt draft-role-profile v5), edited and approved with it.
      The recruiter picks the number of rounds when creating the goal; the page stops adding rounds at 7.
-   - 5b. Stages follow the candidate's round plan; recruiter moves with reason or round notes; interviewers.
+   - ✓ 5b. Stages follow the candidate's round plan; recruiter moves with reason or round notes; interviewers.
    - 5c. Interview per role: code owns a generic skeleton (OPENING, EXPLORE, CHALLENGE_1, CHALLENGE_2, CLOSE;
      Finish after CHALLENGE_1). The AI drafts an interview spec with the round plan (scenario, persona, 3 to 5
      skills from the profile incl. must-haves, what each part covers, two challenges, fallback lines); code
@@ -156,6 +168,8 @@ P1 (only if 1 to 6 are done): budget-aware resume unlocking; AI notes from a pas
 a "Why did the AI decide this?" page per candidate (each AI step with its evidence quotes, prompt_version,
 model, and who approved it; built from data we already store, no new AI calls);
 an AI-drafted interview theme approved by the recruiter (see below);
+the AI suggests the panel for a human round by matching the round's "what it checks" to interviewer skills
+and current load, and the recruiter confirms;
 company context from uploaded docs (see below).
 
 ### P1: Company context from uploaded docs
@@ -182,5 +196,6 @@ Internal candidates first: score existing employees against the same role profil
 similar to PeopleStrong's Career Hub.
 Also: goal list sorting; history of every assumption round (only the latest is kept); duplicate-candidate
 detection; login and spam protection for the public pages; several app instances (the startup job and
-the email sender assume one).
+the email sender assume one); calendar scheduling of interviews and panel load balancing; recruiter names on
+stage moves (there is no login, so the audit records the role, not the person).
 

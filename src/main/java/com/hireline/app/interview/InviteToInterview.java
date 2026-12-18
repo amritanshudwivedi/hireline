@@ -14,8 +14,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import com.hireline.app.InvalidInputException;
+import com.hireline.app.candidate.MoveStage;
 import com.hireline.app.email.QueueEmail;
 import com.hireline.core.candidate.Candidate;
+import com.hireline.core.candidate.Stage;
 import com.hireline.core.email.EmailKind;
 import com.hireline.core.interview.Interview;
 import com.hireline.core.interview.InterviewStatus;
@@ -25,7 +27,8 @@ import com.hireline.core.port.InterviewRepository;
 
 /**
  * The recruiter invites a candidate to the AI role-play: a private link (128 random bits) and an invite
- * email, saved together. Inviting does not move the candidate's stage (that comes with Phase 5).
+ * email, saved together. A SCREENED candidate moves to ROUND_1 (the AI interview) in the same transaction;
+ * a candidate already in ROUND_1 can be invited again. No other stage can be invited.
  */
 @Service
 @EnableConfigurationProperties(InterviewSettings.class)
@@ -41,10 +44,12 @@ public class InviteToInterview {
     private final InterviewSettings settings;
     private final TransactionTemplate tx;
     private final String publicBaseUrl;
+    private final MoveStage moveStage;
 
     public InviteToInterview(CandidateRepository candidates, GoalRepository goals, InterviewRepository interviews,
                              QueueEmail queueEmail, InterviewSettings settings, TransactionTemplate tx,
-                             @Value("${hireline.public-base-url}") String publicBaseUrl) {
+                             @Value("${hireline.public-base-url}") String publicBaseUrl, MoveStage moveStage) {
+        this.moveStage = moveStage;
         this.candidates = candidates;
         this.goals = goals;
         this.interviews = interviews;
@@ -58,6 +63,9 @@ public class InviteToInterview {
     public Interview invite(long candidateId) {
         Candidate candidate = candidates.find(candidateId)
                 .orElseThrow(() -> new InvalidInputException("No candidate " + candidateId));
+        if (candidate.stage() != Stage.SCREENED && candidate.stage() != Stage.ROUND_1) {
+            throw new InvalidInputException("Only a screened candidate, or one already in round 1, can be invited.");
+        }
         Optional<Interview> open = interviews.findByCandidate(candidateId).stream()
                 .filter(i -> i.status() == InterviewStatus.PENDING || i.status() == InterviewStatus.IN_PROGRESS)
                 .findFirst();
@@ -66,6 +74,9 @@ public class InviteToInterview {
         }
         String role = goals.find(candidate.goalId()).map(goal -> goal.role()).orElse("this");
         return tx.execute(status -> {
+            if (candidate.stage() == Stage.SCREENED) {
+                moveStage.move(candidateId, Stage.SCREENED, Stage.ROUND_1, "Invited to the AI interview", null);
+            }
             Interview created = interviews.create(candidateId, newToken(), settings.rubricVersion(),
                     settings.linkValidFor());
             queueEmail.queue(candidateId, candidate.email(), EmailKind.INTERVIEW_INVITE, Map.of(

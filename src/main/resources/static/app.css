@@ -25,3 +25,5 @@ form.inline { display: inline; }
 .turn.candidate { background: #e7f0ff; margin-left: auto; }
 .turn div { white-space: pre-wrap; }
 .warning { background: #fdecec; border-left: 4px solid #c00; padding: .5rem 1rem; }
+.stage-move { border-top: 1px solid #eee; padding: .5rem 0; }
+.stage-move textarea { width: 100%; max-width: 40rem; }

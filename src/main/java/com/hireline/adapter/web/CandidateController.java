@@ -16,6 +16,7 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 import org.springframework.web.server.ResponseStatusException;
 
 import com.hireline.app.InvalidInputException;
+import com.hireline.app.candidate.MoveStage;
 import com.hireline.app.candidate.RetryScreening;
 import com.hireline.app.candidate.UploadResumes;
 import com.hireline.app.email.RetryEmail;
@@ -23,6 +24,7 @@ import com.hireline.app.interview.InviteToInterview;
 import com.hireline.app.interview.RetryInterviewScoring;
 import com.hireline.core.port.InterviewRepository;
 import com.hireline.core.candidate.Candidate;
+import com.hireline.core.candidate.Stage;
 import com.hireline.core.port.CandidateRepository;
 import com.hireline.core.port.EmailOutbox;
 import com.hireline.core.port.GoalRepository;
@@ -47,12 +49,14 @@ class CandidateController {
     private final InviteToInterview inviteToInterview;
     private final RetryInterviewScoring retryInterviewScoring;
     private final InterviewRepository interviews;
+    private final MoveStage moveStage;
 
     CandidateController(UploadResumes uploadResumes, GoalRepository goals, CandidateRepository candidates,
                         ResumeFactRepository facts, ResumeScoreRepository scores, RoleProfileRepository profiles,
                         EmailOutbox emails, RetryEmail retryEmail, RetryScreening retryScreening,
                         InviteToInterview inviteToInterview, RetryInterviewScoring retryInterviewScoring,
-                        InterviewRepository interviews) {
+                        InterviewRepository interviews, MoveStage moveStage) {
+        this.moveStage = moveStage;
         this.inviteToInterview = inviteToInterview;
         this.retryInterviewScoring = retryInterviewScoring;
         this.interviews = interviews;
@@ -67,11 +71,28 @@ class CandidateController {
         this.retryEmail = retryEmail;
     }
 
-    /** Invite to the AI role-play (or show the open invite). Does not change the stage. */
+    /** Invite to the AI role-play (or show the open invite). A screened candidate moves to round 1. */
     @PostMapping("/candidates/{id}/interview")
-    String invite(@PathVariable long id) {
-        inviteToInterview.invite(id);
-        return "redirect:/candidates/" + id + "#interview";
+    String invite(@PathVariable long id, Model model) {
+        try {
+            inviteToInterview.invite(id);
+            return "redirect:/candidates/" + id + "#interview";
+        } catch (InvalidInputException e) {
+            return render(id, model, e.problems());
+        }
+    }
+
+    /** A recruiter's stage move. from is the stage the page showed, so a stale page moves no one. */
+    @PostMapping("/candidates/{id}/stage")
+    String move(@PathVariable long id, @RequestParam Stage from, @RequestParam Stage to,
+                @RequestParam(required = false) String reason, @RequestParam(required = false) Long interviewerId,
+                Model model) {
+        try {
+            moveStage.move(id, from, to, reason, interviewerId);
+            return "redirect:/candidates/" + id + "#stage";
+        } catch (InvalidInputException e) {
+            return render(id, model, e.problems());
+        }
     }
 
     @PostMapping("/candidates/{id}/interviews/{interviewId}/score/retry")
@@ -128,6 +149,10 @@ class CandidateController {
 
     @GetMapping("/candidates/{id}")
     String view(@PathVariable long id, Model model) {
+        return render(id, model, List.of());
+    }
+
+    private String render(long id, Model model, List<String> stageProblems) {
         Candidate candidate = candidates.find(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No candidate " + id));
         model.addAttribute("candidate", candidate);
@@ -141,6 +166,8 @@ class CandidateController {
         model.addAttribute("interviews", candidateInterviews);
         model.addAttribute("interviewLink", candidateInterviews.isEmpty() ? null
                 : inviteToInterview.link(candidateInterviews.getFirst()));
+        model.addAttribute("stages", moveStage.options(id));
+        model.addAttribute("stageProblems", stageProblems);
         return "candidates/view";
     }
 

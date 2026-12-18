@@ -5,6 +5,8 @@ import java.util.Optional;
 
 import com.hireline.core.candidate.Candidate;
 import com.hireline.core.candidate.CandidateSource;
+import com.hireline.core.candidate.Stage;
+import com.hireline.core.profile.PlanInUse;
 import com.hireline.core.scoring.RankedCandidate;
 
 public interface CandidateRepository {
@@ -37,6 +39,12 @@ public interface CandidateRepository {
     List<RankedCandidate> findRanked(long goalId, int profileVersion, int limit, int offset);
 
     int countByGoal(long goalId);
+
+    /** Moves the candidate only if they are still at {@code from}, so a double click or a stale page moves no one. */
+    boolean moveStage(long id, Stage from, Stage to);
+
+    /** SCREENED → ROUND_1, pinning the round plan they will follow from now on. Same guard as moveStage. */
+    boolean enterRoundOne(long id, int planVersion, PlanInUse.Source planSource);
 
     /**
      * Candidates to re-screen at startup: stuck "reading" from before a restart, or read but

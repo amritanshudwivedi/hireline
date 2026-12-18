@@ -14,6 +14,8 @@ public interface RoleProfileRepository {
     RoleProfile insert(long goalId, int version, List<Criterion> criteria, RoundPlan roundPlan,
                        String promptVersion, String model);
 
+    Optional<RoleProfile> find(long goalId, int version);
+
     /** Highest version for the goal, approved or not. */
     Optional<RoleProfile> findLatest(long goalId);
 

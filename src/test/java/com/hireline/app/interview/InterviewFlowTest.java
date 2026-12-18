@@ -16,6 +16,7 @@ import org.springframework.util.LinkedMultiValueMap;
 
 import com.hireline.HireLineIntegrationTest;
 import com.hireline.app.InvalidInputException;
+import com.hireline.app.candidate.MoveStage;
 import com.hireline.app.goal.CreateGoal;
 import com.hireline.app.goal.ReviewRoleProfile;
 import com.hireline.core.candidate.Stage;
@@ -50,6 +51,7 @@ class InterviewFlowTest {
     @Autowired ReviewRoleProfile review;
     @Autowired GoalRepository goals;
     @Autowired CandidateRepository candidates;
+    @Autowired MoveStage moveStage;
     @Autowired InviteToInterview invite;
     @Autowired InterviewSession session;
     @Autowired InterviewKeeper keeper;
@@ -89,7 +91,8 @@ class InterviewFlowTest {
         assertThat(scored.decision()).isEqualTo(Decision.ADVANCE);
         assertThat(scored.summary().strengths()).contains("Asks before pitching");
         assertThat(scored.model()).isEqualTo("fake");
-        assertThat(candidates.find(candidateId).orElseThrow().stage()).isEqualTo(Stage.APPLIED); // no stage move in Phase 4
+        // The invite moved them into round 1; the AI's result moves no one (a recruiter does).
+        assertThat(candidates.find(candidateId).orElseThrow().stage()).isEqualTo(Stage.ROUND_1);
 
         assertThat(http.getForObject("/interview/" + interview.token(), String.class)).contains("the conversation is over")
                 .doesNotContain("ADVANCE");
@@ -261,7 +264,9 @@ class InterviewFlowTest {
         long goalId = createGoal.create("Hire 5 SDRs, interview " + email).id();
         await().atMost(Duration.ofSeconds(10)).until(() -> goals.find(goalId).orElseThrow().aiDraftStatus() == AiDraftStatus.DONE);
         review.approve(goalId, "Alex Recruiter");
-        return candidates.create(goalId, "Interview Candidate", email, "f", "text").id();
+        long id = candidates.create(goalId, "Interview Candidate", email, "f", "text").id();
+        moveStage.move(id, Stage.APPLIED, Stage.SCREENED, null, null); // only screened candidates are invited
+        return id;
     }
 
     private void startViaPage(String token) {
