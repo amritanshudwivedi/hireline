@@ -61,6 +61,13 @@ hireline:
     retry-delays: ${MAIL_RETRY_DELAYS:1m,5m,15m,1h,3h,6h,12h,24h}
     # How long after applying the thank-you email goes out.
     thank-you-delay: ${MAIL_THANK_YOU_DELAY:0s}
+  # Phase 4: the AI role-play interview. Code enforces these limits, whatever the AI or candidate does.
+  interview:
+    rubric-version: sales-role-play.v1
+    max-candidate-turns: ${INTERVIEW_MAX_TURNS:10}
+    max-duration: ${INTERVIEW_MAX_DURATION:20m}
+    link-valid-for: ${INTERVIEW_LINK_VALID_FOR:7d}
+    check-every: 60s
   # Start of links in emails (e.g. "delete my data"). Set to the public address when deployed.
   public-base-url: ${PUBLIC_BASE_URL:http://localhost:8080}
   # Uploaded resume files (git-ignored).

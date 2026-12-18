@@ -4,6 +4,8 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.hireline.core.port.LlmClient;
 import com.hireline.core.port.LlmException;
 import com.hireline.core.port.LlmRequest;
@@ -14,6 +16,9 @@ import org.springframework.stereotype.Component;
 
 /**
  * Offline LLM: returns canned JSON from {@code classpath:fake-llm/<promptName>.json}.
+ * A file may instead hold {@code {"scripted": [{"when": "text", "response": {...}}, ...]}}: the first entry
+ * whose "when" appears in the request input answers, and an entry without "when" is the default.
+ * That is how the interview buyer plays a scripted conversation offline.
  *
  * <p>Used by tests and by the demo when no provider is configured, so both run
  * without network or cost. Active when {@code hireline.llm.provider=fake} (the default).
@@ -24,6 +29,7 @@ public class FakeLlmClient implements LlmClient {
 
     public static final String MODEL = "fake";
     private static final String CANNED_DIR = "fake-llm/";
+    private static final ObjectMapper JSON = new ObjectMapper();
 
     @Override
     public String model() {
@@ -39,9 +45,22 @@ public class FakeLlmClient implements LlmClient {
         }
         try (InputStream in = resource.getInputStream()) {
             String json = new String(in.readAllBytes(), StandardCharsets.UTF_8);
-            return new LlmResponse(json, MODEL, request.promptVersion());
+            return new LlmResponse(scripted(json, request.userContent()), MODEL, request.promptVersion());
         } catch (IOException e) {
             throw new LlmException("Could not read canned response for '" + request.promptName() + "'", e);
         }
+    }
+
+    private static String scripted(String json, String input) throws IOException {
+        JsonNode root = JSON.readTree(json);
+        if (!root.has("scripted")) {
+            return json;
+        }
+        for (JsonNode entry : root.get("scripted")) {
+            if (!entry.has("when") || input.contains(entry.get("when").asText())) {
+                return JSON.writeValueAsString(entry.get("response"));
+            }
+        }
+        throw new LlmException("No scripted response matches this input");
     }
 }

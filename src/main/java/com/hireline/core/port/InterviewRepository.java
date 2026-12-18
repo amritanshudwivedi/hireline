@@ -1,0 +1,65 @@
+package com.hireline.core.port;
+
+import java.time.Duration;
+import java.util.List;
+import java.util.Optional;
+
+import com.hireline.core.interview.Decision;
+import com.hireline.core.interview.Interview;
+import com.hireline.core.interview.RoundOneSummary;
+import com.hireline.core.interview.SkillScore;
+import com.hireline.core.interview.TranscriptTurn;
+
+/**
+ * Interviews. State changes are guarded updates (WHERE status = ...), so a double click or two
+ * requests at once cannot start an interview twice or send two messages at once.
+ * Time limits use the database clock.
+ */
+public interface InterviewRepository {
+
+    Interview create(long candidateId, String token, String rubricVersion, Duration validFor);
+
+    Optional<Interview> findByToken(String token);
+
+    Optional<Interview> find(long id);
+
+    /** Newest first. */
+    List<Interview> findByCandidate(long candidateId);
+
+    /** PENDING → IN_PROGRESS with the buyer's opening line, if the link has not expired. */
+    boolean start(long id, TranscriptTurn opening);
+
+    /** Takes the candidate's turn: appends the message and marks the buyer busy, only if IN_PROGRESS and not busy. */
+    boolean addCandidateMessage(long id, TranscriptTurn message);
+
+    /** Appends the buyer's reply and frees the candidate to answer. */
+    void addBuyerReply(long id, TranscriptTurn reply);
+
+    /** True if the interview started longer ago than the limit (database clock). */
+    boolean isOverTime(long id, Duration limit);
+
+    /** IN_PROGRESS → COMPLETED and SCORING. False if it was not in progress (already ended). */
+    boolean complete(long id);
+
+    void saveScoring(long id, List<SkillScore> scores, RoundOneSummary summary, Decision decision,
+                     List<String> reasons, boolean manipulationSuspected, String manipulationNote,
+                     String promptVersion, String model);
+
+    /** manipulationNote: code's own phrase check, which still flags the interview when scoring fails; may be null. */
+    void markScoringFailed(long id, String error, String manipulationNote);
+
+    /** FAILED → SCORING. False if scoring had not failed. */
+    boolean restartFailedScoring(long id);
+
+    /** PENDING past its expiry → EXPIRED. Returns how many. */
+    int expireUnused();
+
+    /** IN_PROGRESS interviews older than the time limit (database clock). */
+    List<Interview> findOverTime(Duration limit);
+
+    /** In progress with no answers when the time ran out → EXPIRED. */
+    void markExpired(long id);
+
+    /** For the startup catch-up: replies or scoring that a restart interrupted. */
+    List<Interview> findInterrupted();
+}

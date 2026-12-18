@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="utf-8">
+    <title>Sales role-play</title>
+    <link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<h1>Sales role-play</h1>
+
+<p th:if="${interview == null}">This link is not valid.</p>
+
+<th:block th:if="${interview != null}" th:with="status=${interview.status().name()}">
+    <ul class="problems" th:unless="${problems.isEmpty()}">
+        <li th:each="p : ${problems}" th:text="${p}">problem</li>
+    </ul>
+
+    <!-- Not started -->
+    <th:block th:if="${status == 'PENDING' and !expired}">
+        <p th:text="${rubric.candidateBrief()}">brief</p>
+        <ul>
+            <li>An AI plays the customer. Write your messages as you would speak on the call.</li>
+            <li>You have up to <b th:text="${maxTurns}">10</b> messages and <b th:text="${maxMinutes}">20</b> minutes.
+                The time starts when you press Start.</li>
+            <li>The AI rates your sales skills and quotes your own words as evidence.
+                A person reviews every result; the AI does not decide.</li>
+        </ul>
+        <form method="post" th:action="@{/interview/{t}/start(t=${interview.token()})}">
+            <label><input type="checkbox" name="consent" value="true" required>
+                I have read how this works and agree that my messages are stored and assessed.</label>
+            <button>Start</button>
+        </form>
+    </th:block>
+
+    <p th:if="${status == 'EXPIRED' or expired}">This link has expired. Please contact the recruiter if you still want to take part.</p>
+
+    <!-- Running -->
+    <th:block th:if="${status == 'IN_PROGRESS'}">
+        <p class="muted" th:text="${rubric.candidateBrief()}">brief</p>
+        <div id="chat" th:fragment="chat"
+             th:attr="data-waiting=${interview.awaitingBuyer()},data-refresh-url=@{/interview/{t}/chat(t=${interview.token()})}">
+            <div th:each="turn : ${interview.transcript()}"
+                 th:class="${turn.speaker().name() == 'BUYER'} ? 'turn buyer' : 'turn candidate'">
+                <b th:text="${turn.speaker().name() == 'BUYER'} ? 'Meera (customer)' : 'You'">who</b>
+                <div th:text="${turn.text()}">text</div>
+            </div>
+            <p class="muted" th:if="${interview.awaitingBuyer()}">Meera is typing…</p>
+            <p class="muted" th:unless="${interview.awaitingBuyer()}"
+               th:text="|${turnsLeft} message(s) and about ${minutesLeft} minute(s) left.|">left</p>
+        </div>
+        <form method="post" th:action="@{/interview/{t}/messages(t=${interview.token()})}" id="bottom">
+            <textarea name="message" rows="4" maxlength="2000" required autofocus th:text="${draft}"></textarea>
+            <button>Send</button> <span class="muted">Enter to send, Shift+Enter for a new line</span>
+        </form>
+        <form method="post" th:action="@{/interview/{t}/finish(t=${interview.token()})}"
+              th:if="${interview.candidateTurns() > 0}">
+            <button class="secondary">Finish the conversation</button>
+        </form>
+        <script>
+            // Enter sends, Shift+Enter adds a line; one send at a time (the server also refuses a second one).
+            const form = document.getElementById('bottom');
+            const box = form.querySelector('textarea');
+            box.addEventListener('keydown', event => {
+                if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
+                    event.preventDefault();
+                    if (box.value.trim()) {
+                        form.requestSubmit();
+                    }
+                }
+            });
+            form.addEventListener('submit', () => form.querySelector('button').disabled = true);
+
+            // While the customer is replying, refresh only the chat every 2 seconds.
+            (function poll() {
+                const chat = document.getElementById('chat');
+                if (!chat || chat.dataset.waiting !== 'true') {
+                    return;
+                }
+                setTimeout(async () => {
+                    try {
+                        const response = await fetch(chat.dataset.refreshUrl);
+                        if (response.ok) {
+                            chat.outerHTML = await response.text();
+                        }
+                    } finally {
+                        poll();
+                    }
+                }, 2000);
+            })();
+        </script>
+    </th:block>
+
+    <th:block th:if="${status == 'COMPLETED'}">
+        <p><b>Thank you, the conversation is over.</b> A recruiter will review it and get back to you.</p>
+    </th:block>
+</th:block>
+</body>
+</html>

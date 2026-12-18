@@ -19,6 +19,9 @@ import com.hireline.app.InvalidInputException;
 import com.hireline.app.candidate.RetryScreening;
 import com.hireline.app.candidate.UploadResumes;
 import com.hireline.app.email.RetryEmail;
+import com.hireline.app.interview.InviteToInterview;
+import com.hireline.app.interview.RetryInterviewScoring;
+import com.hireline.core.port.InterviewRepository;
 import com.hireline.core.candidate.Candidate;
 import com.hireline.core.port.CandidateRepository;
 import com.hireline.core.port.EmailOutbox;
@@ -41,10 +44,18 @@ class CandidateController {
     private final EmailOutbox emails;
     private final RetryEmail retryEmail;
     private final RetryScreening retryScreening;
+    private final InviteToInterview inviteToInterview;
+    private final RetryInterviewScoring retryInterviewScoring;
+    private final InterviewRepository interviews;
 
     CandidateController(UploadResumes uploadResumes, GoalRepository goals, CandidateRepository candidates,
                         ResumeFactRepository facts, ResumeScoreRepository scores, RoleProfileRepository profiles,
-                        EmailOutbox emails, RetryEmail retryEmail, RetryScreening retryScreening) {
+                        EmailOutbox emails, RetryEmail retryEmail, RetryScreening retryScreening,
+                        InviteToInterview inviteToInterview, RetryInterviewScoring retryInterviewScoring,
+                        InterviewRepository interviews) {
+        this.inviteToInterview = inviteToInterview;
+        this.retryInterviewScoring = retryInterviewScoring;
+        this.interviews = interviews;
         this.retryScreening = retryScreening;
         this.uploadResumes = uploadResumes;
         this.goals = goals;
@@ -54,6 +65,23 @@ class CandidateController {
         this.profiles = profiles;
         this.emails = emails;
         this.retryEmail = retryEmail;
+    }
+
+    /** Invite to the AI role-play (or show the open invite). Does not change the stage. */
+    @PostMapping("/candidates/{id}/interview")
+    String invite(@PathVariable long id) {
+        inviteToInterview.invite(id);
+        return "redirect:/candidates/" + id + "#interview";
+    }
+
+    @PostMapping("/candidates/{id}/interviews/{interviewId}/score/retry")
+    String retryInterviewScoring(@PathVariable long id, @PathVariable long interviewId) {
+        try {
+            retryInterviewScoring.retry(interviewId);
+        } catch (InvalidInputException e) {
+            // Not failed any more: the page shows the current state.
+        }
+        return "redirect:/candidates/" + id + "#interview";
     }
 
     /** Have the AI read a failed resume again; back to the goal's list or the candidate page. */
@@ -109,6 +137,10 @@ class CandidateController {
         model.addAttribute("approvedProfile", approved);
         model.addAttribute("score", approved == null ? null : scores.find(id, approved.version()).orElse(null));
         model.addAttribute("emails", emails.findByCandidate(id));
+        var candidateInterviews = interviews.findByCandidate(id);
+        model.addAttribute("interviews", candidateInterviews);
+        model.addAttribute("interviewLink", candidateInterviews.isEmpty() ? null
+                : inviteToInterview.link(candidateInterviews.getFirst()));
         return "candidates/view";
     }
 

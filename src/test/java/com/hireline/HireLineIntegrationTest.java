@@ -20,6 +20,7 @@ import org.springframework.context.annotation.Import;
         "hireline.uploads-dir=target/test-uploads",
         // Tests run the sender themselves, never redirect to a real inbox, and never reach a mail server.
         "hireline.mail.send-every=1h",
+        "hireline.interview.check-every=1h",
         "hireline.mail.redirect-to=",
         "spring.mail.host=localhost"})
 @Import(PostgresTestConfig.class)
