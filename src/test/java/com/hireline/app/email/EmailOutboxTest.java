@@ -69,7 +69,7 @@ class EmailOutboxTest {
         EmailMessage email = queue(candidate, "flaky@example.com", Duration.ZERO);
 
         for (int attempt = 1; attempt <= SendDueEmails.MAX_ATTEMPTS; attempt++) {
-            sender.failNext(1);
+            sender.failNext("flaky@example.com", 1);
             makeDue(email);
             sendDueEmails.sendDue();
         }

@@ -1,0 +1,151 @@
+package com.hireline.app.candidate;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.List;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.web.client.TestRestTemplate;
+import org.springframework.core.io.ByteArrayResource;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.util.LinkedMultiValueMap;
+
+import com.hireline.HireLineIntegrationTest;
+import com.hireline.RecordingEmailSender;
+import com.hireline.app.email.SendDueEmails;
+import com.hireline.app.goal.CreateGoal;
+import com.hireline.app.goal.ReviewRoleProfile;
+import com.hireline.core.candidate.AiFactsStatus;
+import com.hireline.core.candidate.Candidate;
+import com.hireline.core.candidate.CandidateSource;
+import com.hireline.core.email.OutgoingEmail;
+import com.hireline.core.goal.AiDraftStatus;
+import com.hireline.core.port.CandidateRepository;
+import com.hireline.core.port.GoalRepository;
+import com.hireline.core.port.ResumeScoreRepository;
+
+/** Step B: a candidate applies on the public job page, gets a thank-you email, and can delete their data. */
+@HireLineIntegrationTest
+class JobApplicationFlowTest {
+
+    @Autowired CreateGoal createGoal;
+    @Autowired ReviewRoleProfile review;
+    @Autowired GoalRepository goals;
+    @Autowired CandidateRepository candidates;
+    @Autowired ResumeScoreRepository scores;
+    @Autowired SendDueEmails sendDueEmails;
+    @Autowired RecordingEmailSender sender;
+    @Autowired JdbcClient jdbc;
+    @Autowired TestRestTemplate http;
+
+    @Test
+    void applicationIsScreenedThankedAndCanBeDeleted() throws IOException {
+        long goalId = goal("Hire 3 SDRs, job page", true);
+
+        String thanks = apply(goalId, "Priya Sharma", "priya@example.com", true);
+        assertThat(thanks).contains("Thank you for applying").contains("Sales Development Representative");
+
+        Candidate candidate = candidates.findByGoal(goalId).getFirst();
+        assertThat(candidate.source()).isEqualTo(CandidateSource.APPLIED);
+        assertThat(candidate.email()).isEqualTo("priya@example.com");
+        assertThat(jdbc.sql("SELECT actor || ': ' || reason FROM stage_event WHERE candidate_id = :id")
+                .param("id", candidate.id()).query(String.class).single())
+                .isEqualTo("CANDIDATE: Applied via job page");
+
+        // Read and scored like an upload, but the typed name stays (the fake AI reads "Asha Verma").
+        await().atMost(Duration.ofSeconds(10)).until(() ->
+                candidates.find(candidate.id()).orElseThrow().aiFactsStatus() == AiFactsStatus.DONE);
+        assertThat(candidates.find(candidate.id()).orElseThrow().name()).isEqualTo("Priya Sharma");
+        assertThat(scores.find(candidate.id(), 1)).isPresent();
+
+        sendDueEmails.sendDue();
+        List<OutgoingEmail> sent = sender.sentTo("priya@example.com");
+        assertThat(sent).hasSize(1);
+        assertThat(sent.getFirst().subject()).isEqualTo("Thanks for applying: Sales Development Representative");
+        String deleteLink = "/privacy/" + candidate.accessToken();
+        assertThat(sent.getFirst().body()).contains("Hi Priya Sharma,").contains(deleteLink);
+
+        // Delete my data: confirm page, then everything goes, including the file.
+        assertThat(http.getForObject(deleteLink, String.class)).contains("Priya Sharma").contains("Withdraw and delete");
+        Path file = Path.of("target/test-uploads", candidate.resumeFile());
+        assertThat(file).exists();
+        assertThat(http.postForObject(deleteLink, null, String.class)).contains("your data is deleted");
+        assertThat(candidates.find(candidate.id())).isEmpty();
+        assertThat(file).doesNotExist();
+        assertThat(http.getForObject(deleteLink, String.class)).contains("nothing to delete");
+    }
+
+    @Test
+    void secondApplicationWithTheSameEmailIsQuietlyIgnored() throws IOException {
+        long goalId = goal("Hire 3 SDRs, repeat", true);
+        apply(goalId, "Ravi", "ravi@example.com", true);
+
+        String again = apply(goalId, "Ravi M", "RAVI@example.com ", true);
+
+        assertThat(again).contains("Thank you for applying"); // same answer: no hint about who applied
+        assertThat(candidates.countByGoal(goalId)).isEqualTo(1);
+    }
+
+    @Test
+    void formProblemsAreShownAndNothingIsSaved() throws IOException {
+        long goalId = goal("Hire 3 SDRs, form", true);
+
+        String page = apply(goalId, "Sam", "not-an-email", false);
+
+        assertThat(page).contains("Enter a valid email address.").contains("Please agree to how we use your resume.")
+                .contains("value=\"Sam\"");
+        assertThat(candidates.countByGoal(goalId)).isZero();
+    }
+
+    @Test
+    void jobPageShowsCriteriaNamesButNotWeightsAndClosesWithoutApproval() throws IOException {
+        long open = goal("Hire 3 SDRs, open", true);
+        String page = http.getForObject("/jobs/" + open, String.class);
+        assertThat(page).contains("B2B sales experience").contains("Must have").doesNotContain("Weight")
+                .doesNotContain("reason");
+
+        long closed = goal("Hire 3 SDRs, closed", false);
+        assertThat(http.getForObject("/jobs/" + closed, String.class)).contains("not accepting applications");
+        assertThat(apply(closed, "Sam", "sam@example.com", true)).contains("not accepting applications");
+        assertThat(candidates.countByGoal(closed)).isZero();
+    }
+
+    private long goal(String text, boolean approve) {
+        long id = createGoal.create(text).id();
+        await().atMost(Duration.ofSeconds(10)).until(() -> goals.find(id).orElseThrow().aiDraftStatus() == AiDraftStatus.DONE);
+        if (approve) {
+            review.approve(id, "Alex Recruiter");
+        }
+        return id;
+    }
+
+    /** Posts the job page form like a browser; the client follows the redirect to the thank-you page. */
+    private String apply(long goalId, String name, String email, boolean consent) throws IOException {
+        byte[] resume = new ClassPathResource("resumes/asha-verma.txt").getContentAsByteArray();
+        var form = new LinkedMultiValueMap<String, Object>();
+        form.add("name", name);
+        form.add("email", email);
+        if (consent) {
+            form.add("consent", "true");
+        }
+        form.add("resume", new ByteArrayResource(resume) {
+            @Override
+            public String getFilename() {
+                return "my-cv.txt";
+            }
+        });
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.MULTIPART_FORM_DATA);
+        return http.postForObject("/jobs/" + goalId, new HttpEntity<>(form, headers), String.class);
+    }
+}

@@ -71,7 +71,8 @@ Rule: core never imports from adapter or Spring. Dependencies point inward.
 1. `hiring_goal`: role, target_hires, deadline, raw_text, AI draft status and assumptions, recruiter corrections
 2. `role_profile`: goal_id, version, criteria (JSON: name, must/nice, weight), approved_by, approved_at.
    Approved versions never change; editing starts a new version. One draft per goal.
-3. `candidate`: goal_id, name, email, resume_file, resume_text, stage, AI reading status
+3. `candidate`: goal_id, name, email, resume_file, resume_text, stage, AI reading status,
+   source (UPLOAD/APPLIED), access_token (the private "delete my data" link)
 4. `resume_fact`: candidate_id, criterion, match (YES/PARTIAL/NO), value, evidence_quote, quote_verified,
    prompt_version, model. Add-only: one fact per criterion, never overwritten.
 5. `resume_score`: candidate_id, profile_version, score, must_haves_met, breakdown (JSON). Kept per version.
@@ -110,7 +111,7 @@ Any stage → REJECTED. Only allowed moves pass; everything else throws.
 Candidate communication (added; built in this order, one step at a time):
 
 - ✓ A. Email foundation: `EmailSender` port, outbox table, background sender, Mailpit, templates.
-- B. Public job page `/jobs/{goalId}`: candidates apply (one per email per goal); thank-you email right away.
+- ✓ B. Public job page `/jobs/{goalId}`: candidates apply (one per email per goal); thank-you email right away.
 - C. "Are you interested?" email for recruiter-uploaded CVs that meet all must-haves: Yes / No links
   ("No" deletes the resume), one reminder after 3 days, "no response" after 7.
 - D. Screening suggestion, goal settings, delayed auto-reject with cancel. Starts Phase 5.

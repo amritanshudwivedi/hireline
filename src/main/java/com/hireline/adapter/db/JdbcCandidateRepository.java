@@ -13,6 +13,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 
 import com.hireline.core.candidate.AiFactsStatus;
 import com.hireline.core.candidate.Candidate;
+import com.hireline.core.candidate.CandidateSource;
 import com.hireline.core.candidate.Stage;
 import com.hireline.core.port.CandidateRepository;
 import com.hireline.core.scoring.RankedCandidate;
@@ -29,12 +30,14 @@ class JdbcCandidateRepository implements CandidateRepository {
     }
 
     @Override
-    public Candidate create(long goalId, String name, String email, String resumeFile, String resumeText) {
+    public Candidate create(long goalId, String name, String email, String resumeFile, String resumeText,
+                            CandidateSource source) {
         return jdbc.sql("""
-                INSERT INTO candidate (goal_id, name, email, resume_file, resume_text)
-                VALUES (:goalId, :name, :email, :resumeFile, :resumeText)
+                INSERT INTO candidate (goal_id, name, email, resume_file, resume_text, source)
+                VALUES (:goalId, :name, :email, :resumeFile, :resumeText, :source)
                 RETURNING *
                 """)
+                .param("source", source.name())
                 .param("goalId", goalId)
                 .param("name", name)
                 .param("email", email)
@@ -78,6 +81,28 @@ class JdbcCandidateRepository implements CandidateRepository {
                 .query((rs, row) -> new RankedCandidate(map(rs, row),
                         rs.getString("breakdown") == null ? null : ScoreJson.read(json, rs)))
                 .list();
+    }
+
+    @Override
+    public Optional<Candidate> findByAccessToken(String token) {
+        return jdbc.sql("SELECT * FROM candidate WHERE access_token = :token")
+                .param("token", token)
+                .query(this::map)
+                .optional();
+    }
+
+    @Override
+    public boolean existsByEmail(long goalId, String email) {
+        return jdbc.sql("SELECT EXISTS (SELECT 1 FROM candidate WHERE goal_id = :goalId AND lower(email) = lower(:email))")
+                .param("goalId", goalId)
+                .param("email", email)
+                .query(Boolean.class)
+                .single();
+    }
+
+    @Override
+    public void delete(long id) {
+        jdbc.sql("DELETE FROM candidate WHERE id = :id").param("id", id).update();
     }
 
     @Override
@@ -145,6 +170,8 @@ class JdbcCandidateRepository implements CandidateRepository {
                 Stage.valueOf(rs.getString("stage")),
                 AiFactsStatus.valueOf(rs.getString("ai_facts_status")),
                 rs.getString("ai_facts_error"),
+                CandidateSource.valueOf(rs.getString("source")),
+                rs.getString("access_token"),
                 rs.getObject("created_at", OffsetDateTime.class).toInstant());
     }
 }

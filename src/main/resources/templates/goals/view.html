@@ -177,7 +177,9 @@
 
     <th:block th:if="${approvedProfile != null}">
         <p class="muted">Resumes are read against approved profile
-            v<span th:text="${approvedProfile.version()}">1</span>.</p>
+            v<span th:text="${approvedProfile.version()}">1</span>.
+            Candidates can also apply on the
+            <a th:href="@{/jobs/{id}(id=${goal.id()})}" target="_blank">public job page</a>.</p>
         <p th:if="${uploadMessage}" th:text="${uploadMessage}">3 resumes uploaded.</p>
         <ul class="problems" th:if="${uploadProblems != null and !uploadProblems.isEmpty()}">
             <li th:each="p : ${uploadProblems}" th:text="${p}">problem</li>
@@ -203,6 +205,7 @@
                 <td th:text="${score != null ? offset + s.index + 1 : '—'}">1</td>
                 <td>
                     <a th:href="@{/candidates/{id}(id=${c.id()})}" th:text="${c.name()}">name</a>
+                    <span th:if="${c.source().name() == 'APPLIED'}" class="badge">applied</span>
                     <div class="muted" th:text="${c.email()}">email</div>
                 </td>
                 <td th:text="${score != null ? #numbers.formatDecimal(score.score(), 1, 1) : '—'}">78.8</td>

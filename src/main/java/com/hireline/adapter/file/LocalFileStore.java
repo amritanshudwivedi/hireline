@@ -36,6 +36,19 @@ class LocalFileStore implements FileStore {
         }
     }
 
+    @Override
+    public void delete(String key) {
+        if (key == null || key.isBlank()) {
+            return;
+        }
+        Path file = root.resolve(safeName(key)).normalize();
+        try {
+            Files.deleteIfExists(file);
+        } catch (IOException e) {
+            throw new UncheckedIOException("Could not delete " + key, e);
+        }
+    }
+
     /** Keeps only the last path part and plain characters, so a name like "../../x" cannot escape root. */
     static String safeName(String originalName) {
         String name = originalName == null || originalName.isBlank() ? "resume" : originalName;

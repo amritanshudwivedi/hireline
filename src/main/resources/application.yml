@@ -51,6 +51,10 @@ hireline:
     # A real mail server (not localhost) is refused at startup unless redirect-to is set or this is true.
     allow-real-recipients: ${MAIL_ALLOW_REAL_RECIPIENTS:false}
     send-every: ${MAIL_SEND_EVERY:30s}
+    # How long after applying the thank-you email goes out.
+    thank-you-delay: ${MAIL_THANK_YOU_DELAY:0s}
+  # Start of links in emails (e.g. "delete my data"). Set to the public address when deployed.
+  public-base-url: ${PUBLIC_BASE_URL:http://localhost:8080}
   # Uploaded resume files (git-ignored).
   uploads-dir: ${UPLOADS_DIR:uploads}
   llm:

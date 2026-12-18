@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="utf-8">
+    <title th:text="${goal.role()} ?: 'Job'">Job</title>
+    <link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<h1 th:text="${goal.role()} ?: 'Job'">Account Executive</h1>
+
+<p th:if="${profile == null}" class="muted">This job is not accepting applications right now.</p>
+
+<th:block th:if="${profile != null}">
+    <h2>What we look for</h2>
+    <p><b>Must have</b></p>
+    <ul><li th:each="c : ${profile.criteria()}" th:if="${c.importance().name() == 'MUST'}" th:text="${c.name()}">x</li></ul>
+    <p><b>Nice to have</b></p>
+    <ul><li th:each="c : ${profile.criteria()}" th:if="${c.importance().name() == 'NICE'}" th:text="${c.name()}">x</li></ul>
+
+    <h2>Apply</h2>
+    <ul class="problems" th:unless="${problems.isEmpty()}">
+        <li th:each="p : ${problems}" th:text="${p}">problem</li>
+    </ul>
+    <form method="post" enctype="multipart/form-data" th:action="@{/jobs/{id}(id=${goal.id()})}">
+        <label>Your name <input name="name" th:value="${name}" required maxlength="200" size="40"></label>
+        <label>Email <input type="email" name="email" th:value="${email}" required maxlength="254" size="40"></label>
+        <label>Resume <input type="file" name="resume" required accept=".pdf,.doc,.docx,.txt">
+            <span class="muted">PDF, Word or text, up to 5 MB.</span></label>
+        <label>
+            <input type="checkbox" name="consent" value="true" required>
+            I agree that my resume is stored and read by AI to compare it with this role's requirements.
+            A person makes every decision, and I can delete my data at any time with the link in our email.
+        </label>
+        <button>Apply</button>
+    </form>
+</th:block>
+</body>
+</html>

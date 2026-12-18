@@ -1,0 +1,14 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="utf-8">
+    <title>Thank you</title>
+    <link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<h1>Thank you for applying</h1>
+<p>We have your application for <b th:text="${goal.role()}">the role</b>.
+    We will get back to you after reviewing your profile.</p>
+<p class="muted">We have sent you an email with a link to withdraw and delete your data at any time.</p>
+</body>
+</html>

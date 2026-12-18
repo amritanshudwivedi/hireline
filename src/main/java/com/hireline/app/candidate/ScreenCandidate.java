@@ -15,6 +15,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import com.hireline.app.llm.LlmCallFailedException;
 import com.hireline.app.llm.StructuredLlmCall;
 import com.hireline.core.candidate.Candidate;
+import com.hireline.core.candidate.CandidateSource;
 import com.hireline.core.port.CandidateRepository;
 import com.hireline.core.port.LlmRequest;
 import com.hireline.core.port.Prompt;
@@ -104,7 +105,8 @@ public class ScreenCandidate {
                                 result.promptVersion(),
                                 result.model()))
                         .toList();
-                if (result.value().candidateName() != null) {
+                // An applicant typed their own name; only an uploaded CV takes the name the AI read.
+                if (candidate.source() == CandidateSource.UPLOAD && result.value().candidateName() != null) {
                     name = result.value().candidateName();
                 }
             }

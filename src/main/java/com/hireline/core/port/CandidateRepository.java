@@ -4,12 +4,26 @@ import java.util.List;
 import java.util.Optional;
 
 import com.hireline.core.candidate.Candidate;
+import com.hireline.core.candidate.CandidateSource;
 import com.hireline.core.scoring.RankedCandidate;
 
 public interface CandidateRepository {
 
     /** Saves a new candidate at stage APPLIED, waiting for the AI to read the resume. */
-    Candidate create(long goalId, String name, String email, String resumeFile, String resumeText);
+    default Candidate create(long goalId, String name, String email, String resumeFile, String resumeText) {
+        return create(goalId, name, email, resumeFile, resumeText, CandidateSource.UPLOAD);
+    }
+
+    Candidate create(long goalId, String name, String email, String resumeFile, String resumeText,
+                     CandidateSource source);
+
+    Optional<Candidate> findByAccessToken(String token);
+
+    /** True if the goal already has a candidate with this email, from any source (case ignored). */
+    boolean existsByEmail(long goalId, String email);
+
+    /** Deletes the candidate and, through the foreign keys, their facts, scores, emails and stage events. */
+    void delete(long id);
 
     Optional<Candidate> find(long id);
 
