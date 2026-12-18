@@ -113,6 +113,16 @@ class JdbcGoalRepository implements GoalRepository {
     }
 
     @Override
+    public boolean restartFailedDraft(long id) {
+        return jdbc.sql("""
+                UPDATE hiring_goal SET ai_draft_status = 'DRAFTING', ai_draft_error = NULL
+                WHERE id = :id AND ai_draft_status = 'FAILED'
+                """)
+                .param("id", id)
+                .update() == 1;
+    }
+
+    @Override
     public void startRedraft(long id, List<String> recruiterAssumptions) {
         jdbc.sql("""
                 UPDATE hiring_goal

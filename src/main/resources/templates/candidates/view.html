@@ -15,9 +15,14 @@
 </p>
 
 <p th:if="${candidate.aiFactsStatus().name() == 'EXTRACTING'}">The AI is reading this resume…</p>
-<p th:if="${candidate.aiFactsStatus().name() == 'FAILED'}" class="problems">
-    Reading failed: <span th:text="${candidate.aiFactsError()}">error</span>
-</p>
+<div th:if="${candidate.aiFactsStatus().name() == 'FAILED'}">
+    <form method="post" th:action="@{/candidates/{id}/screening/retry(id=${candidate.id()})}">
+        <span class="problems">The AI could not read this resume.</span>
+        <button>Read again</button>
+    </form>
+    <details><summary class="muted">Details</summary>
+        <p class="muted" th:text="${candidate.aiFactsError()}">error</p></details>
+</div>
 
 <th:block th:if="${score != null}">
     <h2>Score <span th:text="${#numbers.formatDecimal(score.score(), 1, 1)}">78.8</span> / 100</h2>

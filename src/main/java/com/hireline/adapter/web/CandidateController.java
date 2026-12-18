@@ -16,6 +16,7 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 import org.springframework.web.server.ResponseStatusException;
 
 import com.hireline.app.InvalidInputException;
+import com.hireline.app.candidate.RetryScreening;
 import com.hireline.app.candidate.UploadResumes;
 import com.hireline.app.email.RetryEmail;
 import com.hireline.core.candidate.Candidate;
@@ -39,10 +40,12 @@ class CandidateController {
     private final RoleProfileRepository profiles;
     private final EmailOutbox emails;
     private final RetryEmail retryEmail;
+    private final RetryScreening retryScreening;
 
     CandidateController(UploadResumes uploadResumes, GoalRepository goals, CandidateRepository candidates,
                         ResumeFactRepository facts, ResumeScoreRepository scores, RoleProfileRepository profiles,
-                        EmailOutbox emails, RetryEmail retryEmail) {
+                        EmailOutbox emails, RetryEmail retryEmail, RetryScreening retryScreening) {
+        this.retryScreening = retryScreening;
         this.uploadResumes = uploadResumes;
         this.goals = goals;
         this.candidates = candidates;
@@ -51,6 +54,19 @@ class CandidateController {
         this.profiles = profiles;
         this.emails = emails;
         this.retryEmail = retryEmail;
+    }
+
+    /** Have the AI read a failed resume again; back to the goal's list or the candidate page. */
+    @PostMapping("/candidates/{id}/screening/retry")
+    String retryScreening(@PathVariable long id, @RequestParam(defaultValue = "candidate") String back) {
+        Candidate candidate = candidates.find(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No candidate " + id));
+        try {
+            retryScreening.retry(id);
+        } catch (InvalidInputException e) {
+            // Not failed any more: the page shows the current state.
+        }
+        return "goal".equals(back) ? "redirect:/goals/" + candidate.goalId() + "#candidates" : "redirect:/candidates/" + id;
     }
 
     @PostMapping("/candidates/{id}/emails/{emailId}/retry")

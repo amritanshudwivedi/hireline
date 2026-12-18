@@ -134,6 +134,16 @@ class JdbcCandidateRepository implements CandidateRepository {
     }
 
     @Override
+    public boolean restartFailedScreening(long id) {
+        return jdbc.sql("""
+                UPDATE candidate SET ai_facts_status = 'EXTRACTING', ai_facts_error = NULL
+                WHERE id = :id AND ai_facts_status = 'FAILED'
+                """)
+                .param("id", id)
+                .update() == 1;
+    }
+
+    @Override
     public void markFactsExtracting(long id) {
         jdbc.sql("UPDATE candidate SET ai_facts_status = 'EXTRACTING', ai_facts_error = NULL WHERE id = :id")
                 .param("id", id)

@@ -19,3 +19,4 @@ q { font-style: italic; }
 tfoot td { font-weight: bold; }
 .job-box { border: 1px solid #ddd; padding: .5rem 1rem; margin: 1rem 0; }
 .job-box label { display: inline-block; margin-right: 1rem; }
+form.inline { display: inline; }

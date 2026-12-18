@@ -50,4 +50,7 @@ public interface CandidateRepository {
     void markFactsDone(long id, String name);
 
     void markFactsFailed(long id, String error);
+
+    /** FAILED → EXTRACTING, clearing the error. False if the candidate was not FAILED. */
+    boolean restartFailedScreening(long id);
 }

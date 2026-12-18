@@ -28,6 +28,9 @@ public interface GoalRepository {
 
     void markDraftFailed(long id, String error);
 
+    /** FAILED → DRAFTING, clearing the error. False if the goal was not FAILED (e.g. a double click). */
+    boolean restartFailedDraft(long id);
+
     /** Saves the recruiter's corrections and puts the goal back into DRAFTING for a redraft. */
     void startRedraft(long id, List<String> recruiterAssumptions);
 

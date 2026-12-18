@@ -21,6 +21,7 @@ import com.hireline.app.InvalidInputException;
 import com.hireline.app.goal.CreateGoal;
 import com.hireline.app.goal.ManageApplications;
 import com.hireline.app.goal.RedraftRoleProfile;
+import com.hireline.app.goal.RetryDraft;
 import com.hireline.app.goal.ReviewRoleProfile;
 import com.hireline.core.goal.AiDraftStatus;
 import com.hireline.core.goal.HiringGoal;
@@ -42,14 +43,16 @@ class GoalController {
     private final ReviewRoleProfile review;
     private final RedraftRoleProfile redraft;
     private final ManageApplications applications;
+    private final RetryDraft retryDraft;
     private final GoalRepository goals;
     private final RoleProfileRepository profiles;
     private final CandidateRepository candidates;
 
     GoalController(CreateGoal createGoal, ReviewRoleProfile review, RedraftRoleProfile redraft,
-                   ManageApplications applications, GoalRepository goals, RoleProfileRepository profiles,
-                   CandidateRepository candidates) {
+                   ManageApplications applications, RetryDraft retryDraft, GoalRepository goals,
+                   RoleProfileRepository profiles, CandidateRepository candidates) {
         this.applications = applications;
+        this.retryDraft = retryDraft;
         this.createGoal = createGoal;
         this.review = review;
         this.redraft = redraft;
@@ -96,6 +99,18 @@ class GoalController {
         ProfileForm form = isEditable(goal, profile) ? ProfileForm.from(goal, profile) : null;
         addCandidates(id, page, model);
         return render(goal, profile, form, List.of(), null, model);
+    }
+
+    /** Try a failed AI draft again. A repeat click while it runs just shows the page. */
+    @PostMapping("/goals/{id}/draft/retry")
+    String retryDraft(@PathVariable long id) {
+        goal(id);
+        try {
+            retryDraft.retry(id);
+        } catch (InvalidInputException e) {
+            // Not failed any more (already retrying or done): the page shows the current state.
+        }
+        return "redirect:/goals/" + id;
     }
 
     /** Open or reopen applications (optional last day), or close them now. */
