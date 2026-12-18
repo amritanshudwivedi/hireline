@@ -63,7 +63,7 @@ hireline:
     thank-you-delay: ${MAIL_THANK_YOU_DELAY:0s}
   # Phase 4: the AI role-play interview. Code enforces these limits, whatever the AI or candidate does.
   interview:
-    rubric-version: sales-role-play.v1
+    rubric-version: sales-role-play.v2
     max-candidate-turns: ${INTERVIEW_MAX_TURNS:10}
     max-duration: ${INTERVIEW_MAX_DURATION:20m}
     link-valid-for: ${INTERVIEW_LINK_VALID_FOR:7d}

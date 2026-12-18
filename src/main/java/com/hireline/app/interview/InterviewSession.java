@@ -6,6 +6,7 @@ import org.springframework.stereotype.Service;
 
 import com.hireline.app.InvalidInputException;
 import com.hireline.core.interview.CandidateInput;
+import com.hireline.core.interview.EndedBy;
 import com.hireline.core.interview.Interview;
 import com.hireline.core.interview.InterviewStage;
 import com.hireline.core.interview.InterviewStatus;
@@ -42,7 +43,7 @@ public class InterviewSession {
         return interviews.findByToken(token).map(interview -> {
             if (interview.status() == InterviewStatus.IN_PROGRESS
                     && interviews.isOverTime(interview.id(), settings.maxDuration())) {
-                end(interview);
+                end(interview, EndedBy.TIME_LIMIT);
                 return interviews.find(interview.id()).orElseThrow();
             }
             return interview;
@@ -81,7 +82,7 @@ public class InterviewSession {
             throw new InvalidInputException("Please wait for the reply before writing again.");
         }
         if (interview.candidateTurns() + 1 >= settings.maxCandidateTurns()) {
-            end(interviews.find(interview.id()).orElseThrow());
+            end(interviews.find(interview.id()).orElseThrow(), EndedBy.TURN_LIMIT);
         } else {
             buyer.replyInBackground(interview.id());
         }
@@ -92,17 +93,18 @@ public class InterviewSession {
         if (interview.status() != InterviewStatus.IN_PROGRESS) {
             return; // already ended: nothing to do
         }
-        if (interview.candidateTurns() == 0) {
-            throw new InvalidInputException("Write at least one message before finishing.");
+        if (!interview.objectionRaised()) {
+            // So nobody skips the objections, the must-have part. The time and turn limits still apply.
+            throw new InvalidInputException("You can finish once the customer has raised an objection.");
         }
-        end(interview);
+        end(interview, EndedBy.CANDIDATE);
     }
 
     /** Ends a running interview: scored if the candidate said anything, otherwise expired. */
-    void end(Interview interview) {
+    void end(Interview interview, EndedBy endedBy) {
         if (interview.candidateTurns() == 0) {
             interviews.markExpired(interview.id());
-        } else if (interviews.complete(interview.id())) {
+        } else if (interviews.complete(interview.id(), endedBy)) {
             scorer.scoreInBackground(interview.id());
         }
     }

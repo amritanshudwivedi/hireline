@@ -15,6 +15,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.hireline.core.interview.Decision;
+import com.hireline.core.interview.EndedBy;
 import com.hireline.core.interview.Interview;
 import com.hireline.core.interview.InterviewStatus;
 import com.hireline.core.interview.RoundOneSummary;
@@ -124,13 +125,15 @@ class JdbcInterviewRepository implements InterviewRepository {
     }
 
     @Override
-    public boolean complete(long id) {
+    public boolean complete(long id, EndedBy endedBy) {
         return jdbc.sql("""
                 UPDATE interview
-                SET status = 'COMPLETED', completed_at = now(), awaiting_buyer = false, scoring_status = 'SCORING'
+                SET status = 'COMPLETED', completed_at = now(), awaiting_buyer = false, scoring_status = 'SCORING',
+                    ended_by = :endedBy
                 WHERE id = :id AND status = 'IN_PROGRESS'
                 """)
                 .param("id", id)
+                .param("endedBy", endedBy.name())
                 .update() == 1;
     }
 
@@ -253,6 +256,7 @@ class JdbcInterviewRepository implements InterviewRepository {
     private Interview map(ResultSet rs, int row) throws SQLException {
         String scoring = rs.getString("scoring_status");
         String decision = rs.getString("decision");
+        String endedBy = rs.getString("ended_by");
         return new Interview(
                 rs.getLong("id"),
                 rs.getLong("candidate_id"),
@@ -273,6 +277,7 @@ class JdbcInterviewRepository implements InterviewRepository {
                 rs.getBoolean("manipulation_suspected"),
                 rs.getString("manipulation_note"),
                 rs.getString("prompt_version"),
-                rs.getString("model"));
+                rs.getString("model"),
+                endedBy == null ? null : EndedBy.valueOf(endedBy));
     }
 }

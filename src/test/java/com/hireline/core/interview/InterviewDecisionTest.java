@@ -33,11 +33,11 @@ class InterviewDecisionTest {
 
     @Test
     void unverifiedMustHaveNeverRejectsAndNeverAdvances() {
-        SkillScore lowButUnverified = new SkillScore("Discovery", MUST, 1, "made up", "", false);
+        SkillScore lowButUnverified = new SkillScore("Discovery", MUST, 1, "made up", "", false, false);
         assertThat(InterviewDecision.decide(List.of(lowButUnverified, s("Value", NICE, 5)), false).decision())
                 .isEqualTo(Decision.BORDERLINE);
 
-        SkillScore highButUnverified = new SkillScore("Discovery", MUST, 5, "made up", "", false);
+        SkillScore highButUnverified = new SkillScore("Discovery", MUST, 5, "made up", "", false, false);
         var result = InterviewDecision.decide(List.of(highButUnverified, s("Value", NICE, 5)), false);
         assertThat(result.decision()).isEqualTo(Decision.BORDERLINE);
         assertThat(result.reasons().getFirst()).startsWith("Evidence not found for: Discovery");
@@ -45,9 +45,25 @@ class InterviewDecisionTest {
 
     @Test
     void mustHaveTheCandidateNeverShowedCountsAsOneAndRejects() {
-        SkillScore notShown = new SkillScore("Objections", MUST, 1, "", "never came up", false);
+        SkillScore notShown = new SkillScore("Objections", MUST, 1, "", "never came up", false, false);
         assertThat(notShown.notShown()).isTrue();
         assertThat(InterviewDecision.decide(List.of(notShown, s("Value", NICE, 5)), false).decision())
+                .isEqualTo(Decision.REJECT);
+    }
+
+    @Test
+    void mustHaveALimitCutOffIsBorderlineNotReject() {
+        SkillScore cutOff = SkillScore.notReached(new Skill("Objections", MUST, "", InterviewStage.OBJECTION_PRICE),
+                EndedBy.TIME_LIMIT);
+        assertThat(cutOff.score()).isNull();
+        assertThat(cutOff.countedScore()).isNull();
+
+        var result = InterviewDecision.decide(List.of(s("Discovery", MUST, 5), cutOff, s("Value", NICE, 5)), false);
+        assertThat(result.decision()).isEqualTo(Decision.BORDERLINE); // neither reject nor advance
+        assertThat(result.reasons()).containsExactly("Not reached before the interview hit its limit: Objections.");
+
+        // A must-have the candidate did reach still rejects below 3.
+        assertThat(InterviewDecision.decide(List.of(s("Discovery", MUST, 2), cutOff), false).decision())
                 .isEqualTo(Decision.REJECT);
     }
 
@@ -61,6 +77,6 @@ class InterviewDecisionTest {
     }
 
     private static SkillScore s(String skill, com.hireline.core.profile.Importance importance, int score) {
-        return new SkillScore(skill, importance, score, "quote", "", true);
+        return new SkillScore(skill, importance, score, "quote", "", true, false);
     }
 }

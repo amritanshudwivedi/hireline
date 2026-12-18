@@ -81,7 +81,8 @@ Rule: core never imports from adapter or Spring. Dependencies point inward.
 5. `resume_score`: candidate_id, profile_version, score, must_haves_met, breakdown (JSON). Kept per version.
 6. `interview`: candidate_id, token, status (PENDING/IN_PROGRESS/COMPLETED/EXPIRED), rubric_version,
    transcript (JSON), expires_at, started_at, scoring_status, skill_scores (JSON), summary (JSON),
-   decision and reasons, manipulation flag, prompt_version, model. One open interview per candidate.
+   decision and reasons, manipulation flag, prompt_version, model, ended_by (CANDIDATE/TURN_LIMIT/TIME_LIMIT).
+   One open interview per candidate.
 7. `stage_event`: candidate_id, from_stage, to_stage, actor, reason, created_at
 8. `llm_cache`: hash of (prompt, version, model, input) → validated answer
 9. `email_message`: candidate_id, kind, to, subject, body, status, send_after, sent_at
@@ -101,8 +102,12 @@ Any stage → REJECTED. Only allowed moves pass; everything else throws.
 - Auto-reject (planned): off by default, turned on per goal by a named recruiter. Acts only on a "reject"
   suggestion from a complete, verified reading, after a delay (default 48 hours) with a Cancel button.
 - Interview: any must-have skill below 3 → reject; all skills 3 or above with average 4 or more → advance; else borderline.
-  A score of 2 or more counts only if its quote is in the candidate's own messages; a 1 with no quote means
-  "not shown" and counts. A skill that does not count cannot advance. A manipulation flag (code's phrase check
+  A score of 2 or more counts only with a quote of at least 4 words found in the candidate's own messages;
+  a 1 with no quote means "not shown" and counts. A skill that does not count cannot advance.
+  The rubric says which part of the call tests each skill. If the time or turn limit ends the call before the
+  candidate answered that part, the skill is "not reached": no score, never a reject, never an advance
+  (a reached must-have below 3 still rejects). The candidate may press Finish only after the price objection;
+  then every skill is scored. A manipulation flag (code's phrase check
   or the AI scorer) blocks advance. The AI's own recommendation is shown, but the rule's decision is the one that counts.
 - Pipeline gap: needed at a stage = hires still needed / pass rate from that stage to hire.
   If short, raise an alert and suggest fixes (e.g. relax a criterion, showing how many people it adds).

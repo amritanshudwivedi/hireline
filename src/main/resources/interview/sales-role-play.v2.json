@@ -1,0 +1,50 @@
+{
+  "version": "sales-role-play.v2",
+  "scenario": "You are Meera Rao, Head of Sales Operations at Trackwell, a 200-person logistics company in Pune. Your 40 sales reps log calls and follow-ups in spreadsheets, and deals slip because follow-ups are missed. You agreed to a 20-minute call with a salesperson from PipeSure, a CRM for sales teams. You are polite, busy and a little sceptical. Budget is tight this year, and IT has a rollout freeze until next quarter.",
+  "candidateBrief": "You sell PipeSure, a CRM that helps sales teams track deals and follow-ups. You are on a 20-minute first call with Meera Rao, Head of Sales Operations at Trackwell, a 200-person logistics company. Find out what she needs, handle her concerns, and agree a next step. Write as you would speak on the call.",
+  "opening": "Hi, Meera here. I have about 20 minutes. My team said you wanted to show me something for our sales reps. What is it?",
+  "skills": [
+    {
+      "name": "Discovery questions",
+      "importance": "MUST",
+      "description": "Asks open questions to understand the buyer's situation, pain and goals before pitching.",
+      "testedIn": "OPENING"
+    },
+    {
+      "name": "Objection handling",
+      "importance": "MUST",
+      "description": "Acknowledges the price and timing objections and answers them with reasons tied to the buyer's needs.",
+      "testedIn": "OBJECTION_PRICE"
+    },
+    {
+      "name": "Value articulation",
+      "importance": "NICE",
+      "description": "Connects what the product does to the buyer's specific problem and outcomes.",
+      "testedIn": "OBJECTION_PRICE"
+    },
+    {
+      "name": "Clarity of communication",
+      "importance": "NICE",
+      "description": "Clear, concise, easy to follow; checks understanding.",
+      "testedIn": null
+    },
+    {
+      "name": "Asking for next steps",
+      "importance": "NICE",
+      "description": "Proposes a concrete next step with a time and the right people.",
+      "testedIn": "CLOSING"
+    }
+  ],
+  "stageGoals": {
+    "DISCOVERY": "Answer the salesperson's questions honestly but briefly. Share a pain (missed follow-ups, no view of the pipeline) only if they ask about your situation. If they pitch without asking anything, say you are not sure it fits your team.",
+    "OBJECTION_PRICE": "Raise a price objection: it sounds expensive compared to spreadsheets, and budget is tight this year. Ask why it is worth it.",
+    "OBJECTION_TIMING": "Raise a timing objection: IT has a rollout freeze until next quarter. Ask why you should not just wait.",
+    "CLOSING": "React to what the salesperson proposes. If they suggest a clear next step with a time, agree to it. If not, say you will think about it and wrap up."
+  },
+  "fallbacks": {
+    "DISCOVERY": "Sorry, could you say a bit more about how this would work for a team like mine?",
+    "OBJECTION_PRICE": "Honestly, this sounds expensive compared to our spreadsheets, and budget is tight this year. Why is it worth it?",
+    "OBJECTION_TIMING": "IT has a rollout freeze until next quarter. Why shouldn't we just wait?",
+    "CLOSING": "Okay. What would you suggest as a next step?"
+  }
+}

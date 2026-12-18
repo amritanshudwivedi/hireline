@@ -17,8 +17,10 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.hireline.app.llm.LlmCallFailedException;
 import com.hireline.app.llm.StructuredLlmCall;
 import com.hireline.core.interview.CandidateInput;
+import com.hireline.core.interview.EndedBy;
 import com.hireline.core.interview.Interview;
 import com.hireline.core.interview.InterviewDecision;
+import com.hireline.core.interview.InterviewEvidence;
 import com.hireline.core.interview.Rubric;
 import com.hireline.core.interview.Skill;
 import com.hireline.core.interview.SkillScore;
@@ -28,7 +30,6 @@ import com.hireline.core.port.LlmRequest;
 import com.hireline.core.port.Prompt;
 import com.hireline.core.port.PromptLibrary;
 import com.hireline.core.port.RubricLibrary;
-import com.hireline.core.resume.QuoteCheck;
 
 /**
  * Background job: one AI call rates each skill with a quote and writes the round-1 summary;
@@ -39,7 +40,7 @@ import com.hireline.core.resume.QuoteCheck;
 public class ScoreInterview {
 
     static final String PROMPT_NAME = "score-interview";
-    static final String PROMPT_VERSION = "v2";
+    static final String PROMPT_VERSION = "v3";
 
     private static final Logger log = LoggerFactory.getLogger(ScoreInterview.class);
 
@@ -73,12 +74,17 @@ public class ScoreInterview {
             ScoredInterview scored = result.value();
 
             String candidateText = interview.candidateText();
+            EndedBy endedBy = interview.endedBy();
             List<SkillScore> scores = new ArrayList<>();
             for (ScoredInterview.Rating rating : scored.ratings()) {
                 Skill skill = rubric.skills().get(rating.skillIndex());
-                boolean verified = !rating.quote().isBlank() && QuoteCheck.isInResume(rating.quote(), candidateText);
-                scores.add(new SkillScore(skill.name(), skill.importance(), rating.score(), rating.quote(),
-                        rating.reason(), verified));
+                if (endedBy != null && endedBy.isLimit() && !interview.reached(skill.testedIn())) {
+                    // Code, not the AI, knows the call never got there: whatever the AI rated is dropped.
+                    scores.add(SkillScore.notReached(skill, endedBy));
+                    continue;
+                }
+                boolean verified = InterviewEvidence.isVerified(rating.score(), rating.quote(), candidateText);
+                scores.add(SkillScore.rated(skill, rating.score(), rating.quote(), rating.reason(), verified));
             }
 
             String note = manipulationNote(interview, scored);

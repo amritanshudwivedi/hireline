@@ -7,6 +7,7 @@ import org.springframework.context.event.EventListener;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
+import com.hireline.core.interview.EndedBy;
 import com.hireline.core.interview.Interview;
 import com.hireline.core.interview.InterviewStatus;
 import com.hireline.core.interview.ScoringStatus;
@@ -42,7 +43,7 @@ public class InterviewKeeper {
         if (expired > 0) {
             log.info("{} unused interview link(s) expired", expired);
         }
-        interviews.findOverTime(settings.maxDuration()).forEach(session::end);
+        interviews.findOverTime(settings.maxDuration()).forEach(interview -> session.end(interview, EndedBy.TIME_LIMIT));
     }
 
     @EventListener(ApplicationReadyEvent.class)

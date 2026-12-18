@@ -53,7 +53,7 @@
             <button>Send</button> <span class="muted">Enter to send, Shift+Enter for a new line</span>
         </form>
         <form method="post" th:action="@{/interview/{t}/finish(t=${interview.token()})}"
-              th:if="${interview.candidateTurns() > 0}">
+              th:if="${interview.objectionRaised()}">
             <button class="secondary">Finish the conversation</button>
         </form>
         <script>

@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Optional;
 
 import com.hireline.core.interview.Decision;
+import com.hireline.core.interview.EndedBy;
 import com.hireline.core.interview.Interview;
 import com.hireline.core.interview.RoundOneSummary;
 import com.hireline.core.interview.SkillScore;
@@ -39,7 +40,7 @@ public interface InterviewRepository {
     boolean isOverTime(long id, Duration limit);
 
     /** IN_PROGRESS → COMPLETED and SCORING. False if it was not in progress (already ended). */
-    boolean complete(long id);
+    boolean complete(long id, EndedBy endedBy);
 
     void saveScoring(long id, List<SkillScore> scores, RoundOneSummary summary, Decision decision,
                      List<String> reasons, boolean manipulationSuspected, String manipulationNote,

@@ -70,6 +70,7 @@
         <p>
             Status: <b th:text="${status}">PENDING</b>
             <span th:if="${status == 'PENDING'}" class="muted" th:text="|· link valid until ${latest.expiresAt()}|">valid</span>
+            <span th:if="${latest.endedBy() != null}" class="muted" th:text="|· ended by ${latest.endedBy()}|">ended</span>
             <span th:if="${latest.scoringStatus() != null}" class="muted" th:text="|· scoring ${latest.scoringStatus()}|">scoring</span>
         </p>
         <p th:if="${status == 'PENDING' or status == 'IN_PROGRESS'}">
@@ -93,18 +94,21 @@
             <ul class="muted"><li th:each="r : ${latest.decisionReasons()}" th:text="${r}">reason</li></ul>
             <p class="muted">
                 Rule: any must-have skill below 3 → reject; all skills 3 or above with average 4 or more → advance;
-                else borderline. A score counts only if its quote is in the candidate's own messages.
+                else borderline. A score of 2 or more counts only with a quote of 4+ words from the candidate's own
+                messages. A skill the time or message limit cut off is "not reached": it cannot reject or advance.
             </p>
             <table>
                 <tr><th>Skill</th><th>Importance</th><th>Score</th><th>Evidence (candidate's words)</th><th>Why</th></tr>
                 <tr th:each="s : ${latest.skillScores()}">
                     <td th:text="${s.skill()}">skill</td>
                     <td th:text="${s.importance().name() == 'MUST'} ? 'Must-have' : 'Nice-to-have'">MUST</td>
-                    <td th:text="${s.score()}">4</td>
+                    <td th:text="${s.notReached()} ? 'not reached' : ${s.score()}">4</td>
                     <td>
+                        <span th:if="${s.notReached()}" class="muted">—</span>
                         <span th:if="${s.notShown()}" class="muted">not shown</span>
                         <span th:if="${s.quoteVerified()}" class="ok">✓</span>
-                        <span th:if="${!s.quoteVerified() and !s.notShown()}" class="problems" title="Not found in the candidate's messages: not counted">⚠ not found, not counted</span>
+                        <span th:if="${!s.quoteVerified() and !s.notShown() and !s.notReached()}" class="problems"
+                              title="Not found in the candidate's messages, or under 4 words: not counted">⚠ not counted</span>
                         <q th:if="${!#strings.isEmpty(s.quote())}" th:text="${s.quote()}">quote</q>
                     </td>
                     <td class="muted" th:text="${s.reason()}">reason</td>
