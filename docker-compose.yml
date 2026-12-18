@@ -17,5 +17,13 @@ services:
       timeout: 3s
       retries: 10
 
+  # Catches every email the app sends while MAIL_HOST is the default (localhost:1025).
+  # Read them at http://localhost:8025. Nothing is delivered to anyone.
+  mailpit:
+    image: axllent/mailpit:latest
+    ports:
+      - "1025:1025"
+      - "8025:8025"
+
 volumes:
   pgdata:

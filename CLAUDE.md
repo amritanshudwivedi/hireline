@@ -14,6 +14,7 @@ so clarity and explainable decisions matter more than feature count.
 - Every phase ends with tests passing and the app running.
 - If a requirement is unclear, ask. Don't guess silently.
 - Never commit secrets. API keys come from environment variables only.
+- Keep this file current: when a decision changes a rule, table or phase, update it in the same commit.
 
 ## Stack
 
@@ -43,8 +44,11 @@ Rule: core never imports from adapter or Spring. Dependencies point inward.
 2. **Pull facts once, score many times.** Resume facts are saved. Changing the role profile re-scores
    everyone without new LLM calls.
 3. **Human in the loop.** The AI never moves a candidate on its own. Anything that lowers the bar
-   or spends money needs recruiter approval.
-4. **Audit everything.** Every stage move is written to `stage_event` with actor (AI or recruiter) and reason.
+   or spends money needs recruiter approval. The one exception is a rule a recruiter turned on in advance
+   (auto-reject, see Decision rules): it is code, not the AI; it is off by default; it records who turned it on;
+   and it waits a delay during which the recruiter can cancel each action.
+4. **Audit everything.** Every stage move is written to `stage_event` with actor (AI, recruiter, candidate,
+   or a recruiter-approved rule) and reason.
 5. **Slow LLM work runs in the background** (Spring `@Async` or a simple job table), never in a web request.
 6. **Validate LLM output** against the expected JSON shape. Normalize small slips first (field names, number formats),
    then validate. On bad output, retry once, then mark the item as failed.
@@ -56,15 +60,25 @@ Rule: core never imports from adapter or Spring. Dependencies point inward.
 10. **Seed data for the demo.** A seed command loads one goal and about 30 sample resumes (made up, no real people),
     so the demo starts with a believable pipeline.
 
+11. **Candidate emails go through an outbox table** and a background sender, so every email can be delayed,
+    cancelled before it goes, and shown on the candidate page. Email text comes from template files we wrote,
+    never from the AI. Locally, Mailpit (Docker Compose) catches every email; nothing reaches a real person
+    unless a real mail provider is configured through environment variables. Every email has a
+    "delete my data" link.
+
 ## Tables
 
-1. `hiring_goal`: role, target_hires, deadline, raw_text
-2. `role_profile`: goal_id, version, criteria (JSON: name, must/nice, weight), approved_by, approved_at
-3. `candidate`: goal_id, name, email, resume_file, resume_text, stage
-4. `resume_fact`: candidate_id, criterion, value, evidence_quote, prompt_version, model
-5. `resume_score`: candidate_id, profile_version, score, breakdown (JSON)
+1. `hiring_goal`: role, target_hires, deadline, raw_text, AI draft status and assumptions, recruiter corrections
+2. `role_profile`: goal_id, version, criteria (JSON: name, must/nice, weight), approved_by, approved_at.
+   Approved versions never change; editing starts a new version. One draft per goal.
+3. `candidate`: goal_id, name, email, resume_file, resume_text, stage, AI reading status
+4. `resume_fact`: candidate_id, criterion, match (YES/PARTIAL/NO), value, evidence_quote, quote_verified,
+   prompt_version, model. Add-only: one fact per criterion, never overwritten.
+5. `resume_score`: candidate_id, profile_version, score, must_haves_met, breakdown (JSON). Kept per version.
 6. `interview`: candidate_id, token, status, transcript (JSON), skill_scores (JSON), summary
 7. `stage_event`: candidate_id, from_stage, to_stage, actor, reason, created_at
+8. `llm_cache`: hash of (prompt, version, model, input) → validated answer
+9. `email_message`: candidate_id, kind, to, subject, body, status, send_after, sent_at
 
 ## Stages (state machine)
 
@@ -73,17 +87,34 @@ Any stage → REJECTED. Only allowed moves pass; everything else throws.
 
 ## Decision rules
 
-- Resume: missing a must-have puts it at the bottom; otherwise a weighted sum of matched criteria.
+- Resume: YES earns the criterion's weight, PARTIAL half, NO or an unverified quote nothing.
+  Score = points / total weight × 100. A must-have is met only by a verified YES; missing one ranks the
+  candidate below everyone who has them all.
+- Screening suggestion (planned, code not AI): all must-haves and score ≥ 70 → advance to AI interview;
+  a missing must-have or score < 40 → reject; otherwise the recruiter's call. Thresholds are per-goal settings.
+- Auto-reject (planned): off by default, turned on per goal by a named recruiter. Acts only on a "reject"
+  suggestion from a complete, verified reading, after a delay (default 48 hours) with a Cancel button.
 - Interview: any must-have skill below 3 → reject; all skills 3 or above with average 4 or more → advance; else borderline.
 - Pipeline gap: needed at a stage = hires still needed / pass rate from that stage to hire.
   If short, raise an alert and suggest fixes (e.g. relax a criterion, showing how many people it adds).
 
 ## Phases
 
-1. Skeleton: Spring Boot app, Postgres in Docker Compose, Flyway migrations for all 7 tables, health endpoint,
+1. ✓ Skeleton: Spring Boot app, Postgres in Docker Compose, Flyway migrations for all 7 tables, health endpoint,
    `LlmClient` interface with `FakeLlmClient`
-2. Goal in plain words → LLM drafts role profile → recruiter edits and approves
-3. Resume upload → Tika text → LLM facts with quotes → code scores and ranks
+2. ✓ Goal in plain words → LLM drafts role profile → recruiter edits and approves.
+   Also done: the AI lists its assumptions; the recruiter corrects them and the AI redrafts.
+3. ✓ Resume upload → Tika text → LLM facts with quotes → code scores and ranks (paged).
+   Also done: a new profile version re-scores everyone; a startup job finishes work a restart interrupted.
+
+Candidate communication (added; built in this order, one step at a time):
+
+- ✓ A. Email foundation: `EmailSender` port, outbox table, background sender, Mailpit, templates.
+- B. Public job page `/jobs/{goalId}`: candidates apply (one per email per goal); thank-you email right away.
+- C. "Are you interested?" email for recruiter-uploaded CVs that meet all must-haves: Yes / No links
+  ("No" deletes the resume), one reminder after 3 days, "no response" after 7.
+- D. Screening suggestion, goal settings, delayed auto-reject with cancel. Starts Phase 5.
+
 4. AI chat interview (sales role-play) via private link → LLM scores skills with quotes + summary
 5. Stage rules, recruiter override with reason
 6. Dashboard: hires vs goal + gap alert with "lower the bar" suggestion
@@ -93,4 +124,7 @@ P1 (only if 1 to 6 are done): budget-aware resume unlocking; AI notes from a pas
 ## Out of scope (mention as future work)
 
 Voice interviews, auto-posting to job sites, RAG, learning from outcomes, real job-portal integration.
+Also: goal list sorting; history of every assumption round (only the latest is kept); duplicate-candidate
+detection; login and spam protection for the public pages; several app instances (the startup job and
+the email sender assume one).
 

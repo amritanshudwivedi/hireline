@@ -19,6 +19,7 @@ import com.hireline.app.InvalidInputException;
 import com.hireline.app.candidate.UploadResumes;
 import com.hireline.core.candidate.Candidate;
 import com.hireline.core.port.CandidateRepository;
+import com.hireline.core.port.EmailOutbox;
 import com.hireline.core.port.GoalRepository;
 import com.hireline.core.port.ResumeFactRepository;
 import com.hireline.core.port.ResumeScoreRepository;
@@ -35,15 +36,18 @@ class CandidateController {
     private final ResumeFactRepository facts;
     private final ResumeScoreRepository scores;
     private final RoleProfileRepository profiles;
+    private final EmailOutbox emails;
 
     CandidateController(UploadResumes uploadResumes, GoalRepository goals, CandidateRepository candidates,
-                        ResumeFactRepository facts, ResumeScoreRepository scores, RoleProfileRepository profiles) {
+                        ResumeFactRepository facts, ResumeScoreRepository scores, RoleProfileRepository profiles,
+                        EmailOutbox emails) {
         this.uploadResumes = uploadResumes;
         this.goals = goals;
         this.candidates = candidates;
         this.facts = facts;
         this.scores = scores;
         this.profiles = profiles;
+        this.emails = emails;
     }
 
     @PostMapping("/goals/{goalId}/candidates")
@@ -75,6 +79,7 @@ class CandidateController {
         RoleProfile approved = profiles.findLatestApproved(candidate.goalId()).orElse(null);
         model.addAttribute("approvedProfile", approved);
         model.addAttribute("score", approved == null ? null : scores.find(id, approved.version()).orElse(null));
+        model.addAttribute("emails", emails.findByCandidate(id));
         return "candidates/view";
     }
 

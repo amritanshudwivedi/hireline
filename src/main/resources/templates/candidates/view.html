@@ -53,6 +53,33 @@
     </table>
 </th:block>
 
+<th:block th:unless="${emails.isEmpty()}">
+    <h2>Emails</h2>
+    <table>
+        <tr><th>Email</th><th>To</th><th>Status</th><th>When</th></tr>
+        <tr th:each="e : ${emails}">
+            <td>
+                <span th:text="${e.subject()}">subject</span>
+                <details><summary class="muted">text</summary><pre class="resume" th:text="${e.body()}">body</pre></details>
+            </td>
+            <td>
+                <span th:text="${e.toAddress()}">to</span>
+                <div class="muted" th:if="${e.deliveredTo() != null and e.deliveredTo() != e.toAddress()}">
+                    redirected to <span th:text="${e.deliveredTo()}">me</span>
+                </div>
+            </td>
+            <td th:switch="${e.status().name()}">
+                <span th:case="'QUEUED'" class="badge pending">queued</span>
+                <span th:case="'SENT'" class="badge approved">sent</span>
+                <span th:case="'CANCELLED'" class="badge">cancelled</span>
+                <span th:case="'FAILED'" class="badge failed" th:title="${e.lastError()}">failed</span>
+                <div class="muted" th:if="${e.lastError() != null}" th:text="${e.lastError()}">error</div>
+            </td>
+            <td class="muted" th:text="${e.sentAt() != null ? 'sent ' + e.sentAt() : 'due ' + e.sendAfter()}">when</td>
+        </tr>
+    </table>
+</th:block>
+
 <th:block th:unless="${facts.isEmpty()}">
     <h2>What the resume shows</h2>
     <p class="muted">
