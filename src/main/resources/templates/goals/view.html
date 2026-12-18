@@ -147,8 +147,14 @@
                 <td class="muted" th:text="${r.checks()}">checks</td>
             </tr>
         </table>
+        <h3>AI interview (round 1)</h3>
+        <p class="muted" th:if="${profile.interviewSpec() == null}">
+            This version was approved before interviews were drafted per role, so the default interview applies.
+            Starting a new version lets you change it.</p>
+        <div th:replace="~{goals/view :: specSummary(${specInUse})}"></div>
         <form method="post" th:action="@{/goals/{id}/profile/new-version(id=${goal.id()})}">
             <button>Edit (start version <span th:text="${profile.version() + 1}">2</span>)</button>
+            <span class="muted">Criteria, rounds and the interview change only in a new version.</span>
         </form>
     </th:block>
 
@@ -205,6 +211,33 @@
             </tbody>
         </table>
         <p><button type="button" id="add-round">+ Add round</button> <span class="muted" id="round-count"></span></p>
+
+        <h3>AI interview (round 1)</h3>
+        <th:block th:if="*{spec == null}">
+            <p class="muted">This draft has no interview of its own, so the default interview applies.</p>
+            <div th:replace="~{goals/view :: specSummary(${specInUse})}"></div>
+        </th:block>
+        <th:block th:unless="*{spec == null}">
+            <p class="muted">The AI plays one person; code runs the parts in this order and scores the skills below.
+                You can change the text. To change the skills, correct the assumptions and redraft.</p>
+            <label>Title <input th:field="*{spec.title}" size="40" data-testid="spec-title"></label>
+            <label>The AI plays <input th:field="*{spec.personaName}" size="16" data-testid="spec-persona-name"></label>
+            <label>Their role <input th:field="*{spec.personaRole}" size="24"></label>
+            <label>Scenario (for the AI)
+                <textarea th:field="*{spec.scenario}" rows="4" data-testid="spec-scenario"></textarea></label>
+            <label>What the candidate is told
+                <textarea th:field="*{spec.candidateBrief}" rows="3"></textarea></label>
+            <label>Opening line <input th:field="*{spec.opening}" size="80"></label>
+            <table>
+                <tr><th>Part</th><th>What happens</th><th>Fallback line</th></tr>
+                <tr th:each="part : ${parts}">
+                    <td th:text="${part}">EXPLORE</td>
+                    <td><textarea th:field="*{spec.goals[__${part}__]}" rows="2"></textarea></td>
+                    <td><textarea th:field="*{spec.fallbacks[__${part}__]}" rows="2"></textarea></td>
+                </tr>
+            </table>
+            <div th:replace="~{goals/view :: specSkills(${profile.interviewSpec()})}"></div>
+        </th:block>
         <template id="new-round">
             <tr>
                 <td></td>
@@ -364,5 +397,41 @@
         })();
     </script>
 </section>
+
+<!-- Fragments used above. The wrapper never renders by itself; th:replace picks the fragments out. -->
+<th:block th:if="${false}">
+<!-- Read-only interview spec: who the AI plays, the parts and the skills. -->
+<th:block th:fragment="specSummary(spec)">
+    <p><b th:text="${spec.title() ?: 'Role-play'}">Sales role-play</b>
+        <span th:if="${spec.personaName() != null}" th:text="|· the AI plays ${spec.personaName()} (${spec.personaRole()})|">· Meera</span></p>
+    <details>
+        <summary class="muted">Scenario and parts</summary>
+        <p class="muted" th:text="${spec.scenario()}">scenario</p>
+        <p><b>Candidate is told:</b> <span th:text="${spec.candidateBrief()}">brief</span></p>
+        <p><b>Opening line:</b> <span th:text="${spec.opening()}">opening</span></p>
+        <table>
+            <tr><th>Part</th><th>What happens</th><th>Fallback line</th></tr>
+            <tr th:each="part : ${parts}">
+                <td th:text="${part}">EXPLORE</td>
+                <td th:text="${spec.stageGoals().get(part)}">goal</td>
+                <td class="muted" th:text="${spec.fallbacks().get(part)}">fallback</td>
+            </tr>
+        </table>
+    </details>
+    <div th:replace="~{goals/view :: specSkills(${spec})}"></div>
+</th:block>
+<th:block th:fragment="specSkills(spec)">
+    <table data-testid="spec-skills">
+        <tr><th>Skill scored</th><th>Importance</th><th>Tested in</th><th>From criterion</th></tr>
+        <tr th:each="s : ${spec.skills()}">
+            <td><span th:text="${s.name()}">skill</span>
+                <div class="muted" th:text="${s.description()}">description</div></td>
+            <td th:text="${s.importance().name() == 'MUST'} ? 'Must-have' : 'Nice-to-have'">MUST</td>
+            <td th:text="${s.testedIn() != null} ? ${s.testedIn()} : 'whole call'">EXPLORE</td>
+            <td class="muted" th:text="${s.fromCriterion()} ?: '—'">criterion</td>
+        </tr>
+    </table>
+</th:block>
+</th:block>
 </body>
 </html>

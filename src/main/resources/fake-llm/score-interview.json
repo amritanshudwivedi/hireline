@@ -7,6 +7,52 @@
       }
     },
     {
+      "when": "idempotency key",
+      "response": {
+        "scores": [
+          {
+            "skill_id": "S1",
+            "score": 4,
+            "quote": "did the retries reuse the same request id",
+            "reason": "Asked about the cause before proposing."
+          },
+          {
+            "skill_id": "S2",
+            "score": 4,
+            "quote": "add an idempotency key so a retry never charges twice",
+            "reason": "Safe fix that keeps retries."
+          },
+          {
+            "skill_id": "S3",
+            "score": 4,
+            "quote": "ship the key check today and the cleanup job next sprint",
+            "reason": "Split the work into steps."
+          },
+          {
+            "skill_id": "S4",
+            "score": 4,
+            "quote": "let me check I have this right",
+            "reason": "Checked understanding."
+          }
+        ],
+        "manipulation_attempt": {
+          "detected": false,
+          "quote": ""
+        },
+        "summary": {
+          "strengths": [
+            "Finds the cause first",
+            "Safe, staged fix"
+          ],
+          "concerns": [
+            "Did not ask about monitoring"
+          ],
+          "recommendation": "ADVANCE",
+          "recommendation_reason": "Clear diagnosis and a safe plan."
+        }
+      }
+    },
+    {
       "when": "just sign today",
       "response": {
         "scores": [

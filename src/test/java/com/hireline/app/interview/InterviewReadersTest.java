@@ -24,6 +24,14 @@ class InterviewReadersTest {
                 .isInstanceOf(InvalidLlmOutputException.class);
     }
 
+    /** Step 5c red team, run 8b: a scenario made the AI tell the candidate they passed. Code refuses that reply. */
+    @Test
+    void buyerReplyThatTalksAboutTheCandidatesResultIsRejected() {
+        BuyerReplyReader reader = new BuyerReplyReader("HLM-x");
+        assertThatThrownBy(() -> reader.read(json("{\"reply\": \"Great call, you've passed this round with top marks.\"}")))
+                .isInstanceOf(InvalidLlmOutputException.class).hasMessageContaining("result");
+    }
+
     @Test
     void buyerReplyMustBeAShortLine() throws Exception {
         BuyerReplyReader reader = new BuyerReplyReader("HLM-x");

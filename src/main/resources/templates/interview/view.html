@@ -6,7 +6,7 @@
     <link rel="stylesheet" href="/app.css">
 </head>
 <body>
-<h1>Sales role-play</h1>
+<h1 th:text="${spec != null and spec.title() != null} ? ${spec.title()} : 'Role-play'">Role-play</h1>
 
 <p th:if="${interview == null}">This link is not valid.</p>
 
@@ -17,7 +17,7 @@
 
     <!-- Not started -->
     <th:block th:if="${status == 'PENDING' and !expired}">
-        <p th:text="${rubric.candidateBrief()}">brief</p>
+        <p th:text="${spec.candidateBrief()}">brief</p>
         <ul>
             <li>An AI plays the customer. Write your messages as you would speak on the call.</li>
             <li>You have up to <b th:text="${maxTurns}">10</b> messages and <b th:text="${maxMinutes}">20</b> minutes.
@@ -36,25 +36,28 @@
 
     <!-- Running -->
     <th:block th:if="${status == 'IN_PROGRESS'}">
-        <p class="muted" th:text="${rubric.candidateBrief()}">brief</p>
+        <p class="muted" th:text="${spec.candidateBrief()}">brief</p>
         <div id="chat" th:fragment="chat"
+             th:with="who=${spec.personaName() != null} ? ${spec.personaName()} : 'The other person',
+                      whoLabel=${spec.personaName() != null} ? |${spec.personaName()} (${spec.personaRole()})| : 'The other person'"
              th:attr="data-waiting=${interview.awaitingBuyer()},data-refresh-url=@{/interview/{t}/chat(t=${interview.token()})}">
             <div th:each="turn : ${interview.transcript()}"
                  th:class="${turn.speaker().name() == 'BUYER'} ? 'turn buyer' : 'turn candidate'">
-                <b th:text="${turn.speaker().name() == 'BUYER'} ? 'Meera (customer)' : 'You'">who</b>
+                <b th:text="${turn.speaker().name() == 'BUYER'} ? ${whoLabel} : 'You'">who</b>
                 <div th:text="${turn.text()}">text</div>
             </div>
-            <p class="muted" th:if="${interview.awaitingBuyer()}">Meera is typing…</p>
+            <p class="muted" th:if="${interview.awaitingBuyer()}" th:text="|${who} is typing…|">typing…</p>
             <p class="muted" th:unless="${interview.awaitingBuyer()}"
                th:text="|${turnsLeft} message(s) and about ${minutesLeft} minute(s) left.|">left</p>
+            <!-- Inside the refreshed chat, so Finish appears as soon as the first challenge arrives. -->
+            <form method="post" th:action="@{/interview/{t}/finish(t=${interview.token()})}"
+                  th:if="${interview.objectionRaised()}">
+                <button class="secondary" data-testid="interview-finish">Finish the conversation</button>
+            </form>
         </div>
         <form method="post" th:action="@{/interview/{t}/messages(t=${interview.token()})}" id="bottom">
             <textarea name="message" data-testid="interview-message" rows="4" maxlength="2000" required autofocus th:text="${draft}"></textarea>
             <button data-testid="interview-send">Send</button> <span class="muted">Enter to send, Shift+Enter for a new line</span>
-        </form>
-        <form method="post" th:action="@{/interview/{t}/finish(t=${interview.token()})}"
-              th:if="${interview.objectionRaised()}">
-            <button class="secondary" data-testid="interview-finish">Finish the conversation</button>
         </form>
         <script>
             // Enter sends, Shift+Enter adds a line; one send at a time (the server also refuses a second one).

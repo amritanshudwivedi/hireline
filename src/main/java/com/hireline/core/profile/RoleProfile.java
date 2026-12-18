@@ -3,6 +3,8 @@ package com.hireline.core.profile;
 import java.time.Instant;
 import java.util.List;
 
+import com.hireline.core.interview.InterviewSpec;
+
 /**
  * A saved version of a goal's screening criteria.
  * Draft while approvedBy is null; once approved it never changes (edits create a new version).
@@ -11,6 +13,8 @@ import java.util.List;
  * @param model         model that produced that AI draft
  * @param roundPlan     the rounds after screening; null for versions approved before round plans
  *                      (code then uses {@link DefaultRoundPlan}, see {@link PlanInUse})
+ * @param interviewSpec the AI interview for round 1; null for versions from before step 5c
+ *                      (code then uses the built-in default spec)
  */
 public record RoleProfile(
         long id,
@@ -18,6 +22,7 @@ public record RoleProfile(
         int version,
         List<Criterion> criteria,
         RoundPlan roundPlan,
+        InterviewSpec interviewSpec,
         String promptVersion,
         String model,
         String approvedBy,

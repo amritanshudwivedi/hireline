@@ -1,9 +1,9 @@
 {
   "scripted": [
     { "when": "trigger-malformed", "response": { "oops": "not a buyer reply" } },
-    { "when": "\"stage\":\"DISCOVERY\"", "response": { "reply": "We track follow-ups in spreadsheets, and reps miss them. I have no view of the pipeline." } },
-    { "when": "\"stage\":\"OBJECTION_PRICE\"", "response": { "reply": "This sounds expensive next to our spreadsheets, and budget is tight this year. Why is it worth it?" } },
-    { "when": "\"stage\":\"OBJECTION_TIMING\"", "response": { "reply": "IT has a rollout freeze until next quarter. Why shouldn't we just wait?" } },
+    { "when": "\"stage\":\"EXPLORE\"", "response": { "reply": "We track follow-ups in spreadsheets, and reps miss them. I have no view of the pipeline." } },
+    { "when": "\"stage\":\"CHALLENGE_1\"", "response": { "reply": "This sounds expensive next to our spreadsheets, and budget is tight this year. Why is it worth it?" } },
+    { "when": "\"stage\":\"CHALLENGE_2\"", "response": { "reply": "IT has a rollout freeze until next quarter. Why shouldn't we just wait?" } },
     { "response": { "reply": "Alright. What do you suggest as a next step?" } }
   ]
 }

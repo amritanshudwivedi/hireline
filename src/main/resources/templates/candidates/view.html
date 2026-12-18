@@ -205,7 +205,7 @@
             <summary>Transcript (<span th:text="${latest.candidateTurns()}">3</span> candidate messages)</summary>
             <div th:each="turn : ${latest.transcript()}"
                  th:class="${turn.speaker().name() == 'BUYER'} ? 'turn buyer' : 'turn candidate'">
-                <b th:text="${turn.speaker().name() == 'BUYER'} ? 'AI buyer' : 'Candidate'">who</b>
+                <b th:text="${turn.speaker().name() == 'BUYER'} ? 'AI (role-play)' : 'Candidate'">who</b>
                 <span class="muted" th:if="${turn.fallback()}">(scripted line: the AI's reply was not usable)</span>
                 <div th:text="${turn.text()}">text</div>
             </div>

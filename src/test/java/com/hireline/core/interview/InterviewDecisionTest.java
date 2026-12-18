@@ -53,7 +53,7 @@ class InterviewDecisionTest {
 
     @Test
     void mustHaveALimitCutOffIsBorderlineNotReject() {
-        SkillScore cutOff = SkillScore.notReached(new Skill("Objections", MUST, "", InterviewStage.OBJECTION_PRICE),
+        SkillScore cutOff = SkillScore.notReached(new Skill("Objections", MUST, "", InterviewStage.CHALLENGE_1, null),
                 EndedBy.TIME_LIMIT);
         assertThat(cutOff.score()).isNull();
         assertThat(cutOff.countedScore()).isNull();

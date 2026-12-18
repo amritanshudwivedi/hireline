@@ -1,8 +1,9 @@
 package com.hireline.core.port;
 
-import com.hireline.core.interview.Rubric;
+import com.hireline.core.interview.InterviewSpec;
 
+/** The built-in interview specs (resources/interview/&lt;version&gt;.json): the default sales spec and older versions. */
 public interface RubricLibrary {
 
-    Rubric load(String version);
+    InterviewSpec load(String version);
 }

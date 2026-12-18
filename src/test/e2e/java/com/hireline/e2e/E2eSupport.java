@@ -61,15 +61,14 @@ abstract class E2eSupport {
 
     /**
      * A weak call: "just sign today" makes the fake scorer give every skill a 1, so the rule says REJECT.
-     * Like the good call, the last line answers the price objection: Finish appears only on a full page load
-     * after the objection, which in practice is the candidate's next message.
+     * It ends right after the first challenge arrives: Finish must appear in the refreshed chat, without
+     * another message or a page reload.
      */
     static final List<String> WEAK_CALL = List.of(
             "Hello Meera, our tool is great.",
             "It is the best tool on the market.",
             "Everyone uses it, really.",
-            "The price is fine, just sign today.",
-            "It is worth it because it is great.");
+            "The price is fine, just sign today.");
 
     private static Playwright playwright;
     private static Browser browser;
@@ -207,8 +206,10 @@ abstract class E2eSupport {
         step("take the AI interview", () -> {
             assertThat(link).as("only paths on the test app").startsWith("/");
             page.navigate(link);
-            page.getByTestId("interview-consent").check();
-            page.getByTestId("interview-start").click();
+            if (page.getByTestId("interview-start").count() > 0) { // not started yet
+                page.getByTestId("interview-consent").check();
+                page.getByTestId("interview-start").click();
+            }
             for (String line : lines) {
                 page.getByTestId("interview-message").fill(line);
                 page.getByTestId("interview-send").click();

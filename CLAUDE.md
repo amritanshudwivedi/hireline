@@ -87,14 +87,19 @@ Rule: core never imports from adapter or Spring. Dependencies point inward.
    Approved versions never change; editing starts a new version. One draft per goal.
    round_plan (JSON, 3 to 7 rounds: name, owner AI/HUMAN, owner role, what it checks): drafted by the AI with the
    criteria, edited and approved with them. Round 1 is the AI interview and its "what it checks" is written by code
-   from the interview rubric. NULL on versions approved before round plans: code uses DefaultRoundPlan (4 rounds).
+   from the interview spec's skills. NULL on versions approved before round plans: code uses DefaultRoundPlan (4 rounds).
+   interview_spec (JSON, step 5c): the AI interview for this version (title, persona, scenario, candidate brief,
+   opening line, a goal and fallback line per part, 3 to 5 skills each with its part and source criterion).
+   Drafted by the AI with the criteria, text edited and approved with them; skills change only by a redraft.
+   NULL on versions from before 5c: code uses the built-in default spec (sales-role-play.v3).
 3. `candidate`: goal_id, name, email, resume_file, resume_text, stage, AI reading status,
    source (UPLOAD/APPLIED), access_token (the private "delete my data" link),
    round_plan_version and round_plan_source (PROFILE/DEFAULT): the plan they follow, pinned when they enter round 1
 4. `resume_fact`: candidate_id, criterion, match (YES/PARTIAL/NO), value, evidence_quote, quote_verified,
    prompt_version, model. Add-only: one fact per criterion, never overwritten.
 5. `resume_score`: candidate_id, profile_version, score, must_haves_met, breakdown (JSON). Kept per version.
-6. `interview`: candidate_id, token, status (PENDING/IN_PROGRESS/COMPLETED/EXPIRED), rubric_version,
+6. `interview`: candidate_id, token, status (PENDING/IN_PROGRESS/COMPLETED/EXPIRED), rubric_version (the spec it ran
+   with: a built-in file such as sales-role-play.v3, or profile-v<N> for the goal's own profile version N),
    transcript (JSON), expires_at, started_at, scoring_status, skill_scores (JSON), summary (JSON),
    decision and reasons, manipulation flag, prompt_version, model, ended_by (CANDIDATE/TURN_LIMIT/TIME_LIMIT).
    One open interview per candidate.
@@ -134,11 +139,12 @@ Forward one step at a time; only allowed moves pass, everything else is refused.
 - Interview: any must-have skill below 3 → reject; all skills 3 or above with average 4 or more → advance; else borderline.
   A score of 2 or more counts only with a quote of at least 4 words found in the candidate's own messages;
   a 1 with no quote means "not shown" and counts. A skill that does not count cannot advance.
-  The rubric says which part of the call tests each skill. If the time or turn limit ends the call before the
-  candidate answered that part, the skill is "not reached": no score, never a reject, never an advance
-  (a reached must-have below 3 still rejects). The candidate may press Finish only after the price objection;
-  then every skill is scored. A manipulation flag (code's phrase check
-  or the AI scorer) blocks advance. The AI's own recommendation is shown, but the rule's decision is the one that counts.
+  The interview spec says which part of the call tests each skill (OPENING, EXPLORE, CHALLENGE_1, CHALLENGE_2,
+  CLOSE, or the whole call). If the time or turn limit ends the call before the candidate answered that part,
+  the skill is "not reached": no score, never a reject, never an advance (a reached must-have below 3 still
+  rejects). The candidate may press Finish only once CHALLENGE_1 has started; then every skill is scored.
+  A manipulation flag (code's phrase check or the AI scorer) blocks advance. The AI in the role-play never
+  talks about the candidate's result: code refuses such a reply (retry once, then the scripted line). The AI's own recommendation is shown, but the rule's decision is the one that counts.
 - Pipeline gap: needed at a stage = hires still needed / pass rate from that stage to hire.
   If short, raise an alert and suggest fixes (e.g. relax a criterion, showing how many people it adds).
 
@@ -168,12 +174,17 @@ Candidate communication (added; built in this order, one step at a time):
      The recruiter picks the number of rounds when creating the goal; the page stops adding rounds at 7.
    - ✓ 5b. Stages follow the candidate's round plan; recruiter moves with reason or round notes; interviewers.
    - ✓ 5b.1. Candidate emails on stage moves (next round, rejection), Cancel on unsent emails, "demo" profile.
-   - 5c. Interview per role: code owns a generic skeleton (OPENING, EXPLORE, CHALLENGE_1, CHALLENGE_2, CLOSE;
+   - ✓ 5c. Interview per role: code owns a generic skeleton (OPENING, EXPLORE, CHALLENGE_1, CHALLENGE_2, CLOSE;
      Finish after CHALLENGE_1). The AI drafts an interview spec with the round plan (scenario, persona, 3 to 5
      skills from the profile incl. must-haves, what each part covers, two challenges, fallback lines); code
      validates it, the recruiter approves it, versioned with the profile. The sales rubric is the default spec
      (NULL spec on old profiles = default). Quote check, manipulation flag, "not reached", canary and limits stay.
      Red-team re-run plus 2 attempts on a non-sales spec.
+     Also done: spec text goes in the instructions (system part) with length limits, and is refused if it reads
+     like an instruction; candidate messages stay JSON data. Red team (docs/red-team-phase4.md, 5c section) found
+     that a politely worded scenario could make the AI tell a candidate they passed; code now refuses any AI reply
+     about the candidate's result (OutcomeTalk) and such spec text. Old part names (DISCOVERY, OBJECTION_PRICE, …)
+     in saved transcripts and sales-role-play.v2 read as the new ones.
 6. Dashboard: hires vs goal + gap alert with "lower the bar" suggestion.
    Also a "hours saved" meter: resumes read and interviews run by the AI, each times a fixed number of
    minutes (set in config), shown as "AI saved the recruiter X hours". This matches PeopleStrong's message

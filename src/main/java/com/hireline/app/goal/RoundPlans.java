@@ -1,42 +1,38 @@
 package com.hireline.app.goal;
 
-import java.util.stream.Collectors;
-
 import org.springframework.stereotype.Service;
 
-import com.hireline.app.interview.InterviewSettings;
-import com.hireline.core.interview.Skill;
-import com.hireline.core.port.RubricLibrary;
+import com.hireline.app.interview.InterviewSpecs;
+import com.hireline.core.interview.InterviewSpec;
 import com.hireline.core.profile.PlanInUse;
 import com.hireline.core.profile.RoleProfile;
 import com.hireline.core.profile.RoundPlan;
 
-/** Ties round plans to the interview rubric: round 1 always says what the AI interview really checks. */
+/** Ties round plans to the interview spec: round 1 always says what that profile's AI interview really checks. */
 @Service
 public class RoundPlans {
 
-    private final RubricLibrary rubrics;
-    private final InterviewSettings settings;
+    static final int MAX_ROUND_ONE_TEXT = 300;
 
-    public RoundPlans(RubricLibrary rubrics, InterviewSettings settings) {
-        this.rubrics = rubrics;
-        this.settings = settings;
+    private final InterviewSpecs specs;
+
+    public RoundPlans(InterviewSpecs specs) {
+        this.specs = specs;
     }
 
-    /** Before saving a plan the AI drafted or a recruiter edited. */
-    public RoundPlan prepare(RoundPlan plan) {
-        return plan == null ? null : plan.withRoundOneChecks(roundOneChecks());
+    /** Before saving a plan the AI drafted or a recruiter edited, with the spec saved alongside it. */
+    public RoundPlan prepare(RoundPlan plan, InterviewSpec spec) {
+        return plan == null ? null : plan.withRoundOneChecks(roundOneChecks(spec == null ? specs.defaultSpec() : spec));
     }
 
     /** The plan that applies to this version: its own, or the default if it was approved before round plans. */
     public PlanInUse inUse(RoleProfile profile) {
-        return PlanInUse.of(profile.roundPlan(), roundOneChecks());
+        return PlanInUse.of(profile.roundPlan(), roundOneChecks(specs.forProfile(profile)));
     }
 
-    /** The current rubric's skills, e.g. "AI role-play with a buyer: Discovery questions, Objection handling, …". */
-    String roundOneChecks() {
-        return "AI role-play with a buyer: " + rubrics.load(settings.rubricVersion()).skills().stream()
-                .map(Skill::name)
-                .collect(Collectors.joining(", ")) + ".";
+    /** The spec's skills, e.g. "AI role-play: Discovery questions, Objection handling, …". */
+    static String roundOneChecks(InterviewSpec spec) {
+        String text = "AI role-play: " + String.join(", ", spec.skillNames()) + ".";
+        return text.length() <= MAX_ROUND_ONE_TEXT ? text : text.substring(0, MAX_ROUND_ONE_TEXT - 1) + "…";
     }
 }

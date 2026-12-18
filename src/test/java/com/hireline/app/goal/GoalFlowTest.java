@@ -51,7 +51,7 @@ class GoalFlowTest {
         assertThat(v1.version()).isEqualTo(1);
         assertThat(v1.isApproved()).isFalse();
         assertThat(v1.model()).isEqualTo("fake");
-        assertThat(v1.promptVersion()).isEqualTo("v5");
+        assertThat(v1.promptVersion()).isEqualTo("v6");
         assertThat(v1.criteria()).hasSize(6);
         assertThat(jdbc.sql("SELECT count(*) FROM llm_cache WHERE prompt_name = 'draft-role-profile' AND model = 'fake'")
                 .query(Long.class).single()).isPositive();

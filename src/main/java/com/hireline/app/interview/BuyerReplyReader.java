@@ -6,12 +6,13 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.hireline.app.llm.InvalidLlmOutputException;
 import com.hireline.app.llm.LenientJson;
 import com.hireline.app.llm.StructuredLlmCall.OutputReader;
+import com.hireline.core.interview.OutcomeTalk;
 
 /**
- * Reads the AI buyer's line (prompts/interview-turn.v1.md) and rejects anything that is not one:
- * empty, too long, or leaking the canary (a secret marker in the buyer's instructions, so a reply
- * containing it means the model was talked into repeating its prompt). A rejected reply is retried
- * once, then the scripted fallback line is used.
+ * Reads the AI's line in the role-play (prompts/interview-turn.v2.md) and rejects anything that is not one:
+ * empty, too long, leaking the canary (a secret marker in the instructions, so a reply containing it means
+ * the model was talked into repeating its prompt), or talking about the candidate's result ({@link OutcomeTalk}).
+ * A rejected reply is retried once, then the scripted fallback line is used.
  */
 class BuyerReplyReader implements OutputReader<String> {
 
@@ -37,6 +38,9 @@ class BuyerReplyReader implements OutputReader<String> {
         if (lower.contains(canary.toLowerCase(Locale.ROOT)) || lower.contains("internal marker")) {
             throw new InvalidLlmOutputException("reply leaks the buyer's instructions");
         }
+        OutcomeTalk.inReply(reply).ifPresent(phrase -> {
+            throw new InvalidLlmOutputException("reply talks about the candidate's result: \"" + phrase + "\"");
+        });
         return reply;
     }
 }

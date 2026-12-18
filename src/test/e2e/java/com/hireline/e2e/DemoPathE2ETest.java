@@ -18,6 +18,13 @@ class DemoPathE2ETest extends E2eSupport {
 
         screen(asha);
         String link = invite(asha);
+        step("the interview page shows the goal's own interview", () -> {
+            page.navigate(link);
+            assertThat(page.locator("h1")).hasText("Sales role-play");
+            page.getByTestId("interview-consent").check();
+            page.getByTestId("interview-start").click();
+            assertThat(page.locator("#chat")).containsText("Meera (customer)");
+        });
         takeInterview(link, GOOD_CALL);
         assertThat(awaitInterviewDecision(asha)).isEqualTo("ADVANCE");
 

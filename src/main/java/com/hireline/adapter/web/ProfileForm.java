@@ -2,11 +2,16 @@ package com.hireline.adapter.web;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 import org.springframework.format.annotation.DateTimeFormat;
 
 import com.hireline.core.goal.HiringGoal;
+import com.hireline.core.interview.InterviewSpec;
+import com.hireline.core.interview.InterviewStage;
 import com.hireline.core.profile.Criterion;
 import com.hireline.core.profile.Importance;
 import com.hireline.core.profile.ProfileDraft;
@@ -25,6 +30,8 @@ public class ProfileForm {
     private List<CriterionRow> criteria = new ArrayList<>();
     /** Row 0 is round 1, the AI interview: only its name is editable. Later rows are human rounds. */
     private List<RoundRow> rounds = new ArrayList<>();
+    /** The AI interview's text; null when the draft has no spec of its own. Skills are not on the form. */
+    private SpecText spec;
 
     /** @param plan the draft's round plan, or the default when it has none yet */
     static ProfileForm from(HiringGoal goal, RoleProfile profile, RoundPlan plan) {
@@ -34,6 +41,7 @@ public class ProfileForm {
         form.deadline = goal.deadline();
         profile.criteria().forEach(c -> form.criteria.add(CriterionRow.from(c)));
         plan.rounds().forEach(r -> form.rounds.add(RoundRow.from(r)));
+        form.spec = profile.interviewSpec() == null ? null : SpecText.from(profile.interviewSpec());
         return form;
     }
 
@@ -46,7 +54,7 @@ public class ProfileForm {
                 .filter(row -> row != null && !row.isEmpty())
                 .map(CriterionRow::toCriterion)
                 .toList();
-        return new ProfileDraft(role, targetHires, deadline, kept, roundPlan());
+        return new ProfileDraft(role, targetHires, deadline, kept, roundPlan(), spec == null ? null : spec.toSpec());
     }
 
     /** Round 1 is always the AI interview (its row cannot be removed); the rest are run by people. */
@@ -71,6 +79,66 @@ public class ProfileForm {
                 rounds.remove(i);
             }
         }
+    }
+
+    /** The spec's editable text, one field per line of the page; goals and fallbacks keyed by part name. */
+    public static class SpecText {
+        private String title;
+        private String personaName;
+        private String personaRole;
+        private String scenario;
+        private String candidateBrief;
+        private String opening;
+        private Map<String, String> goals = new LinkedHashMap<>();
+        private Map<String, String> fallbacks = new LinkedHashMap<>();
+
+        static SpecText from(InterviewSpec spec) {
+            SpecText text = new SpecText();
+            text.title = spec.title();
+            text.personaName = spec.personaName();
+            text.personaRole = spec.personaRole();
+            text.scenario = spec.scenario();
+            text.candidateBrief = spec.candidateBrief();
+            text.opening = spec.opening();
+            for (InterviewStage part : InterviewStage.PARTS) {
+                text.goals.put(part.name(), spec.stageGoals().get(part));
+                text.fallbacks.put(part.name(), spec.fallbacks().get(part));
+            }
+            return text;
+        }
+
+        /** Text only: the use case keeps the draft's own skills. */
+        InterviewSpec toSpec() {
+            Map<InterviewStage, String> goalMap = new EnumMap<>(InterviewStage.class);
+            Map<InterviewStage, String> fallbackMap = new EnumMap<>(InterviewStage.class);
+            for (InterviewStage part : InterviewStage.PARTS) {
+                if (goals.get(part.name()) != null) {
+                    goalMap.put(part, goals.get(part.name()));
+                }
+                if (fallbacks.get(part.name()) != null) {
+                    fallbackMap.put(part, fallbacks.get(part.name()));
+                }
+            }
+            return new InterviewSpec(null, title, personaName, personaRole, scenario, candidateBrief, opening,
+                    List.of(), goalMap, fallbackMap);
+        }
+
+        public String getTitle() { return title; }
+        public void setTitle(String title) { this.title = title; }
+        public String getPersonaName() { return personaName; }
+        public void setPersonaName(String personaName) { this.personaName = personaName; }
+        public String getPersonaRole() { return personaRole; }
+        public void setPersonaRole(String personaRole) { this.personaRole = personaRole; }
+        public String getScenario() { return scenario; }
+        public void setScenario(String scenario) { this.scenario = scenario; }
+        public String getCandidateBrief() { return candidateBrief; }
+        public void setCandidateBrief(String candidateBrief) { this.candidateBrief = candidateBrief; }
+        public String getOpening() { return opening; }
+        public void setOpening(String opening) { this.opening = opening; }
+        public Map<String, String> getGoals() { return goals; }
+        public void setGoals(Map<String, String> goals) { this.goals = goals; }
+        public Map<String, String> getFallbacks() { return fallbacks; }
+        public void setFallbacks(Map<String, String> fallbacks) { this.fallbacks = fallbacks; }
     }
 
     public static class RoundRow {
@@ -147,4 +215,6 @@ public class ProfileForm {
     public List<RoundRow> getRounds() { return rounds; }
     public void setRounds(List<RoundRow> rounds) { this.rounds = rounds; }
     public void setCriteria(List<CriterionRow> criteria) { this.criteria = criteria; }
+    public SpecText getSpec() { return spec; }
+    public void setSpec(SpecText spec) { this.spec = spec; }
 }

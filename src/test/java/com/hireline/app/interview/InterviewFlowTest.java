@@ -81,7 +81,7 @@ class InterviewFlowTest {
         Interview during = interviews.find(interview.id()).orElseThrow();
         assertThat(during.transcript().getFirst().stage()).isEqualTo(InterviewStage.OPENING);
         assertThat(during.transcript().get(2).text()).startsWith("We track follow-ups in spreadsheets"); // scripted buyer
-        assertThat(during.transcript().get(2).promptVersion()).isEqualTo("v1");
+        assertThat(during.transcript().get(2).promptVersion()).isEqualTo("v2");
 
         session.finish(interview.token());
         Interview scored = awaitScored(interview);

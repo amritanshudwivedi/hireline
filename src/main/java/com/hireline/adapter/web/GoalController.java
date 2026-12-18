@@ -24,8 +24,10 @@ import com.hireline.app.goal.RedraftRoleProfile;
 import com.hireline.app.goal.RetryDraft;
 import com.hireline.app.goal.ReviewRoleProfile;
 import com.hireline.app.goal.RoundPlans;
+import com.hireline.app.interview.InterviewSpecs;
 import com.hireline.core.goal.AiDraftStatus;
 import com.hireline.core.goal.HiringGoal;
+import com.hireline.core.interview.InterviewStage;
 import com.hireline.core.port.CandidateRepository;
 import com.hireline.core.port.GoalRepository;
 import com.hireline.core.port.RoleProfileRepository;
@@ -48,11 +50,14 @@ class GoalController {
     private final GoalRepository goals;
     private final RoleProfileRepository profiles;
     private final RoundPlans roundPlans;
+    private final InterviewSpecs specs;
     private final CandidateRepository candidates;
 
     GoalController(CreateGoal createGoal, ReviewRoleProfile review, RedraftRoleProfile redraft,
                    ManageApplications applications, RetryDraft retryDraft, GoalRepository goals,
-                   RoleProfileRepository profiles, CandidateRepository candidates, RoundPlans roundPlans) {
+                   RoleProfileRepository profiles, CandidateRepository candidates, RoundPlans roundPlans,
+                   InterviewSpecs specs) {
+        this.specs = specs;
         this.roundPlans = roundPlans;
         this.applications = applications;
         this.retryDraft = retryDraft;
@@ -197,6 +202,8 @@ class GoalController {
         model.addAttribute("goal", goal);
         model.addAttribute("profile", profile);
         model.addAttribute("planInUse", profile == null ? null : roundPlans.inUse(profile));
+        model.addAttribute("specInUse", profile == null ? null : specs.forProfile(profile));
+        model.addAttribute("parts", InterviewStage.PARTS);
         model.addAttribute("form", form);
         model.addAttribute("problems", problems);
         model.addAttribute("approvedBy", approvedBy);

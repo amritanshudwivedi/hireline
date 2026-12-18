@@ -21,7 +21,7 @@ import com.hireline.core.interview.EndedBy;
 import com.hireline.core.interview.Interview;
 import com.hireline.core.interview.InterviewDecision;
 import com.hireline.core.interview.InterviewEvidence;
-import com.hireline.core.interview.Rubric;
+import com.hireline.core.interview.InterviewSpec;
 import com.hireline.core.interview.Skill;
 import com.hireline.core.interview.SkillScore;
 import com.hireline.core.interview.TranscriptTurn;
@@ -29,7 +29,6 @@ import com.hireline.core.port.InterviewRepository;
 import com.hireline.core.port.LlmRequest;
 import com.hireline.core.port.Prompt;
 import com.hireline.core.port.PromptLibrary;
-import com.hireline.core.port.RubricLibrary;
 
 /**
  * Background job: one AI call rates each skill with a quote and writes the round-1 summary;
@@ -40,20 +39,20 @@ import com.hireline.core.port.RubricLibrary;
 public class ScoreInterview {
 
     static final String PROMPT_NAME = "score-interview";
-    static final String PROMPT_VERSION = "v3";
+    static final String PROMPT_VERSION = "v4";
 
     private static final Logger log = LoggerFactory.getLogger(ScoreInterview.class);
 
     private final InterviewRepository interviews;
-    private final RubricLibrary rubrics;
+    private final InterviewSpecs specs;
     private final PromptLibrary prompts;
     private final StructuredLlmCall llm;
     private final ObjectMapper json;
 
-    public ScoreInterview(InterviewRepository interviews, RubricLibrary rubrics, PromptLibrary prompts,
+    public ScoreInterview(InterviewRepository interviews, InterviewSpecs specs, PromptLibrary prompts,
                           StructuredLlmCall llm, ObjectMapper json) {
         this.interviews = interviews;
-        this.rubrics = rubrics;
+        this.specs = specs;
         this.prompts = prompts;
         this.llm = llm;
         this.json = json;
@@ -67,17 +66,17 @@ public class ScoreInterview {
     void score(long interviewId) {
         try {
             Interview interview = interviews.find(interviewId).orElseThrow();
-            Rubric rubric = rubrics.load(interview.rubricVersion());
+            InterviewSpec spec = specs.forInterview(interview);
             Prompt prompt = prompts.load(PROMPT_NAME, PROMPT_VERSION);
-            var result = llm.call(new LlmRequest(prompt.name(), prompt.version(), prompt.text(),
-                    input(rubric.skills(), interview.transcript())), new InterviewScoreReader(rubric.skills().size()));
+            var result = llm.call(new LlmRequest(prompt.name(), prompt.version(), instructions(prompt.text(), spec),
+                    input(interview.transcript())), new InterviewScoreReader(spec.skills().size()));
             ScoredInterview scored = result.value();
 
             String candidateText = interview.candidateText();
             EndedBy endedBy = interview.endedBy();
             List<SkillScore> scores = new ArrayList<>();
             for (ScoredInterview.Rating rating : scored.ratings()) {
-                Skill skill = rubric.skills().get(rating.skillIndex());
+                Skill skill = spec.skills().get(rating.skillIndex());
                 if (endedBy != null && endedBy.isLimit() && !interview.reached(skill.testedIn())) {
                     // Code, not the AI, knows the call never got there: whatever the AI rated is dropped.
                     scores.add(SkillScore.notReached(skill, endedBy));
@@ -126,13 +125,23 @@ public class ScoreInterview {
                 .map(phrase -> "Phrase found in the candidate's messages: \"" + phrase + "\"");
     }
 
-    /** {"skills":[{"id":"S1",…}],"transcript":[{"turn":1,"speaker":"buyer","text":…},…]} */
-    String input(List<Skill> skills, List<TranscriptTurn> transcript) {
+    /** The system part: the fixed rules, then the spec's description and skills. No candidate text. */
+    static String instructions(String rules, InterviewSpec spec) {
+        StringBuilder text = new StringBuilder(rules)
+                .append("\nThe role-play: ").append(spec.title()).append(". The AI played ")
+                .append(spec.personaName()).append(", ").append(spec.personaRole()).append(".\n")
+                .append("\nSkills to score:\n");
+        for (int i = 0; i < spec.skills().size(); i++) {
+            Skill skill = spec.skills().get(i);
+            text.append("- ").append(InterviewScoreReader.skillId(i)).append(": ").append(skill.name())
+                    .append(". ").append(skill.description()).append('\n');
+        }
+        return text.toString();
+    }
+
+    /** {"transcript":[{"turn":1,"speaker":"buyer","text":…},…]}: candidate text stays a JSON string. */
+    String input(List<TranscriptTurn> transcript) {
         Map<String, Object> input = new LinkedHashMap<>();
-        input.put("skills", IntStream.range(0, skills.size())
-                .mapToObj(i -> Map.of("id", InterviewScoreReader.skillId(i), "name", skills.get(i).name(),
-                        "description", skills.get(i).description()))
-                .toList());
         input.put("transcript", IntStream.range(0, transcript.size())
                 .mapToObj(i -> Map.of("turn", i + 1, "speaker", transcript.get(i).speaker().name().toLowerCase(),
                         "text", transcript.get(i).text()))

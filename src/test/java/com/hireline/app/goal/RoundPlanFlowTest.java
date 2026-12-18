@@ -23,7 +23,7 @@ import com.hireline.core.profile.RoundOwner;
 @HireLineIntegrationTest
 class RoundPlanFlowTest {
 
-    private static final String RUBRIC_CHECKS = "AI role-play with a buyer: Discovery questions, Objection handling, "
+    private static final String RUBRIC_CHECKS = "AI role-play: Discovery questions, Objection handling, "
             + "Value articulation, Clarity of communication, Asking for next steps.";
 
     @Autowired CreateGoal createGoal;

@@ -20,10 +20,10 @@ You run HireLine's end-to-end tests and report the result. You only report. You 
 
 ## Steps
 
-1. From the repository root, run the suite. It takes about 2 minutes; the first run also downloads Chromium:
+1. From the repository root, run the suite (clean first, so the log written after it is kept). It takes about 2 minutes; the first run also downloads Chromium:
 
    ```
-   mvn -q -Pe2e clean test > target/e2e-run.log 2>&1; echo "exit=$?"
+   mvn -q -Pe2e clean && mkdir -p target && mvn -q -Pe2e test > target/e2e-run.log 2>&1; echo "exit=$?"
    ```
 
    Use a timeout of 10 minutes.

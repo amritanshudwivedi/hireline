@@ -7,7 +7,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import com.hireline.app.InvalidInputException;
 import com.hireline.app.candidate.ScreenCandidate;
+import com.hireline.app.interview.InterviewSpecs;
 import com.hireline.core.goal.AiDraftStatus;
+import com.hireline.core.interview.InterviewSpec;
 import com.hireline.core.port.CandidateRepository;
 import com.hireline.core.port.GoalRepository;
 import com.hireline.core.port.RoleProfileRepository;
@@ -28,10 +30,13 @@ public class ReviewRoleProfile {
     private final ScreenCandidate screener;
     private final TransactionTemplate tx;
     private final RoundPlans roundPlans;
+    private final InterviewSpecs specs;
 
     public ReviewRoleProfile(GoalRepository goals, RoleProfileRepository profiles, CandidateRepository candidates,
-                             ScreenCandidate screener, TransactionTemplate tx, RoundPlans roundPlans) {
+                             ScreenCandidate screener, TransactionTemplate tx, RoundPlans roundPlans,
+                             InterviewSpecs specs) {
         this.roundPlans = roundPlans;
+        this.specs = specs;
         this.goals = goals;
         this.profiles = profiles;
         this.candidates = candidates;
@@ -39,16 +44,32 @@ public class ReviewRoleProfile {
         this.tx = tx;
     }
 
+    /**
+     * Saves the recruiter's edit to the draft. The interview spec's text can be edited; its skills cannot
+     * (they change only by a redraft), so they are always taken from the draft as saved.
+     */
     public void saveDraft(long goalId, ProfileDraft edited) {
-        List<String> problems = ProfileRules.check(edited);
+        RoleProfile draft = currentDraft(goalId);
+        InterviewSpec spec = spec(draft, edited.interviewSpec());
+        ProfileDraft checked = edited.withInterviewSpec(spec);
+        List<String> problems = ProfileRules.check(checked);
         if (!problems.isEmpty()) {
             throw new InvalidInputException(problems);
         }
-        RoleProfile draft = currentDraft(goalId);
         tx.executeWithoutResult(status -> {
             goals.updateDetails(goalId, edited.role(), edited.targetHires(), edited.deadline());
-            profiles.updateDraft(draft.id(), edited.criteria(), roundPlans.prepare(edited.roundPlan()));
+            profiles.updateDraft(draft.id(), edited.criteria(), roundPlans.prepare(edited.roundPlan(), spec), spec);
         });
+    }
+
+    /** The draft's spec with the edited text, or unchanged when the edit has no spec. */
+    private static InterviewSpec spec(RoleProfile draft, InterviewSpec edited) {
+        InterviewSpec saved = draft.interviewSpec();
+        if (edited == null || saved == null) {
+            return saved;
+        }
+        return saved.withText(edited.title(), edited.personaName(), edited.personaRole(), edited.scenario(),
+                edited.candidateBrief(), edited.opening(), edited.stageGoals(), edited.fallbacks());
     }
 
     public void approve(long goalId, String approvedBy) {
@@ -66,9 +87,9 @@ public class ReviewRoleProfile {
         if (!latest.isApproved()) {
             return latest;
         }
-        // A version without its own plan (approved before round plans) starts the new one from the default.
+        // A version without its own plan or spec (approved before them) starts the new one from the defaults.
         return profiles.insert(goalId, latest.version() + 1, latest.criteria(), roundPlans.inUse(latest).plan(),
-                latest.promptVersion(), latest.model());
+                specs.forProfile(latest).withVersion(null), latest.promptVersion(), latest.model());
     }
 
     private RoleProfile currentDraft(long goalId) {

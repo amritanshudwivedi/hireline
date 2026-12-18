@@ -36,7 +36,7 @@ class InterviewController {
         return render(token, List.of(), "", model, "interview/view");
     }
 
-    /** Just the chat, refreshed by the page while the buyer is replying. */
+    /** Just the chat (and the Finish button), refreshed by the page while the AI is replying. */
     @GetMapping("/interview/{token}/chat")
     String chat(@PathVariable String token, Model model) {
         return render(token, List.of(), "", model, "interview/view :: chat");
@@ -78,7 +78,7 @@ class InterviewController {
         model.addAttribute("problems", problems);
         model.addAttribute("draft", draft);
         if (interview != null) {
-            model.addAttribute("rubric", session.rubric(interview));
+            model.addAttribute("spec", session.spec(interview));
             model.addAttribute("maxTurns", settings.maxCandidateTurns());
             model.addAttribute("maxMinutes", settings.maxDuration().toMinutes());
             model.addAttribute("turnsLeft", settings.maxCandidateTurns() - interview.candidateTurns());

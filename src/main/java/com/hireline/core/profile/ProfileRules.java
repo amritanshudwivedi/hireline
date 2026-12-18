@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 
+
 /**
  * The rules a role profile must meet, whether drafted by the AI or edited by a recruiter.
  * Returns every problem at once, in words a recruiter can act on.
@@ -52,6 +53,9 @@ public final class ProfileRules {
             problems.add("Add a round plan.");
         } else {
             problems.addAll(draft.roundPlan().problems());
+        }
+        if (draft.interviewSpec() != null) {
+            problems.addAll(draft.interviewSpec().problems());
         }
         return problems;
     }

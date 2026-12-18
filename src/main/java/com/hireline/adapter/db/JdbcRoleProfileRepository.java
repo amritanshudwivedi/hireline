@@ -16,13 +16,17 @@ import org.springframework.stereotype.Repository;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.hireline.core.interview.InterviewSpec;
 import com.hireline.core.port.RoleProfileRepository;
 import com.hireline.core.profile.Criterion;
 import com.hireline.core.profile.RoleProfile;
 import com.hireline.core.profile.Round;
 import com.hireline.core.profile.RoundPlan;
 
-/** Criteria and the round plan are stored as jsonb; round_plan is NULL on versions approved before round plans. */
+/**
+ * Criteria, the round plan and the interview spec are stored as jsonb. round_plan is NULL on versions approved
+ * before round plans, interview_spec on versions from before step 5c.
+ */
 @Repository
 class JdbcRoleProfileRepository implements RoleProfileRepository {
 
@@ -42,16 +46,18 @@ class JdbcRoleProfileRepository implements RoleProfileRepository {
 
     @Override
     public RoleProfile insert(long goalId, int version, List<Criterion> criteria, RoundPlan roundPlan,
-                              String promptVersion, String model) {
+                              InterviewSpec interviewSpec, String promptVersion, String model) {
         return jdbc.sql("""
-                INSERT INTO role_profile (goal_id, version, criteria, round_plan, prompt_version, model)
-                VALUES (:goalId, :version, CAST(:criteria AS jsonb), CAST(:roundPlan AS jsonb), :promptVersion, :model)
+                INSERT INTO role_profile (goal_id, version, criteria, round_plan, interview_spec, prompt_version, model)
+                VALUES (:goalId, :version, CAST(:criteria AS jsonb), CAST(:roundPlan AS jsonb),
+                        CAST(:spec AS jsonb), :promptVersion, :model)
                 RETURNING *
                 """)
                 .param("goalId", goalId)
                 .param("version", version)
                 .param("criteria", toJson(criteria))
                 .param("roundPlan", planJson(roundPlan), Types.VARCHAR)
+                .param("spec", specJson(interviewSpec), Types.VARCHAR)
                 .param("promptVersion", promptVersion)
                 .param("model", model)
                 .query(this::map)
@@ -95,30 +101,33 @@ class JdbcRoleProfileRepository implements RoleProfileRepository {
     }
 
     @Override
-    public void updateDraft(long profileId, List<Criterion> criteria, RoundPlan roundPlan) {
+    public void updateDraft(long profileId, List<Criterion> criteria, RoundPlan roundPlan, InterviewSpec interviewSpec) {
         int updated = jdbc.sql("""
-                UPDATE role_profile SET criteria = CAST(:criteria AS jsonb), round_plan = CAST(:roundPlan AS jsonb)
+                UPDATE role_profile SET criteria = CAST(:criteria AS jsonb), round_plan = CAST(:roundPlan AS jsonb),
+                    interview_spec = CAST(:spec AS jsonb)
                 WHERE id = :id AND approved_at IS NULL
                 """)
                 .param("id", profileId)
                 .param("criteria", toJson(criteria))
                 .param("roundPlan", planJson(roundPlan), Types.VARCHAR)
+                .param("spec", specJson(interviewSpec), Types.VARCHAR)
                 .update();
         requireOneRow(updated, profileId);
     }
 
     @Override
-    public void replaceDraft(long profileId, List<Criterion> criteria, RoundPlan roundPlan, String promptVersion,
-                             String model) {
+    public void replaceDraft(long profileId, List<Criterion> criteria, RoundPlan roundPlan, InterviewSpec interviewSpec,
+                             String promptVersion, String model) {
         int updated = jdbc.sql("""
                 UPDATE role_profile
                 SET criteria = CAST(:criteria AS jsonb), round_plan = CAST(:roundPlan AS jsonb),
-                    prompt_version = :promptVersion, model = :model
+                    interview_spec = CAST(:spec AS jsonb), prompt_version = :promptVersion, model = :model
                 WHERE id = :id AND approved_at IS NULL
                 """)
                 .param("id", profileId)
                 .param("criteria", toJson(criteria))
                 .param("roundPlan", planJson(roundPlan), Types.VARCHAR)
+                .param("spec", specJson(interviewSpec), Types.VARCHAR)
                 .param("promptVersion", promptVersion)
                 .param("model", model)
                 .update();
@@ -163,6 +172,18 @@ class JdbcRoleProfileRepository implements RoleProfileRepository {
         }
     }
 
+    /** Stored without its version: code names it "profile-v<N>" when it loads it. */
+    private String specJson(InterviewSpec spec) {
+        if (spec == null) {
+            return null;
+        }
+        try {
+            return json.writeValueAsString(spec.withVersion(null));
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("Could not serialize interview spec", e);
+        }
+    }
+
     private RoleProfile map(ResultSet rs, int row) throws SQLException {
         try {
             OffsetDateTime approvedAt = rs.getObject("approved_at", OffsetDateTime.class);
@@ -173,6 +194,8 @@ class JdbcRoleProfileRepository implements RoleProfileRepository {
                     json.readValue(rs.getString("criteria"), CRITERIA),
                     rs.getString("round_plan") == null ? null
                             : new RoundPlan(json.readValue(rs.getString("round_plan"), ROUNDS)),
+                    rs.getString("interview_spec") == null ? null
+                            : json.readValue(rs.getString("interview_spec"), InterviewSpec.class),
                     rs.getString("prompt_version"),
                     rs.getString("model"),
                     rs.getString("approved_by"),

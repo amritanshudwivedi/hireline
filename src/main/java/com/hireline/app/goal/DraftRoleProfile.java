@@ -13,6 +13,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import com.hireline.app.llm.LlmCallFailedException;
 import com.hireline.app.llm.StructuredLlmCall;
 import com.hireline.core.goal.HiringGoal;
+import com.hireline.core.interview.InterviewSpec;
 import com.hireline.core.port.GoalRepository;
 import com.hireline.core.port.LlmRequest;
 import com.hireline.core.port.Prompt;
@@ -23,8 +24,8 @@ import com.hireline.core.profile.RoundPlan;
 import com.hireline.core.profile.RoleProfile;
 
 /**
- * Background job: the AI reads the goal text and proposes role, target, deadline and criteria,
- * plus the assumptions it made to fill gaps in the text.
+ * Background job: the AI reads the goal text and proposes role, target, deadline, criteria, the round plan
+ * and the AI interview spec, plus the assumptions it made to fill gaps in the text.
  * The first run creates draft version 1. A redraft (with the recruiter's corrections) replaces
  * the current draft's criteria. Nothing is used until a recruiter approves it.
  */
@@ -32,7 +33,7 @@ import com.hireline.core.profile.RoleProfile;
 public class DraftRoleProfile {
 
     static final String PROMPT_NAME = "draft-role-profile";
-    static final String PROMPT_VERSION = "v5";
+    static final String PROMPT_VERSION = "v6";
 
     private static final Logger log = LoggerFactory.getLogger(DraftRoleProfile.class);
 
@@ -68,16 +69,17 @@ public class DraftRoleProfile {
                     new ProfileDraftReader(goal.plannedRounds()));
 
             ProfileDraft draft = result.value().profile();
-            RoundPlan plan = roundPlans.prepare(draft.roundPlan());
+            InterviewSpec spec = draft.interviewSpec();
+            RoundPlan plan = roundPlans.prepare(draft.roundPlan(), spec);
             Optional<RoleProfile> current = profiles.findLatest(goalId);
             if (current.isPresent() && current.get().isApproved()) {
                 throw new IllegalStateException("Version " + current.get().version() + " is approved; refusing to redraft it");
             }
             tx.executeWithoutResult(status -> {
                 if (current.isPresent()) {
-                    profiles.replaceDraft(current.get().id(), draft.criteria(), plan, result.promptVersion(), result.model());
+                    profiles.replaceDraft(current.get().id(), draft.criteria(), plan, spec, result.promptVersion(), result.model());
                 } else {
-                    profiles.insert(goalId, 1, draft.criteria(), plan, result.promptVersion(), result.model());
+                    profiles.insert(goalId, 1, draft.criteria(), plan, spec, result.promptVersion(), result.model());
                 }
                 goals.markDraftDone(goalId, draft.role(), draft.targetHires(), draft.deadline(),
                         result.value().assumptions());

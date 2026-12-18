@@ -24,6 +24,7 @@ import com.hireline.core.interview.InterviewStatus;
 import com.hireline.core.port.CandidateRepository;
 import com.hireline.core.port.GoalRepository;
 import com.hireline.core.port.InterviewRepository;
+import com.hireline.core.port.RoleProfileRepository;
 
 /**
  * The recruiter invites a candidate to the AI role-play: a private link (128 random bits) and an invite
@@ -45,11 +46,16 @@ public class InviteToInterview {
     private final TransactionTemplate tx;
     private final String publicBaseUrl;
     private final MoveStage moveStage;
+    private final RoleProfileRepository profiles;
+    private final InterviewSpecs specs;
 
     public InviteToInterview(CandidateRepository candidates, GoalRepository goals, InterviewRepository interviews,
                              QueueEmail queueEmail, InterviewSettings settings, TransactionTemplate tx,
-                             @Value("${hireline.public-base-url}") String publicBaseUrl, MoveStage moveStage) {
+                             @Value("${hireline.public-base-url}") String publicBaseUrl, MoveStage moveStage,
+                             RoleProfileRepository profiles, InterviewSpecs specs) {
         this.moveStage = moveStage;
+        this.profiles = profiles;
+        this.specs = specs;
         this.candidates = candidates;
         this.goals = goals;
         this.interviews = interviews;
@@ -77,7 +83,7 @@ public class InviteToInterview {
             if (candidate.stage() == Stage.SCREENED) {
                 moveStage.enterAiInterview(candidateId);
             }
-            Interview created = interviews.create(candidateId, newToken(), settings.rubricVersion(),
+            Interview created = interviews.create(candidateId, newToken(), specVersion(candidateId),
                     settings.linkValidFor());
             queueEmail.queue(candidateId, candidate.email(), EmailKind.INTERVIEW_INVITE, Map.of(
                     "name", candidate.name(),
@@ -87,6 +93,20 @@ public class InviteToInterview {
                     "deleteLink", publicBaseUrl + "/privacy/" + candidate.accessToken()), Duration.ZERO);
             return created;
         });
+    }
+
+    /**
+     * The spec of the profile version the candidate's round plan is pinned to (entering round 1 pins it):
+     * that version's own spec, or the default for versions from before step 5c.
+     */
+    private String specVersion(long candidateId) {
+        Candidate pinned = candidates.find(candidateId).orElseThrow();
+        if (pinned.roundPlanVersion() == null) {
+            return specs.defaultSpec().version();
+        }
+        return profiles.find(pinned.goalId(), pinned.roundPlanVersion())
+                .map(specs::versionFor)
+                .orElseGet(() -> specs.defaultSpec().version());
     }
 
     public String link(Interview interview) {

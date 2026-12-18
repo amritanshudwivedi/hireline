@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
+import com.hireline.core.interview.InterviewSpec;
 import com.hireline.core.profile.Criterion;
 import com.hireline.core.profile.RoleProfile;
 import com.hireline.core.profile.RoundPlan;
@@ -12,7 +13,7 @@ public interface RoleProfileRepository {
 
     /** Saves a new, unapproved version. */
     RoleProfile insert(long goalId, int version, List<Criterion> criteria, RoundPlan roundPlan,
-                       String promptVersion, String model);
+                       InterviewSpec interviewSpec, String promptVersion, String model);
 
     Optional<RoleProfile> find(long goalId, int version);
 
@@ -26,10 +27,11 @@ public interface RoleProfileRepository {
     Map<Long, RoleProfile> findLatestPerGoal();
 
     /** Only for unapproved versions; approved ones never change. */
-    void updateDraft(long profileId, List<Criterion> criteria, RoundPlan roundPlan);
+    void updateDraft(long profileId, List<Criterion> criteria, RoundPlan roundPlan, InterviewSpec interviewSpec);
 
-    /** A redraft replaces a draft's criteria and round plan and records the prompt and model. Drafts only. */
-    void replaceDraft(long profileId, List<Criterion> criteria, RoundPlan roundPlan, String promptVersion, String model);
+    /** A redraft replaces a draft's criteria, round plan and interview spec and records the prompt and model. Drafts only. */
+    void replaceDraft(long profileId, List<Criterion> criteria, RoundPlan roundPlan, InterviewSpec interviewSpec,
+                      String promptVersion, String model);
 
     void approve(long profileId, String approvedBy);
 }

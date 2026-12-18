@@ -47,7 +47,7 @@ public record Interview(
     /** True once the buyer has raised the price objection: from then on the candidate may finish. */
     public boolean objectionRaised() {
         return transcript.stream().anyMatch(turn -> turn.speaker() == TranscriptTurn.Speaker.BUYER
-                && turn.stage() != null && turn.stage().ordinal() >= InterviewStage.OBJECTION_PRICE.ordinal());
+                && turn.stage() != null && turn.stage().ordinal() >= InterviewStage.CHALLENGE_1.ordinal());
     }
 
     /** True if the candidate answered a buyer line from this part of the call (null: every part). */

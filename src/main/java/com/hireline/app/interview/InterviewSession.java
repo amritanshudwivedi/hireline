@@ -10,10 +10,9 @@ import com.hireline.core.interview.EndedBy;
 import com.hireline.core.interview.Interview;
 import com.hireline.core.interview.InterviewStage;
 import com.hireline.core.interview.InterviewStatus;
-import com.hireline.core.interview.Rubric;
+import com.hireline.core.interview.InterviewSpec;
 import com.hireline.core.interview.TranscriptTurn;
 import com.hireline.core.port.InterviewRepository;
-import com.hireline.core.port.RubricLibrary;
 
 /**
  * The candidate's side of the role-play, reached by the private link. Code enforces every limit:
@@ -24,15 +23,15 @@ import com.hireline.core.port.RubricLibrary;
 public class InterviewSession {
 
     private final InterviewRepository interviews;
-    private final RubricLibrary rubrics;
+    private final InterviewSpecs specs;
     private final BuyerTurn buyer;
     private final ScoreInterview scorer;
     private final InterviewSettings settings;
 
-    public InterviewSession(InterviewRepository interviews, RubricLibrary rubrics, BuyerTurn buyer,
+    public InterviewSession(InterviewRepository interviews, InterviewSpecs specs, BuyerTurn buyer,
                             ScoreInterview scorer, InterviewSettings settings) {
         this.interviews = interviews;
-        this.rubrics = rubrics;
+        this.specs = specs;
         this.buyer = buyer;
         this.scorer = scorer;
         this.settings = settings;
@@ -50,8 +49,8 @@ public class InterviewSession {
         });
     }
 
-    public Rubric rubric(Interview interview) {
-        return rubrics.load(interview.rubricVersion());
+    public InterviewSpec spec(Interview interview) {
+        return specs.forInterview(interview);
     }
 
     public void start(String token, boolean consent) {
@@ -59,9 +58,9 @@ public class InterviewSession {
         if (!consent) {
             throw new InvalidInputException("Please confirm you have read how this works.");
         }
-        Rubric rubric = rubric(interview);
+        InterviewSpec spec = spec(interview);
         if (!interviews.start(interview.id(),
-                TranscriptTurn.scriptedBuyer(rubric.opening(), InterviewStage.OPENING, false, Instant.now()))) {
+                TranscriptTurn.scriptedBuyer(spec.opening(), InterviewStage.OPENING, false, Instant.now()))) {
             throw new InvalidInputException("This link has already been used or has expired.");
         }
     }
