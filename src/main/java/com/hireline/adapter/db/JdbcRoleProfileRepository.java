@@ -90,6 +90,21 @@ class JdbcRoleProfileRepository implements RoleProfileRepository {
     }
 
     @Override
+    public void replaceDraft(long profileId, List<Criterion> criteria, String promptVersion, String model) {
+        int updated = jdbc.sql("""
+                UPDATE role_profile
+                SET criteria = CAST(:criteria AS jsonb), prompt_version = :promptVersion, model = :model
+                WHERE id = :id AND approved_at IS NULL
+                """)
+                .param("id", profileId)
+                .param("criteria", toJson(criteria))
+                .param("promptVersion", promptVersion)
+                .param("model", model)
+                .update();
+        requireOneRow(updated, profileId);
+    }
+
+    @Override
     public void approve(long profileId, String approvedBy) {
         int updated = jdbc.sql("""
                 UPDATE role_profile SET approved_by = :approvedBy, approved_at = now()

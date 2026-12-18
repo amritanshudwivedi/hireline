@@ -20,5 +20,8 @@ public interface GoalRepository {
 
     void markDraftFailed(long id, String error);
 
+    /** Saves the recruiter's corrections and puts the goal back into DRAFTING for a redraft. */
+    void startRedraft(long id, List<String> recruiterAssumptions);
+
     void updateDetails(long id, String role, int targetHires, LocalDate deadline);
 }

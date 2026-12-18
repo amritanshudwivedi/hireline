@@ -24,5 +24,8 @@ public interface RoleProfileRepository {
     /** Only for unapproved versions; approved ones never change. */
     void updateCriteria(long profileId, List<Criterion> criteria);
 
+    /** A redraft replaces a draft's criteria and records the prompt and model that wrote them. Drafts only. */
+    void replaceDraft(long profileId, List<Criterion> criteria, String promptVersion, String model);
+
     void approve(long profileId, String approvedBy);
 }

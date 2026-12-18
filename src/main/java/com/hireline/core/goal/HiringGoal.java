@@ -8,7 +8,8 @@ import java.util.List;
  * A business hiring goal, entered in plain words.
  * role, targetHires and deadline are null until the AI draft is DONE.
  *
- * @param aiDraftAssumptions gaps the AI filled when reading rawText, shown to the recruiter
+ * @param aiDraftAssumptions    gaps the AI filled in its latest draft, shown to the recruiter
+ * @param recruiterAssumptions the recruiter's corrections, sent to the AI on a redraft; empty if none
  */
 public record HiringGoal(
         long id,
@@ -19,9 +20,11 @@ public record HiringGoal(
         AiDraftStatus aiDraftStatus,
         String aiDraftError,
         List<String> aiDraftAssumptions,
+        List<String> recruiterAssumptions,
         Instant createdAt) {
 
     public HiringGoal {
         aiDraftAssumptions = aiDraftAssumptions == null ? List.of() : List.copyOf(aiDraftAssumptions);
+        recruiterAssumptions = recruiterAssumptions == null ? List.of() : List.copyOf(recruiterAssumptions);
     }
 }

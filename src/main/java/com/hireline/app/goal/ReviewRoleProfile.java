@@ -7,6 +7,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import com.hireline.app.InvalidInputException;
 import com.hireline.app.candidate.ScreenCandidate;
+import com.hireline.core.goal.AiDraftStatus;
 import com.hireline.core.port.CandidateRepository;
 import com.hireline.core.port.GoalRepository;
 import com.hireline.core.port.RoleProfileRepository;
@@ -67,6 +68,10 @@ public class ReviewRoleProfile {
     }
 
     private RoleProfile currentDraft(long goalId) {
+        if (goals.find(goalId).map(goal -> goal.aiDraftStatus() == AiDraftStatus.DRAFTING).orElse(false)) {
+            // A redraft is about to replace this draft; an edit or approval now would be overwritten or race it.
+            throw new InvalidInputException("The AI is redrafting this profile. Wait for it to finish.");
+        }
         RoleProfile latest = latest(goalId);
         if (latest.isApproved()) {
             throw new InvalidInputException("Version " + latest.version()

@@ -1,7 +1,9 @@
 package com.hireline.adapter.web;
 
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Controller;
@@ -16,7 +18,9 @@ import org.springframework.web.server.ResponseStatusException;
 
 import com.hireline.app.InvalidInputException;
 import com.hireline.app.goal.CreateGoal;
+import com.hireline.app.goal.RedraftRoleProfile;
 import com.hireline.app.goal.ReviewRoleProfile;
+import com.hireline.core.goal.AiDraftStatus;
 import com.hireline.core.goal.HiringGoal;
 import com.hireline.core.port.CandidateRepository;
 import com.hireline.core.port.GoalRepository;
@@ -34,14 +38,16 @@ class GoalController {
 
     private final CreateGoal createGoal;
     private final ReviewRoleProfile review;
+    private final RedraftRoleProfile redraft;
     private final GoalRepository goals;
     private final RoleProfileRepository profiles;
     private final CandidateRepository candidates;
 
-    GoalController(CreateGoal createGoal, ReviewRoleProfile review,
+    GoalController(CreateGoal createGoal, ReviewRoleProfile review, RedraftRoleProfile redraft,
                    GoalRepository goals, RoleProfileRepository profiles, CandidateRepository candidates) {
         this.createGoal = createGoal;
         this.review = review;
+        this.redraft = redraft;
         this.goals = goals;
         this.profiles = profiles;
         this.candidates = candidates;
@@ -82,9 +88,27 @@ class GoalController {
     String view(@PathVariable long id, @RequestParam(defaultValue = "1") int page, Model model) {
         HiringGoal goal = goal(id);
         RoleProfile profile = profiles.findLatest(id).orElse(null);
-        ProfileForm form = profile != null && !profile.isApproved() ? ProfileForm.from(goal, profile) : null;
+        ProfileForm form = isEditable(goal, profile) ? ProfileForm.from(goal, profile) : null;
         addCandidates(id, page, model);
         return render(goal, profile, form, List.of(), null, model);
+    }
+
+    /** The recruiter's corrections to the AI's assumptions; the AI then drafts the profile again. */
+    @PostMapping("/goals/{id}/assumptions")
+    String redraft(@PathVariable long id, @RequestParam(name = "assumptions", required = false) List<String> lines,
+                   Model model) {
+        try {
+            redraft.redraft(id, lines);
+            return "redirect:/goals/" + id;
+        } catch (InvalidInputException e) {
+            HiringGoal goal = goal(id);
+            RoleProfile profile = profiles.findLatest(id).orElse(null);
+            model.addAttribute("assumptionLines", lines == null ? List.of() : lines);
+            model.addAttribute("assumptionProblems", e.problems());
+            addCandidates(id, 1, model);
+            return render(goal, profile, isEditable(goal, profile) ? ProfileForm.from(goal, profile) : null,
+                    List.of(), null, model);
+        }
     }
 
     /** One form, two buttons: action=save keeps the draft, action=approve saves then approves. */
@@ -129,7 +153,27 @@ class GoalController {
         model.addAttribute("form", form);
         model.addAttribute("problems", problems);
         model.addAttribute("approvedBy", approvedBy);
+        // The assumptions box is editable exactly when the profile form is (a draft, the AI not busy).
+        model.addAttribute("assumptionsEditable", form != null);
+        if (!model.containsAttribute("assumptionLines")) {
+            model.addAttribute("assumptionLines", startingLines(goal));
+        }
+        if (!model.containsAttribute("assumptionProblems")) {
+            model.addAttribute("assumptionProblems", List.of());
+        }
         return "goals/view";
+    }
+
+    /** The recruiter's last corrections, then anything new the AI assumed in its latest draft. */
+    private static List<String> startingLines(HiringGoal goal) {
+        Set<String> lines = new LinkedHashSet<>(goal.recruiterAssumptions());
+        lines.addAll(goal.aiDraftAssumptions());
+        return List.copyOf(lines);
+    }
+
+    /** A draft can be edited, unless the AI is redrafting it right now. */
+    private static boolean isEditable(HiringGoal goal, RoleProfile profile) {
+        return profile != null && !profile.isApproved() && goal.aiDraftStatus() != AiDraftStatus.DRAFTING;
     }
 
     /**

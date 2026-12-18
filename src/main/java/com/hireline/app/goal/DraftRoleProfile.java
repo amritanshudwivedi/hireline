@@ -1,6 +1,8 @@
 package com.hireline.app.goal;
 
 import java.time.LocalDate;
+import java.util.List;
+import java.util.Optional;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -17,17 +19,19 @@ import com.hireline.core.port.Prompt;
 import com.hireline.core.port.PromptLibrary;
 import com.hireline.core.port.RoleProfileRepository;
 import com.hireline.core.profile.ProfileDraft;
+import com.hireline.core.profile.RoleProfile;
 
 /**
  * Background job: the AI reads the goal text and proposes role, target, deadline and criteria,
  * plus the assumptions it made to fill gaps in the text.
- * The result is only a draft (version 1); nothing is used until a recruiter approves it.
+ * The first run creates draft version 1. A redraft (with the recruiter's corrections) replaces
+ * the current draft's criteria. Nothing is used until a recruiter approves it.
  */
 @Service
 public class DraftRoleProfile {
 
     static final String PROMPT_NAME = "draft-role-profile";
-    static final String PROMPT_VERSION = "v2";
+    static final String PROMPT_VERSION = "v3";
 
     private static final Logger log = LoggerFactory.getLogger(DraftRoleProfile.class);
 
@@ -56,14 +60,21 @@ public class DraftRoleProfile {
         try {
             HiringGoal goal = goals.find(goalId).orElseThrow();
             Prompt prompt = prompts.load(PROMPT_NAME, PROMPT_VERSION);
-            // Today's date lets the model resolve "by March" to a real date.
-            String input = "Today's date: " + LocalDate.now() + "\n\nHiring goal:\n" + goal.rawText();
+            String input = input(LocalDate.now(), goal.rawText(), goal.recruiterAssumptions());
             var result = llm.call(new LlmRequest(prompt.name(), prompt.version(), prompt.text(), input),
                     new ProfileDraftReader());
 
             ProfileDraft draft = result.value().profile();
+            Optional<RoleProfile> current = profiles.findLatest(goalId);
+            if (current.isPresent() && current.get().isApproved()) {
+                throw new IllegalStateException("Version " + current.get().version() + " is approved; refusing to redraft it");
+            }
             tx.executeWithoutResult(status -> {
-                profiles.insert(goalId, 1, draft.criteria(), result.promptVersion(), result.model());
+                if (current.isPresent()) {
+                    profiles.replaceDraft(current.get().id(), draft.criteria(), result.promptVersion(), result.model());
+                } else {
+                    profiles.insert(goalId, 1, draft.criteria(), result.promptVersion(), result.model());
+                }
                 goals.markDraftDone(goalId, draft.role(), draft.targetHires(), draft.deadline(),
                         result.value().assumptions());
             });
@@ -74,5 +85,16 @@ public class DraftRoleProfile {
             log.error("Drafting role profile for goal {} failed", goalId, e);
             goals.markDraftFailed(goalId, "Unexpected error: " + e.getMessage());
         }
+    }
+
+    /** Today's date lets the model resolve "by March" to a real date. Corrections go last, so they win. */
+    static String input(LocalDate today, String goalText, List<String> corrections) {
+        StringBuilder text = new StringBuilder("Today's date: ").append(today)
+                .append("\n\nHiring goal:\n").append(goalText);
+        if (!corrections.isEmpty()) {
+            text.append("\n\nRecruiter corrections (these override anything you would assume):\n");
+            corrections.forEach(line -> text.append("- ").append(line).append('\n'));
+        }
+        return text.toString();
     }
 }

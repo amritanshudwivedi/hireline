@@ -19,7 +19,7 @@ import com.hireline.core.goal.AiDraftStatus;
 import com.hireline.core.goal.HiringGoal;
 import com.hireline.core.port.GoalRepository;
 
-/** ai_draft_assumptions is stored as a jsonb array of strings. */
+/** ai_draft_assumptions and recruiter_assumptions are stored as jsonb arrays of strings. */
 @Repository
 class JdbcGoalRepository implements GoalRepository {
 
@@ -83,6 +83,19 @@ class JdbcGoalRepository implements GoalRepository {
     }
 
     @Override
+    public void startRedraft(long id, List<String> recruiterAssumptions) {
+        jdbc.sql("""
+                UPDATE hiring_goal
+                SET recruiter_assumptions = CAST(:assumptions AS jsonb),
+                    ai_draft_status = 'DRAFTING', ai_draft_error = NULL
+                WHERE id = :id
+                """)
+                .param("id", id)
+                .param("assumptions", toJson(recruiterAssumptions))
+                .update();
+    }
+
+    @Override
     public void updateDetails(long id, String role, int targetHires, LocalDate deadline) {
         jdbc.sql("UPDATE hiring_goal SET role = :role, target_hires = :targetHires, deadline = :deadline WHERE id = :id")
                 .param("id", id)
@@ -101,10 +114,13 @@ class JdbcGoalRepository implements GoalRepository {
     }
 
     private List<String> fromJson(String value) {
+        if (value == null) {
+            return List.of();
+        }
         try {
             return json.readValue(value, STRINGS);
         } catch (JsonProcessingException e) {
-            throw new IllegalStateException("Bad ai_draft_assumptions JSON", e);
+            throw new IllegalStateException("Bad assumptions JSON", e);
         }
     }
 
@@ -118,6 +134,7 @@ class JdbcGoalRepository implements GoalRepository {
                 AiDraftStatus.valueOf(rs.getString("ai_draft_status")),
                 rs.getString("ai_draft_error"),
                 fromJson(rs.getString("ai_draft_assumptions")),
+                fromJson(rs.getString("recruiter_assumptions")),
                 rs.getObject("created_at", OffsetDateTime.class).toInstant());
     }
 }

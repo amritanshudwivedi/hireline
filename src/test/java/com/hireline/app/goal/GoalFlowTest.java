@@ -50,7 +50,7 @@ class GoalFlowTest {
         assertThat(v1.version()).isEqualTo(1);
         assertThat(v1.isApproved()).isFalse();
         assertThat(v1.model()).isEqualTo("fake");
-        assertThat(v1.promptVersion()).isEqualTo("v2");
+        assertThat(v1.promptVersion()).isEqualTo("v3");
         assertThat(v1.criteria()).hasSize(6);
         assertThat(jdbc.sql("SELECT count(*) FROM llm_cache WHERE prompt_name = 'draft-role-profile' AND model = 'fake'")
                 .query(Long.class).single()).isPositive();
@@ -157,7 +157,7 @@ class GoalFlowTest {
         String page = http.getForObject("/goals/" + id, String.class);
 
         assertThat(page).contains("B2B sales experience").contains("Save and approve")
-                .contains("The AI assumed:").contains("No region given, so no location criterion.")
+                .contains("The AI assumed. Confirm or correct").contains("No region given, so no location criterion.")
                 .contains("criteria[5].name").doesNotContain("criteria[6].name"); // 6 AI rows, no padding
     }
 

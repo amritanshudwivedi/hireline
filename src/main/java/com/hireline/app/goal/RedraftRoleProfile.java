@@ -1,0 +1,70 @@
+package com.hireline.app.goal;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import org.springframework.stereotype.Service;
+
+import com.hireline.app.InvalidInputException;
+import com.hireline.core.goal.AiDraftStatus;
+import com.hireline.core.goal.HiringGoal;
+import com.hireline.core.port.GoalRepository;
+import com.hireline.core.port.RoleProfileRepository;
+import com.hireline.core.profile.RoleProfile;
+
+/**
+ * The recruiter corrects what the AI assumed, and the AI drafts the profile again with those corrections.
+ * Only a draft can be redrafted: approved versions never change (start a new version first).
+ */
+@Service
+public class RedraftRoleProfile {
+
+    static final int MAX_LINES = 20;
+    static final int MAX_LINE_LENGTH = 300;
+
+    private final GoalRepository goals;
+    private final RoleProfileRepository profiles;
+    private final DraftRoleProfile drafter;
+
+    public RedraftRoleProfile(GoalRepository goals, RoleProfileRepository profiles, DraftRoleProfile drafter) {
+        this.goals = goals;
+        this.profiles = profiles;
+        this.drafter = drafter;
+    }
+
+    /** Returns at once; the goal is DRAFTING until the new draft is in (design rule 5). */
+    public void redraft(long goalId, List<String> corrections) {
+        List<String> lines = corrections == null ? List.of()
+                : corrections.stream().map(String::strip).filter(line -> !line.isEmpty()).distinct().toList();
+        check(lines);
+
+        HiringGoal goal = goals.find(goalId).orElseThrow(() -> new InvalidInputException("No goal " + goalId));
+        if (goal.aiDraftStatus() == AiDraftStatus.DRAFTING) {
+            throw new InvalidInputException("The AI is already drafting this profile.");
+        }
+        RoleProfile latest = profiles.findLatest(goalId)
+                .orElseThrow(() -> new InvalidInputException("This goal has no role profile yet."));
+        if (latest.isApproved()) {
+            throw new InvalidInputException("Version " + latest.version()
+                    + " is approved and cannot change. Start a new version to redraft.");
+        }
+        goals.startRedraft(goalId, lines);
+        drafter.draftInBackground(goalId);
+    }
+
+    private static void check(List<String> lines) {
+        List<String> problems = new ArrayList<>();
+        if (lines.isEmpty()) {
+            problems.add("Add at least one correction or note for the AI.");
+        }
+        if (lines.size() > MAX_LINES) {
+            problems.add("Keep it to " + MAX_LINES + " lines or fewer.");
+        }
+        if (lines.stream().anyMatch(line -> line.length() > MAX_LINE_LENGTH)) {
+            problems.add("Keep each line under " + MAX_LINE_LENGTH + " characters.");
+        }
+        if (!problems.isEmpty()) {
+            throw new InvalidInputException(problems);
+        }
+    }
+}

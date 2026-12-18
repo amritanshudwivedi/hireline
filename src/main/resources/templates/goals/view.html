@@ -17,10 +17,56 @@
     Drafting failed: <span th:text="${goal.aiDraftError()}">error</span>
 </p>
 
-<div th:unless="${goal.aiDraftAssumptions().isEmpty()}" class="assumptions">
-    <b>The AI assumed:</b>
-    <ul><li th:each="a : ${goal.aiDraftAssumptions()}" th:text="${a}">assumption</li></ul>
-    <span class="muted">If any of this is wrong, correct the profile below before approving.</span>
+<!-- Draft: the recruiter confirms or corrects each line, and the AI drafts again with them. -->
+<form th:if="${assumptionsEditable}" method="post" class="assumptions"
+      th:action="@{/goals/{id}/assumptions(id=${goal.id()})}">
+    <b th:if="${goal.recruiterAssumptions().isEmpty()}">The AI assumed. Confirm or correct before approving:</b>
+    <b th:unless="${goal.recruiterAssumptions().isEmpty()}">Your corrections, plus anything new the AI assumed:</b>
+    <ul class="problems" th:unless="${assumptionProblems.isEmpty()}">
+        <li th:each="p : ${assumptionProblems}" th:text="${p}">problem</li>
+    </ul>
+    <div id="assumption-rows">
+        <p th:each="line : ${assumptionLines}">
+            <input name="assumptions" th:value="${line}" size="80" maxlength="300">
+            <button type="button" class="remove-line">Remove</button>
+        </p>
+    </div>
+    <p>
+        <button type="button" id="add-line">+ Add a note</button>
+        <button>Redraft with these</button>
+    </p>
+    <span class="muted">
+        Keep a line to confirm it, change it to correct it, or add what the AI should know.
+        Redrafting replaces the criteria of draft v<span th:text="${profile.version()}">1</span>, including your edits to them.
+    </span>
+    <template id="new-line">
+        <p><input name="assumptions" size="80" maxlength="300"> <button type="button" class="remove-line">Remove</button></p>
+    </template>
+    <script>
+        const lines = document.getElementById('assumption-rows');
+        document.getElementById('add-line').addEventListener('click', () => {
+            lines.insertAdjacentHTML('beforeend', document.getElementById('new-line').innerHTML);
+            lines.lastElementChild.querySelector('input').focus();
+        });
+        lines.addEventListener('click', event => {
+            if (event.target.matches('.remove-line')) {
+                event.target.closest('p').remove();
+            }
+        });
+    </script>
+</form>
+
+<!-- Approved, or the AI is busy: read-only. -->
+<div th:unless="${assumptionsEditable or (goal.aiDraftAssumptions().isEmpty() and goal.recruiterAssumptions().isEmpty())}"
+     class="assumptions">
+    <th:block th:unless="${goal.recruiterAssumptions().isEmpty()}">
+        <b>Your corrections:</b>
+        <ul><li th:each="a : ${goal.recruiterAssumptions()}" th:text="${a}">correction</li></ul>
+    </th:block>
+    <th:block th:unless="${goal.aiDraftAssumptions().isEmpty()}">
+        <b>The AI assumed:</b>
+        <ul><li th:each="a : ${goal.aiDraftAssumptions()}" th:text="${a}">assumption</li></ul>
+    </th:block>
 </div>
 
 <th:block th:if="${profile != null}">
@@ -124,7 +170,8 @@
     </form>
 </th:block>
 
-<section id="candidates" th:if="${goal.aiDraftStatus().name() == 'DONE'}">
+<!-- Shown once any profile exists, so a failed redraft of v2 does not hide v1's candidates. -->
+<section id="candidates" th:if="${profile != null}">
     <h2>Candidates</h2>
     <p th:if="${approvedProfile == null}" class="muted">Approve the role profile to start uploading resumes.</p>
 
