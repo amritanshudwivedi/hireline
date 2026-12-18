@@ -11,17 +11,40 @@
 <p><a href="/goals">← Goals</a></p>
 <h1 th:text="${goal.role()} ?: 'New hiring goal'">Role</h1>
 <p class="muted">Goal as written: “<span th:text="${goal.rawText()}">text</span>”</p>
-<p th:if="${approvedProfile != null}" th:with="jobPath=@{/jobs/{id}(id=${goal.id()})}">
-    Job page (open to candidates):
-    <a th:href="${jobPath}" target="_blank" th:text="${jobPath}">/jobs/1</a>
-    <button type="button" id="copy-job-link" th:attr="data-path=${jobPath}">Copy link</button>
+<div th:if="${approvedProfile != null}" class="job-box"
+     th:with="jobPath=@{/jobs/{id}(id=${goal.id()})}, apps=${goal.applications()}, accepting=${apps.acceptingOn(today)}">
+    <p>
+        Job page:
+        <a th:href="${jobPath}" target="_blank" th:text="${jobPath}">/jobs/1</a>
+        <button type="button" id="copy-job-link" th:attr="data-path=${jobPath}">Copy link</button>
+    </p>
+    <p>
+        Applications:
+        <b th:if="${accepting}" class="ok">open</b><b th:unless="${accepting}" class="problems">closed</b>
+        <span th:if="${accepting and apps.closeOn() != null}" th:text="|until ${apps.closeOn()} (last day to apply)|">until</span>
+        <span th:if="${accepting and apps.closeOn() == null}">with no end date</span>
+        <span th:if="${!apps.open()}">by recruiter</span>
+        <span th:if="${apps.open() and !accepting}" th:text="|: the last day to apply was ${apps.closeOn()}|">date passed</span>
+        <span class="muted" th:if="${apps.changedBy() != null}"
+              th:text="|· changed by ${apps.changedBy()} at ${apps.changedAt()}|">· changed by</span>
+    </p>
+    <ul class="problems" th:unless="${applicationProblems.isEmpty()}">
+        <li th:each="p : ${applicationProblems}" th:text="${p}">problem</li>
+    </ul>
+    <form method="post" th:action="@{/goals/{id}/applications(id=${goal.id()})}">
+        <label>Last day to apply <input type="date" name="closeOn" th:min="${today}"
+               th:value="${accepting ? apps.closeOn() : null}"> <span class="muted">empty = no end date</span></label>
+        <label>Your name <input name="changedBy" required></label>
+        <button name="action" value="open" th:text="${accepting ? 'Save date' : 'Reopen applications'}">Reopen</button>
+        <button th:if="${accepting}" name="action" value="close" formnovalidate>Close applications now</button>
+    </form>
     <script>
         document.getElementById('copy-job-link').addEventListener('click', async event => {
             await navigator.clipboard.writeText(location.origin + event.target.dataset.path);
             event.target.textContent = 'Copied';
         });
     </script>
-</p>
+</div>
 
 <p th:if="${goal.aiDraftStatus().name() == 'DRAFTING'}">The AI is drafting a role profile…</p>
 <p th:if="${goal.aiDraftStatus().name() == 'FAILED'}" class="problems">

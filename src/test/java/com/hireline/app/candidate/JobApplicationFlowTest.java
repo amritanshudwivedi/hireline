@@ -1,12 +1,14 @@
 package com.hireline.app.candidate;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.time.LocalDate;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
@@ -23,7 +25,9 @@ import org.springframework.util.LinkedMultiValueMap;
 import com.hireline.HireLineIntegrationTest;
 import com.hireline.RecordingEmailSender;
 import com.hireline.app.email.SendDueEmails;
+import com.hireline.app.InvalidInputException;
 import com.hireline.app.goal.CreateGoal;
+import com.hireline.app.goal.ManageApplications;
 import com.hireline.app.goal.ReviewRoleProfile;
 import com.hireline.core.candidate.AiFactsStatus;
 import com.hireline.core.candidate.Candidate;
@@ -39,6 +43,7 @@ import com.hireline.core.port.ResumeScoreRepository;
 class JobApplicationFlowTest {
 
     @Autowired CreateGoal createGoal;
+    @Autowired ManageApplications applications;
     @Autowired ReviewRoleProfile review;
     @Autowired GoalRepository goals;
     @Autowired CandidateRepository candidates;
@@ -128,9 +133,45 @@ class JobApplicationFlowTest {
         String list = http.getForObject("/jobs", String.class);
         assertThat(list).contains("href=\"/jobs/" + open + "\"").doesNotContain("href=\"/jobs/" + draft + "\"");
 
-        assertThat(http.getForObject("/goals/" + open, String.class)).contains("Job page (open to candidates)")
+        assertThat(http.getForObject("/goals/" + open, String.class)).contains("Applications:")
                 .contains("href=\"/jobs/" + open + "\"");
-        assertThat(http.getForObject("/goals/" + draft, String.class)).doesNotContain("Job page (open to candidates)");
+        assertThat(http.getForObject("/goals/" + draft, String.class)).doesNotContain("Applications:");
+    }
+
+    @Test
+    void recruiterClosesAndReopensApplicationsWithoutTouchingTheDeadline() throws IOException {
+        long goalId = goal("Hire 3 AEs, open and close", true);
+        LocalDate deadline = goals.find(goalId).orElseThrow().deadline();
+
+        applications.close(goalId, "Alex Recruiter");
+        assertThat(http.getForObject("/jobs", String.class)).doesNotContain("href=\"/jobs/" + goalId + "\"");
+        assertThat(apply(goalId, "Late", "late@example.com", true)).contains("not accepting applications");
+        assertThat(http.getForObject("/goals/" + goalId, String.class)).contains("closed").contains("by recruiter")
+                .contains("Reopen applications").contains("changed by Alex Recruiter");
+
+        // The last day to apply passes: closed without anyone pressing a button.
+        applications.open(goalId, LocalDate.now(), "Alex Recruiter");
+        jdbc.sql("UPDATE hiring_goal SET applications_close_on = current_date - 1 WHERE id = :id").param("id", goalId).update();
+        assertThat(http.getForObject("/jobs", String.class)).doesNotContain("href=\"/jobs/" + goalId + "\"");
+        assertThat(http.getForObject("/goals/" + goalId, String.class)).contains("the last day to apply was");
+
+        // Reopen with a new last day; a past date is refused.
+        assertThatThrownBy(() -> applications.open(goalId, LocalDate.now().minusDays(1), "Alex Recruiter"))
+                .isInstanceOf(InvalidInputException.class).hasMessageContaining("today or a later date");
+        applications.open(goalId, LocalDate.now().plusDays(14), "Alex Recruiter");
+        assertThat(http.getForObject("/jobs", String.class)).contains("href=\"/jobs/" + goalId + "\"");
+        assertThat(apply(goalId, "On time", "ontime@example.com", true)).contains("Thank you for applying");
+
+        assertThat(goals.find(goalId).orElseThrow().deadline()).isEqualTo(deadline); // the goal itself never moved
+    }
+
+    @Test
+    void openOrCloseNeedsAName() {
+        long goalId = goal("Hire 3 AEs, name needed", true);
+        var form = new LinkedMultiValueMap<String, String>();
+        form.add("action", "close");
+        assertThat(http.postForObject("/goals/" + goalId + "/applications", form, String.class)).contains("Enter your name.");
+        assertThat(goals.find(goalId).orElseThrow().applications().open()).isTrue();
     }
 
     private long goal(String text, boolean approve) {

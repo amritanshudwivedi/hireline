@@ -1,5 +1,6 @@
 package com.hireline.adapter.web;
 
+import java.time.LocalDate;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -18,6 +19,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import com.hireline.app.InvalidInputException;
 import com.hireline.app.goal.CreateGoal;
+import com.hireline.app.goal.ManageApplications;
 import com.hireline.app.goal.RedraftRoleProfile;
 import com.hireline.app.goal.ReviewRoleProfile;
 import com.hireline.core.goal.AiDraftStatus;
@@ -39,12 +41,15 @@ class GoalController {
     private final CreateGoal createGoal;
     private final ReviewRoleProfile review;
     private final RedraftRoleProfile redraft;
+    private final ManageApplications applications;
     private final GoalRepository goals;
     private final RoleProfileRepository profiles;
     private final CandidateRepository candidates;
 
     GoalController(CreateGoal createGoal, ReviewRoleProfile review, RedraftRoleProfile redraft,
-                   GoalRepository goals, RoleProfileRepository profiles, CandidateRepository candidates) {
+                   ManageApplications applications, GoalRepository goals, RoleProfileRepository profiles,
+                   CandidateRepository candidates) {
+        this.applications = applications;
         this.createGoal = createGoal;
         this.review = review;
         this.redraft = redraft;
@@ -91,6 +96,28 @@ class GoalController {
         ProfileForm form = isEditable(goal, profile) ? ProfileForm.from(goal, profile) : null;
         addCandidates(id, page, model);
         return render(goal, profile, form, List.of(), null, model);
+    }
+
+    /** Open or reopen applications (optional last day), or close them now. */
+    @PostMapping("/goals/{id}/applications")
+    String applications(@PathVariable long id, @RequestParam String action,
+                        @RequestParam(required = false) LocalDate closeOn,
+                        @RequestParam(required = false) String changedBy, Model model) {
+        try {
+            if ("close".equals(action)) {
+                applications.close(id, changedBy);
+            } else {
+                applications.open(id, closeOn, changedBy);
+            }
+            return "redirect:/goals/" + id;
+        } catch (InvalidInputException e) {
+            HiringGoal goal = goal(id);
+            RoleProfile profile = profiles.findLatest(id).orElse(null);
+            model.addAttribute("applicationProblems", e.problems());
+            addCandidates(id, 1, model);
+            return render(goal, profile, isEditable(goal, profile) ? ProfileForm.from(goal, profile) : null,
+                    List.of(), null, model);
+        }
     }
 
     /** The recruiter's corrections to the AI's assumptions; the AI then drafts the profile again. */
@@ -157,6 +184,10 @@ class GoalController {
         model.addAttribute("assumptionsEditable", form != null);
         if (!model.containsAttribute("assumptionLines")) {
             model.addAttribute("assumptionLines", startingLines(goal));
+        }
+        model.addAttribute("today", LocalDate.now());
+        if (!model.containsAttribute("applicationProblems")) {
+            model.addAttribute("applicationProblems", List.of());
         }
         if (!model.containsAttribute("assumptionProblems")) {
             model.addAttribute("assumptionProblems", List.of());

@@ -1,6 +1,7 @@
 package com.hireline.adapter.web;
 
 import java.io.IOException;
+import java.time.LocalDate;
 import java.util.List;
 
 import org.springframework.http.HttpStatus;
@@ -43,7 +44,7 @@ class JobController {
     /** Every open job, for candidates. */
     @GetMapping("/jobs")
     String list(Model model) {
-        model.addAttribute("jobs", goals.findOpen());
+        model.addAttribute("jobs", goals.findOpen(LocalDate.now()));
         return "jobs/list";
     }
 
@@ -90,6 +91,7 @@ class JobController {
 
     private String render(long goalId, String name, String email, List<String> problems, Model model) {
         model.addAttribute("goal", goal(goalId));
+        model.addAttribute("open", applyForJob.isOpen(goalId));
         model.addAttribute("profile", profiles.findLatestApproved(goalId).orElse(null));
         model.addAttribute("name", name);
         model.addAttribute("email", email);

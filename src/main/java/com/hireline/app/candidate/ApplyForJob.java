@@ -1,6 +1,7 @@
 package com.hireline.app.candidate;
 
 import java.time.Duration;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -71,9 +72,13 @@ public class ApplyForJob {
         this.thankYouDelay = thankYouDelay;
     }
 
-    /** Open while the goal has an approved profile: nobody applies to a bar no recruiter has approved. */
+    /**
+     * Open when the goal has an approved profile (nobody applies to a bar no recruiter has approved)
+     * and the recruiter has applications open on this day.
+     */
     public boolean isOpen(long goalId) {
-        return profiles.findLatestApproved(goalId).isPresent();
+        return profiles.findLatestApproved(goalId).isPresent()
+                && goals.find(goalId).map(goal -> goal.applications().acceptingOn(LocalDate.now())).orElse(false);
     }
 
     public void apply(long goalId, Application application) {

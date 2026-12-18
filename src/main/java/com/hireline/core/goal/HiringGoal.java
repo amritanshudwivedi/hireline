@@ -10,6 +10,7 @@ import java.util.List;
  *
  * @param aiDraftAssumptions    gaps the AI filled in its latest draft, shown to the recruiter
  * @param recruiterAssumptions the recruiter's corrections, sent to the AI on a redraft; empty if none
+ * @param applications         whether the job page takes applications
  */
 public record HiringGoal(
         long id,
@@ -21,6 +22,7 @@ public record HiringGoal(
         String aiDraftError,
         List<String> aiDraftAssumptions,
         List<String> recruiterAssumptions,
+        Applications applications,
         Instant createdAt) {
 
     public HiringGoal {

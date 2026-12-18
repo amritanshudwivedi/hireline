@@ -16,6 +16,7 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import com.hireline.core.goal.AiDraftStatus;
+import com.hireline.core.goal.Applications;
 import com.hireline.core.goal.HiringGoal;
 import com.hireline.core.port.GoalRepository;
 
@@ -58,14 +59,32 @@ class JdbcGoalRepository implements GoalRepository {
     }
 
     @Override
-    public List<HiringGoal> findOpen() {
+    public List<HiringGoal> findOpen(LocalDate today) {
         return jdbc.sql("""
                 SELECT * FROM hiring_goal g
                 WHERE EXISTS (SELECT 1 FROM role_profile p WHERE p.goal_id = g.id AND p.approved_at IS NOT NULL)
+                  AND g.applications_open
+                  AND (g.applications_close_on IS NULL OR g.applications_close_on >= :today)
                 ORDER BY g.created_at DESC, g.id DESC
                 """)
+                .param("today", today, Types.DATE)
                 .query(this::map)
                 .list();
+    }
+
+    @Override
+    public void setApplications(long id, boolean open, LocalDate closeOn, String changedBy) {
+        jdbc.sql("""
+                UPDATE hiring_goal
+                SET applications_open = :open, applications_close_on = :closeOn,
+                    applications_changed_by = :changedBy, applications_changed_at = now()
+                WHERE id = :id
+                """)
+                .param("id", id)
+                .param("open", open)
+                .param("closeOn", closeOn, Types.DATE)
+                .param("changedBy", changedBy)
+                .update();
     }
 
     @Override
@@ -146,6 +165,12 @@ class JdbcGoalRepository implements GoalRepository {
                 rs.getString("ai_draft_error"),
                 fromJson(rs.getString("ai_draft_assumptions")),
                 fromJson(rs.getString("recruiter_assumptions")),
+                new Applications(
+                        rs.getBoolean("applications_open"),
+                        rs.getObject("applications_close_on", LocalDate.class),
+                        rs.getString("applications_changed_by"),
+                        rs.getObject("applications_changed_at", OffsetDateTime.class) == null ? null
+                                : rs.getObject("applications_changed_at", OffsetDateTime.class).toInstant()),
                 rs.getObject("created_at", OffsetDateTime.class).toInstant());
     }
 }

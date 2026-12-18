@@ -9,9 +9,9 @@
 <p><a href="/jobs">← All jobs</a></p>
 <h1 th:text="${goal.role()} ?: 'Job'">Account Executive</h1>
 
-<p th:if="${profile == null}" class="muted">This job is not accepting applications right now.</p>
+<p th:unless="${open}" class="muted">This job is not accepting applications right now.</p>
 
-<th:block th:if="${profile != null}">
+<th:block th:if="${open}">
     <h2>What we look for</h2>
     <p><b>Must have</b></p>
     <ul><li th:each="c : ${profile.criteria()}" th:if="${c.importance().name() == 'MUST'}" th:text="${c.name()}">x</li></ul>
