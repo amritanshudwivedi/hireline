@@ -123,7 +123,17 @@ Candidate communication (added; built in this order, one step at a time):
 5. Stage rules, recruiter override with reason
 6. Dashboard: hires vs goal + gap alert with "lower the bar" suggestion
 
-P1 (only if 1 to 6 are done): budget-aware resume unlocking; AI notes from a pasted interview transcript.
+P1 (only if 1 to 6 are done): budget-aware resume unlocking; AI notes from a pasted interview transcript;
+company context from uploaded docs (see below).
+
+### P1: Company context from uploaded docs
+- Company docs are global, not per goal. Admin uploads company docs (PDF, DOCX, TXT) once. Extract text with Tika (reuse the ResumeTextExtractor port).
+- One LLM call (versioned prompt file, cached by input hash, with a FakeLlmClient answer) turns them into a short company_context: product sold, customer type, deal size, region, values. Store it as a versioned row with prompt_version and model. New uploads create a new version; old versions are kept.
+- Optional team doc per hiring goal (e.g. "Sales North team, SMB deals"), summarized the same way into team_context on the goal.
+- Each hiring goal saves the company_context version it used, the same way resume_score saves profile_version, for the audit trail.
+- Feed company_context + team_context into the role-profile drafting prompt and the round-1 interview prompt, so criteria and role-play questions match the real company.
+- Values may only add nice-to-have criteria as suggestions the recruiter approves. Never a hard reject.
+- No RAG, no vector store: docs are small, so a summary in the prompt is enough. RAG stays future work for large doc sets.
 
 ## Out of scope (mention as future work)
 
