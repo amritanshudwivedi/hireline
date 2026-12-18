@@ -12,6 +12,7 @@ import java.util.Optional;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
+import com.hireline.core.candidate.Stage;
 import com.hireline.core.email.EmailKind;
 import com.hireline.core.email.EmailMessage;
 import com.hireline.core.email.EmailStatus;
@@ -27,15 +28,17 @@ class JdbcEmailOutbox implements EmailOutbox {
     }
 
     @Override
-    public EmailMessage queue(long candidateId, EmailKind kind, String toAddress, String subject, String body,
-                              Duration delay) {
+    public EmailMessage queue(long candidateId, EmailKind kind, Stage forStage, String toAddress, String subject,
+                              String body, Duration delay) {
         return jdbc.sql("""
-                INSERT INTO email_message (candidate_id, kind, to_address, subject, body, send_after)
-                VALUES (:candidateId, :kind, :to, :subject, :body, now() + make_interval(secs => :delaySeconds))
+                INSERT INTO email_message (candidate_id, kind, for_stage, to_address, subject, body, send_after)
+                VALUES (:candidateId, :kind, :forStage, :to, :subject, :body,
+                        now() + make_interval(secs => :delaySeconds))
                 RETURNING *
                 """)
                 .param("candidateId", candidateId)
                 .param("kind", kind.name())
+                .param("forStage", forStage == null ? null : forStage.name())
                 .param("to", toAddress)
                 .param("subject", subject)
                 .param("body", body)
@@ -107,14 +110,20 @@ class JdbcEmailOutbox implements EmailOutbox {
     }
 
     @Override
-    public boolean requeueFailed(long candidateId, long emailId) {
+    public boolean requeueFailed(long candidateId, long emailId, Stage candidateStillIn) {
         return jdbc.sql("""
                 UPDATE email_message
                 SET status = 'QUEUED', attempts = 0, last_error = NULL, send_after = now()
                 WHERE id = :id AND candidate_id = :candidateId AND status = 'FAILED'
+                  AND (CAST(:stage AS text) IS NULL
+                       OR (:stage = (SELECT stage FROM candidate WHERE id = :candidateId FOR SHARE)
+                           AND NOT EXISTS (SELECT 1 FROM email_message newer
+                                           WHERE newer.candidate_id = :candidateId AND newer.kind = email_message.kind
+                                             AND newer.id > email_message.id)))
                 """)
                 .param("id", emailId)
                 .param("candidateId", candidateId)
+                .param("stage", candidateStillIn == null ? null : candidateStillIn.name())
                 .update() == 1;
     }
 
@@ -139,7 +148,8 @@ class JdbcEmailOutbox implements EmailOutbox {
                 rs.getInt("attempts"),
                 rs.getString("last_error"),
                 rs.getString("delivered_to"),
-                instant(rs, "sent_at"));
+                instant(rs, "sent_at"),
+                rs.getString("for_stage") == null ? null : Stage.valueOf(rs.getString("for_stage")));
     }
 
     private static Instant instant(ResultSet rs, String column) throws SQLException {

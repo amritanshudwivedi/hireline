@@ -8,6 +8,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
+import com.hireline.core.candidate.Stage;
 import com.hireline.core.email.EmailKind;
 import com.hireline.core.email.EmailMessage;
 import com.hireline.core.email.EmailTemplate;
@@ -29,13 +30,14 @@ public class QueueEmail {
     }
 
     /** Empty if the candidate has no email address: nothing to send, and that is not an error. */
-    public Optional<EmailMessage> queue(long candidateId, String toAddress, EmailKind kind,
+    /** @param forStage the stage a stage email is for; null for others */
+    public Optional<EmailMessage> queue(long candidateId, String toAddress, EmailKind kind, Stage forStage,
                                         Map<String, String> values, Duration delay) {
         if (toAddress == null || toAddress.isBlank()) {
             log.info("Candidate {} has no email address; {} email not queued", candidateId, kind);
             return Optional.empty();
         }
         EmailTemplate.Rendered email = templates.load(kind).render(values);
-        return Optional.of(outbox.queue(candidateId, kind, toAddress.strip(), email.subject(), email.body(), delay));
+        return Optional.of(outbox.queue(candidateId, kind, forStage, toAddress.strip(), email.subject(), email.body(), delay));
     }
 }

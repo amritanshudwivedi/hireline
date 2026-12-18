@@ -156,7 +156,7 @@ class EmailOutboxTest {
     void redirectSendsToOneAddressWithATagPerCandidateAndSaysWhoItWasFor() {
         MailRouting routing = new MailRouting("HireLine <jobs@hireline.local>", "me@example.com", false);
         EmailMessage message = new EmailMessage(1, 21, EmailKind.THANK_YOU, "asha@example.com", "Thanks", "Hi Asha",
-                EmailStatus.QUEUED, Instant.now(), 0, null, null, null);
+                EmailStatus.QUEUED, Instant.now(), 0, null, null, null, null);
 
         OutgoingEmail routed = routing.route(message);
 
@@ -169,7 +169,7 @@ class EmailOutboxTest {
     @Test
     void candidateWithoutEmailGetsNothingQueued() {
         long candidate = candidate(null);
-        assertThat(queueEmail.queue(candidate, null, EmailKind.THANK_YOU, values(), Duration.ZERO)).isEmpty();
+        assertThat(queueEmail.queue(candidate, null, EmailKind.THANK_YOU, null, values(), Duration.ZERO)).isEmpty();
     }
 
     @Test
@@ -187,7 +187,7 @@ class EmailOutboxTest {
     }
 
     private EmailMessage queue(long candidate, String to, Duration delay) {
-        return queueEmail.queue(candidate, to, EmailKind.THANK_YOU, values(), delay).orElseThrow();
+        return queueEmail.queue(candidate, to, EmailKind.THANK_YOU, null, values(), delay).orElseThrow();
     }
 
     private static Map<String, String> values() {

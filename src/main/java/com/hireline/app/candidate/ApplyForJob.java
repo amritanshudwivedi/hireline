@@ -105,7 +105,7 @@ public class ApplyForJob {
         Candidate candidate = tx.execute(status -> {
             Candidate created = candidates.create(goalId, name, email, storedFile, text, CandidateSource.APPLIED);
             stageEvents.record(StageEvent.entry(created.id(), Actor.CANDIDATE, "Applied via job page"));
-            queueEmail.queue(created.id(), email, EmailKind.THANK_YOU, Map.of(
+            queueEmail.queue(created.id(), email, EmailKind.THANK_YOU, null, Map.of(
                     "name", name,
                     "role", goal.role(),
                     "deleteLink", publicBaseUrl + "/privacy/" + created.accessToken()), thankYouDelay);

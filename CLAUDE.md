@@ -9,6 +9,12 @@ so clarity and explainable decisions matter more than feature count.
 ## How we work
 
 - One phase at a time. Do only the phase I ask for, then stop.
+- Never commit directly to main. Each phase or fix gets its own branch (e.g. `feature/phase-6-dashboard`,
+  `fix/stale-stage-email`) and a pull request on GitHub.
+- Before opening the PR, run /code-review and the `tester` agent.
+- The PR description says what changed, why, how it was tested (unit test count, tester agent result),
+  and any known limits.
+- Never merge a PR yourself. I review and merge.
 - Before writing code for a phase, give me a short plan (files, classes, tables touched). Wait for my OK.
 - Keep changes small enough for me to review every line. No large generated files.
 - Every phase ends with tests passing and the app running.
@@ -70,14 +76,17 @@ Rule: core never imports from adapter or Spring. Dependencies point inward.
     unless a real mail provider is configured through environment variables. Every email has a
     "delete my data" link. The outbox is the durable queue: when the mail server is down, the run stops
     and emails wait, retried for about two days (1m … 24h) before FAILED; a refused address fails at once;
-    a recruiter can send a FAILED email again. The database clock decides when an email is due.
+    a recruiter can send a FAILED email again. A stage email (invite, next round, rejection) goes again only if
+    the candidate is still in the stage it was for (`email_message.for_stage`), it is the newest email of its kind
+    for them, and, for an invite, their latest interview is still open; otherwise a short message says why.
+    The database clock decides when an email is due.
     A mail outage never marks the app unhealthy.
     Redirect (MAIL_REDIRECT_TO) sends every email to one address with a +tag per candidate (you+c21@...);
     a real mail server needs it unless real recipients are allowed on purpose, and the demo profile never allows them.
     Credentials (MAIL_PASSWORD) come from the environment only. Test addresses use example.com.
     Stage emails: "next round" on moves into a human round (after 15 min), a rejection without the reason
     (after 24 h) only to people who applied or reached round 1; none for OFFER/HIRED. Every move cancels the
-    candidate's unsent stage emails; undoing a reject sends none. The candidate page can cancel any unsent email. Profile "demo": both 30 s.
+    candidate's unsent stage emails (invite included); undoing a reject sends none. The candidate page can cancel any unsent email. Profile "demo": both 30 s.
 
 ## Tables
 
@@ -107,8 +116,8 @@ Rule: core never imports from adapter or Spring. Dependencies point inward.
    recommendation (the AI interview's, when it applied), overrides_recommendation, interviewer_id,
    source (MANUAL now, AGENT in Phase 7; NULL on older rows)
 8. `llm_cache`: hash of (prompt, version, model, input) → validated answer
-9. `email_message`: candidate_id, kind (THANK_YOU, INTERVIEW_INVITE, NEXT_ROUND, REJECTION), to, subject, body,
-   status, send_after, sent_at
+9. `email_message`: candidate_id, kind (THANK_YOU, INTERVIEW_INVITE, NEXT_ROUND, REJECTION), for_stage (the stage
+   a stage email was for; NULL for THANK_YOU), to, subject, body, status, send_after, sent_at
 10. `interviewer`: name, role, skills (text), active. Shared by every goal; seeded with 6 made-up people.
 
 ## Stages (state machine)
