@@ -48,6 +48,11 @@ public final class ProfileRules {
                 problems.add("'" + c.name() + "' is listed twice.");
             }
         }
+        if (draft.roundPlan() == null) {
+            problems.add("Add a round plan.");
+        } else {
+            problems.addAll(draft.roundPlan().problems());
+        }
         return problems;
     }
 }

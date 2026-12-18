@@ -9,7 +9,8 @@ import com.hireline.core.goal.HiringGoal;
 public interface GoalRepository {
 
     /** Saves a new goal in DRAFTING state. */
-    HiringGoal create(String rawText);
+    /** @param plannedRounds how many interview rounds the AI should draft */
+    HiringGoal create(String rawText, int plannedRounds);
 
     Optional<HiringGoal> find(long id);
 

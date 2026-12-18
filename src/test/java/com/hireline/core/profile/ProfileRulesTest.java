@@ -15,18 +15,18 @@ class ProfileRulesTest {
 
     @Test
     void acceptsAValidProfile() {
-        assertThat(ProfileRules.check(new ProfileDraft("SDR", 20, null, List.of(B2B, CRM)))).isEmpty();
+        assertThat(ProfileRules.check(new ProfileDraft("SDR", 20, null, List.of(B2B, CRM), DefaultRoundPlan.PLAN))).isEmpty();
     }
 
     @Test
     void requiresRoleTargetAndCriteria() {
-        assertThat(ProfileRules.check(new ProfileDraft(" ", 0, null, List.of())))
+        assertThat(ProfileRules.check(new ProfileDraft(" ", 0, null, List.of(), DefaultRoundPlan.PLAN)))
                 .containsExactly("Role is required.", "Target hires must be at least 1.", "Add at least one criterion.");
     }
 
     @Test
     void requiresAtLeastOneMustHave() {
-        assertThat(ProfileRules.check(new ProfileDraft("SDR", 20, null, List.of(CRM))))
+        assertThat(ProfileRules.check(new ProfileDraft("SDR", 20, null, List.of(CRM), DefaultRoundPlan.PLAN)))
                 .containsExactly("At least one criterion must be a must-have.");
     }
 
@@ -36,7 +36,7 @@ class ProfileRulesTest {
                 B2B,
                 new Criterion("", NICE, 5, ""),
                 new Criterion("Cold calling", NICE, 11, ""),
-                new Criterion("b2b SALES", NICE, 3, ""))));
+                new Criterion("b2b SALES", NICE, 3, "")), DefaultRoundPlan.PLAN));
 
         assertThat(problems).containsExactly(
                 "Criterion 2 needs a name.",

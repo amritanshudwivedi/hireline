@@ -36,9 +36,10 @@ class JdbcGoalRepository implements GoalRepository {
     }
 
     @Override
-    public HiringGoal create(String rawText) {
-        return jdbc.sql("INSERT INTO hiring_goal (raw_text) VALUES (:rawText) RETURNING *")
+    public HiringGoal create(String rawText, int plannedRounds) {
+        return jdbc.sql("INSERT INTO hiring_goal (raw_text, planned_rounds) VALUES (:rawText, :rounds) RETURNING *")
                 .param("rawText", rawText)
+                .param("rounds", plannedRounds)
                 .query(this::map)
                 .single();
     }
@@ -181,6 +182,7 @@ class JdbcGoalRepository implements GoalRepository {
                         rs.getString("applications_changed_by"),
                         rs.getObject("applications_changed_at", OffsetDateTime.class) == null ? null
                                 : rs.getObject("applications_changed_at", OffsetDateTime.class).toInstant()),
+                rs.getInt("planned_rounds"),
                 rs.getObject("created_at", OffsetDateTime.class).toInstant());
     }
 }

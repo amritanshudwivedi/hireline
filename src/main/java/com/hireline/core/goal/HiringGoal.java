@@ -23,6 +23,7 @@ public record HiringGoal(
         List<String> aiDraftAssumptions,
         List<String> recruiterAssumptions,
         Applications applications,
+        int plannedRounds,
         Instant createdAt) {
 
     public HiringGoal {

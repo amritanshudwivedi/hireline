@@ -22,6 +22,7 @@ import com.hireline.core.goal.HiringGoal;
 import com.hireline.core.port.GoalRepository;
 import com.hireline.core.port.RoleProfileRepository;
 import com.hireline.core.profile.Criterion;
+import com.hireline.core.profile.DefaultRoundPlan;
 import com.hireline.core.profile.Importance;
 import com.hireline.core.profile.ProfileDraft;
 import com.hireline.core.profile.RoleProfile;
@@ -50,14 +51,14 @@ class GoalFlowTest {
         assertThat(v1.version()).isEqualTo(1);
         assertThat(v1.isApproved()).isFalse();
         assertThat(v1.model()).isEqualTo("fake");
-        assertThat(v1.promptVersion()).isEqualTo("v3");
+        assertThat(v1.promptVersion()).isEqualTo("v5");
         assertThat(v1.criteria()).hasSize(6);
         assertThat(jdbc.sql("SELECT count(*) FROM llm_cache WHERE prompt_name = 'draft-role-profile' AND model = 'fake'")
                 .query(Long.class).single()).isPositive();
 
         // Recruiter lowers the target and drops the last criterion, then approves.
         List<Criterion> edited = v1.criteria().subList(0, 5);
-        review.saveDraft(id, new ProfileDraft("SDR", 15, LocalDate.of(2027, 4, 30), edited));
+        review.saveDraft(id, new ProfileDraft("SDR", 15, LocalDate.of(2027, 4, 30), edited, v1.roundPlan()));
         review.approve(id, "Alex Recruiter");
 
         RoleProfile approved = profiles.findLatest(id).orElseThrow();
@@ -66,7 +67,7 @@ class GoalFlowTest {
         assertThat(goals.find(id).orElseThrow().targetHires()).isEqualTo(15);
 
         // Approved versions never change.
-        assertThatThrownBy(() -> review.saveDraft(id, new ProfileDraft("SDR", 15, null, edited)))
+        assertThatThrownBy(() -> review.saveDraft(id, new ProfileDraft("SDR", 15, null, edited, v1.roundPlan())))
                 .isInstanceOf(InvalidInputException.class)
                 .hasMessageContaining("approved");
 
@@ -83,7 +84,7 @@ class GoalFlowTest {
         long id = createdAndDrafted("Hire 5 account executives");
 
         assertThatThrownBy(() -> review.saveDraft(id, new ProfileDraft("", 5, null,
-                List.of(new Criterion("CRM", Importance.NICE, 12, "")))))
+                List.of(new Criterion("CRM", Importance.NICE, 12, "")), DefaultRoundPlan.PLAN)))
                 .isInstanceOf(InvalidInputException.class)
                 .satisfies(e -> assertThat(((InvalidInputException) e).problems()).hasSize(3));
     }
@@ -113,6 +114,7 @@ class GoalFlowTest {
         form.add("criteria[2].weight", "3");
         form.add("criteria[3].name", "");            // added but left empty: skipped
         form.add("criteria[3].importance", "NICE");
+        addRounds(form);
         form.add("action", "approve");
         form.add("approvedBy", "Alex Recruiter");
 
@@ -142,6 +144,7 @@ class GoalFlowTest {
         form.add("criteria[1].name", "");
         form.add("criteria[1].importance", "NICE");
         form.add("criteria[1].weight", "5");
+        addRounds(form);
         form.add("action", "save");
 
         String page = http.postForObject("/goals/" + id + "/profile", form, String.class);
@@ -184,5 +187,16 @@ class GoalFlowTest {
         await().atMost(Duration.ofSeconds(10))
                 .until(() -> goals.find(id).orElseThrow().aiDraftStatus() == AiDraftStatus.DONE);
         return id;
+    }
+
+    /** A valid 3-round plan as the form posts it: round 1 (the AI interview) sends only its name. */
+    static void addRounds(LinkedMultiValueMap<String, String> form) {
+        form.add("rounds[0].name", "AI sales role-play");
+        form.add("rounds[1].name", "Deal review");
+        form.add("rounds[1].ownerRole", "Sales manager");
+        form.add("rounds[1].checks", "A mock deal end to end");
+        form.add("rounds[2].name", "Final round");
+        form.add("rounds[2].ownerRole", "Regional head");
+        form.add("rounds[2].checks", "Territory judgement and the hiring decision");
     }
 }

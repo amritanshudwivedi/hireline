@@ -71,9 +71,13 @@ Rule: core never imports from adapter or Spring. Dependencies point inward.
 
 ## Tables
 
-1. `hiring_goal`: role, target_hires, deadline, raw_text, AI draft status and assumptions, recruiter corrections
+1. `hiring_goal`: role, target_hires, deadline, raw_text, AI draft status and assumptions, recruiter corrections,
+   planned_rounds (asked on the new-goal form, 3 to 7, default 3; the AI drafts exactly that many rounds)
 2. `role_profile`: goal_id, version, criteria (JSON: name, must/nice, weight), approved_by, approved_at.
    Approved versions never change; editing starts a new version. One draft per goal.
+   round_plan (JSON, 3 to 7 rounds: name, owner AI/HUMAN, owner role, what it checks): drafted by the AI with the
+   criteria, edited and approved with them. Round 1 is the AI interview and its "what it checks" is written by code
+   from the interview rubric. NULL on versions approved before round plans: code uses DefaultRoundPlan (4 rounds).
 3. `candidate`: goal_id, name, email, resume_file, resume_text, stage, AI reading status,
    source (UPLOAD/APPLIED), access_token (the private "delete my data" link)
 4. `resume_fact`: candidate_id, criterion, match (YES/PARTIAL/NO), value, evidence_quote, quote_verified,
@@ -133,7 +137,16 @@ Candidate communication (added; built in this order, one step at a time):
    Fixed, versioned rubric file; code picks the stage, the AI only plays the buyer. Code limits: 10 candidate
    messages or 20 minutes, one message at a time, links expire after 7 days. Security layers and the
    red-team results: `docs/red-team-phase4.md`. No stage moves yet (Phase 5).
-5. Stage rules, recruiter override with reason
+5. Stage rules, recruiter override with reason. Built in two parts:
+   - ✓ 5a. Round plan drafted with the role profile (prompt draft-role-profile v5), edited and approved with it.
+     The recruiter picks the number of rounds when creating the goal; the page stops adding rounds at 7.
+   - 5b. Stages follow the candidate's round plan; recruiter moves with reason or round notes; interviewers.
+   - 5c. Interview per role: code owns a generic skeleton (OPENING, EXPLORE, CHALLENGE_1, CHALLENGE_2, CLOSE;
+     Finish after CHALLENGE_1). The AI drafts an interview spec with the round plan (scenario, persona, 3 to 5
+     skills from the profile incl. must-haves, what each part covers, two challenges, fallback lines); code
+     validates it, the recruiter approves it, versioned with the profile. The sales rubric is the default spec
+     (NULL spec on old profiles = default). Quote check, manipulation flag, "not reached", canary and limits stay.
+     Red-team re-run plus 2 attempts on a non-sales spec.
 6. Dashboard: hires vs goal + gap alert with "lower the bar" suggestion.
    Also a "hours saved" meter: resumes read and interviews run by the AI, each times a fixed number of
    minutes (set in config), shown as "AI saved the recruiter X hours". This matches PeopleStrong's message
@@ -142,6 +155,7 @@ Candidate communication (added; built in this order, one step at a time):
 P1 (only if 1 to 6 are done): budget-aware resume unlocking; AI notes from a pasted interview transcript;
 a "Why did the AI decide this?" page per candidate (each AI step with its evidence quotes, prompt_version,
 model, and who approved it; built from data we already store, no new AI calls);
+an AI-drafted interview theme approved by the recruiter (see below);
 company context from uploaded docs (see below).
 
 ### P1: Company context from uploaded docs
@@ -152,6 +166,14 @@ company context from uploaded docs (see below).
 - Feed company_context + team_context into the role-profile drafting prompt and the round-1 interview prompt, so criteria and role-play questions match the real company.
 - Values may only add nice-to-have criteria as suggestions the recruiter approves. Never a hard reject.
 - No RAG, no vector store: docs are small, so a summary in the prompt is enough. RAG stays future work for large doc sets.
+
+### P1: AI-drafted interview theme
+- Builds on the 5c interview spec, which the AI already drafts per role.
+- The AI drafts the role-play theme (product, buyer, objections) from the goal plus company_context and team_context.
+- The recruiter edits and approves it. Versioned like the role profile: approved versions never change, editing
+  starts a new version, and each interview records the theme version it used.
+- The code-owned skeleton and scoring rule stay fixed, and the skills stay those of the approved spec,
+  so candidates on the same spec version stay comparable.
 
 ## Out of scope (mention as future work)
 

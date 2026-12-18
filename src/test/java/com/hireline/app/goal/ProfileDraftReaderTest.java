@@ -13,14 +13,31 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.hireline.app.llm.InvalidLlmOutputException;
 import com.hireline.core.profile.Criterion;
 import com.hireline.core.profile.ProfileDraft;
+import com.hireline.core.profile.Round;
+import com.hireline.core.profile.RoundOwner;
+import com.hireline.core.profile.RoundPlan;
 
 class ProfileDraftReaderTest {
 
     private final ObjectMapper json = new ObjectMapper();
     private final ProfileDraftReader reader = new ProfileDraftReader();
 
+    static final String PLAN = """
+            [{"name": "AI sales role-play", "owner": "AI", "checks": ""},
+             {"name": "Deal review", "owner": "human", "owner_role": "Sales manager", "checks": "A mock deal"},
+             {"name": "Final round", "owner": "HUMAN", "role": "Regional head", "what_it_checks": "The decision"}]""";
+
     private ProfileDraft read(String text) throws Exception {
-        return reader.read(json.readTree(text)).profile();
+        return reader.read(json.readTree(withPlan(text))).profile();
+    }
+
+    /** These tests are about other fields: give each answer a valid round plan unless it has one. */
+    private static String withPlan(String text) {
+        if (text.contains("round_plan")) {
+            return text;
+        }
+        String body = text.strip();
+        return body.substring(0, body.length() - 1) + ", \"round_plan\": " + PLAN + "}";
     }
 
     @Test
@@ -58,15 +75,15 @@ class ProfileDraftReaderTest {
 
     @Test
     void readsAssumptionsAndTreatsThemAsOptional() throws Exception {
-        AiProfileDraft withAssumptions = reader.read(json.readTree("""
+        AiProfileDraft withAssumptions = reader.read(json.readTree(withPlan("""
                 {"role": "SDR", "target_hires": 1,
                  "criteria": [{"name": "B2B sales", "importance": "MUST", "weight": 8}],
                  "assumptions": ["No number of hires given, so 1.", "  "]}
-                """));
-        AiProfileDraft without = reader.read(json.readTree("""
+                """)));
+        AiProfileDraft without = reader.read(json.readTree(withPlan("""
                 {"role": "SDR", "target_hires": 1,
                  "criteria": [{"name": "B2B sales", "importance": "MUST", "weight": 8}]}
-                """));
+                """)));
 
         assertThat(withAssumptions.assumptions()).containsExactly("No number of hires given, so 1.");
         assertThat(without.assumptions()).isEmpty();
@@ -101,6 +118,39 @@ class ProfileDraftReaderTest {
                 """))
                 .isInstanceOf(InvalidLlmOutputException.class)
                 .hasMessageContaining("must-have");
+    }
+
+    @Test
+    void readsTheRoundPlanWithCommonSlips() throws Exception {
+        RoundPlan plan = read("{\"role\": \"SDR\", \"target_hires\": 1, \"criteria\": "
+                + "[{\"name\": \"B2B sales\", \"importance\": \"MUST\", \"weight\": 8}]}").roundPlan();
+
+        assertThat(plan.rounds()).extracting(Round::owner).containsExactly(RoundOwner.AI, RoundOwner.HUMAN, RoundOwner.HUMAN);
+        assertThat(plan.round(2).ownerRole()).isEqualTo("Sales manager");
+        assertThat(plan.round(3)).isEqualTo(new Round("Final round", RoundOwner.HUMAN, "Regional head", "The decision"));
+    }
+
+    @Test
+    void rejectsAPlanThatBreaksTheRules() {
+        String criteria = "\"criteria\": [{\"name\": \"B2B sales\", \"importance\": \"MUST\", \"weight\": 8}]";
+        assertThatThrownBy(() -> read("{\"role\": \"SDR\", \"target_hires\": 1, " + criteria + ", \"round_plan\": "
+                + "[{\"name\": \"Phone screen\", \"owner\": \"HUMAN\", \"owner_role\": \"Recruiter\", \"checks\": \"Basics\"},"
+                + " {\"name\": \"AI role-play\", \"owner\": \"AI\"}]}"))
+                .isInstanceOf(InvalidLlmOutputException.class)
+                .hasMessageContaining("3 to 7 rounds").hasMessageContaining("Round 1 must be the AI interview")
+                .hasMessageContaining("Round 2 must be run by a person");
+        assertThatThrownBy(() -> read("{\"role\": \"SDR\", \"target_hires\": 1, " + criteria + ", \"round_plan\": \"none\"}"))
+                .isInstanceOf(InvalidLlmOutputException.class).hasMessageContaining("round_plan");
+    }
+
+    @Test
+    void planMustHaveTheNumberOfRoundsTheRecruiterAskedFor() throws Exception {
+        String answer = withPlan("{\"role\": \"SDR\", \"target_hires\": 1, \"criteria\": "
+                + "[{\"name\": \"B2B sales\", \"importance\": \"MUST\", \"weight\": 8}]}");
+        assertThat(new ProfileDraftReader(3).read(json.readTree(answer)).profile().roundPlan().size()).isEqualTo(3);
+        assertThatThrownBy(() -> new ProfileDraftReader(4).read(json.readTree(answer)))
+                .isInstanceOf(InvalidLlmOutputException.class)
+                .hasMessageContaining("The recruiter asked for 4 rounds, got 3.");
     }
 
     @Test

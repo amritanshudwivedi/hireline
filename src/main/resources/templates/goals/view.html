@@ -134,6 +134,19 @@
                 <td class="muted" th:text="${c.reason()}">reason</td>
             </tr>
         </table>
+        <h3>Interview rounds after screening</h3>
+        <p class="muted" th:if="${planInUse.source().name() == 'DEFAULT'}">
+            This version was approved before round plans existed, so the default plan applies.
+            Starting a new version lets you change it.</p>
+        <table>
+            <tr><th>#</th><th>Round</th><th>Run by</th><th>What it checks</th></tr>
+            <tr th:each="r, s : ${planInUse.plan().rounds()}">
+                <td th:text="${s.count}">1</td>
+                <td th:text="${r.name()}">name</td>
+                <td th:text="${r.owner().name() == 'AI'} ? 'AI interview' : ${r.ownerRole()}">role</td>
+                <td class="muted" th:text="${r.checks()}">checks</td>
+            </tr>
+        </table>
         <form method="post" th:action="@{/goals/{id}/profile/new-version(id=${goal.id()})}">
             <button>Edit (start version <span th:text="${profile.version() + 1}">2</span>)</button>
         </form>
@@ -169,6 +182,39 @@
         </table>
         <p><button type="button" id="add-row">+ Add criterion</button></p>
 
+        <h3>Interview rounds after screening</h3>
+        <p class="muted">3 to 7 rounds. Round 1 is always the AI interview; the later rounds are run by people.</p>
+        <table>
+            <thead><tr><th>#</th><th>Round</th><th>Run by</th><th>What it checks</th><th></th></tr></thead>
+            <tbody id="round-rows" th:attr="data-next-index=*{rounds.size()}">
+            <tr th:each="row, s : *{rounds}">
+                <td th:text="${s.count}">1</td>
+                <td><input th:field="*{rounds[__${s.index}__].name}" size="22"></td>
+                <th:block th:if="${s.first}">
+                    <td>AI interview</td>
+                    <td class="muted" th:text="${planInUse.plan().rounds().isEmpty() ? '' : planInUse.plan().round(1).checks()}">
+                        Fixed by the interview rubric</td>
+                    <td></td>
+                </th:block>
+                <th:block th:unless="${s.first}">
+                    <td><input th:field="*{rounds[__${s.index}__].ownerRole}" size="18" placeholder="e.g. Sales manager"></td>
+                    <td><input th:field="*{rounds[__${s.index}__].checks}" size="50"></td>
+                    <td><button type="button" class="remove-round">Remove</button></td>
+                </th:block>
+            </tr>
+            </tbody>
+        </table>
+        <p><button type="button" id="add-round">+ Add round</button> <span class="muted" id="round-count"></span></p>
+        <template id="new-round">
+            <tr>
+                <td></td>
+                <td><input name="rounds[ROW_INDEX].name" size="22"></td>
+                <td><input name="rounds[ROW_INDEX].ownerRole" size="18" placeholder="e.g. Sales manager"></td>
+                <td><input name="rounds[ROW_INDEX].checks" size="50"></td>
+                <td><button type="button" class="remove-round">Remove</button></td>
+            </tr>
+        </template>
+
         <!-- Blank row used by "+ Add criterion". ROW_INDEX is replaced with the next free index. -->
         <template id="new-row">
             <tr>
@@ -199,6 +245,31 @@
                     event.target.closest('tr').remove();
                 }
             });
+
+            // Same for rounds. Round 1 (the AI interview) has no Remove button; "Add" stops at 7.
+            // The server checks 3 to 7 rounds whatever the page does.
+            const MAX_ROUNDS = 7;
+            const roundRows = document.getElementById('round-rows');
+            const addRound = document.getElementById('add-round');
+            let nextRound = Number(roundRows.dataset.nextIndex);
+            const updateRoundCount = () => {
+                const count = roundRows.children.length;
+                addRound.disabled = count >= MAX_ROUNDS;
+                document.getElementById('round-count').textContent = count + ' of ' + MAX_ROUNDS + ' rounds';
+            };
+            addRound.addEventListener('click', () => {
+                const html = document.getElementById('new-round').innerHTML.replaceAll('ROW_INDEX', nextRound++);
+                roundRows.insertAdjacentHTML('beforeend', html);
+                roundRows.lastElementChild.querySelector('input').focus();
+                updateRoundCount();
+            });
+            roundRows.addEventListener('click', event => {
+                if (event.target.matches('.remove-round')) {
+                    event.target.closest('tr').remove();
+                    updateRoundCount();
+                }
+            });
+            updateRoundCount();
         </script>
 
         <button name="action" value="save">Save draft</button>

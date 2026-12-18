@@ -14,9 +14,12 @@ import com.hireline.core.profile.Criterion;
 import com.hireline.core.profile.Importance;
 import com.hireline.core.profile.ProfileDraft;
 import com.hireline.core.profile.ProfileRules;
+import com.hireline.core.profile.Round;
+import com.hireline.core.profile.RoundOwner;
+import com.hireline.core.profile.RoundPlan;
 
 /**
- * Reads the AI's role-profile JSON (shape: prompts/draft-role-profile.v2.md) into an {@link AiProfileDraft}.
+ * Reads the AI's role-profile JSON (shape: prompts/draft-role-profile.v4.md) into an {@link AiProfileDraft}.
  * Tolerates common slips (aliases, "must-have", "8/10"), then applies the same {@link ProfileRules}
  * a recruiter's edit must pass.
  */
@@ -24,6 +27,17 @@ class ProfileDraftReader implements OutputReader<AiProfileDraft> {
 
     private static final Set<String> MUST_WORDS = Set.of("must", "musthave", "required", "mandatory");
     private static final Set<String> NICE_WORDS = Set.of("nice", "nicetohave", "preferred", "optional", "bonus");
+
+    /** Rounds the recruiter asked for; null to accept any valid count. */
+    private final Integer plannedRounds;
+
+    ProfileDraftReader() {
+        this(null);
+    }
+
+    ProfileDraftReader(Integer plannedRounds) {
+        this.plannedRounds = plannedRounds;
+    }
 
     @Override
     public AiProfileDraft read(JsonNode output) {
@@ -48,13 +62,40 @@ class ProfileDraftReader implements OutputReader<AiProfileDraft> {
                 root.text("role", "job_title", "title"),
                 root.integer("target_hires", "headcount", "hires"),
                 date(root.text("deadline", "due_date")),
-                criteria);
+                criteria,
+                roundPlan(root.get("round_plan", "rounds", "interview_rounds")));
 
-        List<String> problems = ProfileRules.check(draft);
+        List<String> problems = new ArrayList<>(ProfileRules.check(draft));
+        if (plannedRounds != null && draft.roundPlan().size() != plannedRounds) {
+            problems.add("The recruiter asked for " + plannedRounds + " rounds, got " + draft.roundPlan().size() + ".");
+        }
         if (!problems.isEmpty()) {
             throw new InvalidLlmOutputException(String.join(" ", problems));
         }
         return new AiProfileDraft(draft, assumptions(root.get("assumptions")));
+    }
+
+    /** Required. Round 1's "checks" may be blank: code writes it from the interview rubric. */
+    private static RoundPlan roundPlan(JsonNode list) {
+        if (list == null || !list.isArray()) {
+            throw new InvalidLlmOutputException("missing 'round_plan' list");
+        }
+        List<Round> rounds = new ArrayList<>();
+        for (JsonNode item : list) {
+            LenientJson r = LenientJson.of(item);
+            rounds.add(new Round(r.text("name", "round", "title"), owner(r.text("owner", "run_by", "type")),
+                    r.text("owner_role", "interviewer_role", "role"), r.text("checks", "what_it_checks", "focus")));
+        }
+        return new RoundPlan(rounds);
+    }
+
+    private static RoundOwner owner(String value) {
+        String word = value == null ? "" : LenientJson.normalizeKey(value);
+        return switch (word) {
+            case "ai", "aiinterview", "bot" -> RoundOwner.AI;
+            case "human", "person", "people", "interviewer", "panel" -> RoundOwner.HUMAN;
+            default -> throw new InvalidLlmOutputException("round owner should be AI or HUMAN, got: " + value);
+        };
     }
 
     /** Optional: a missing list means the AI assumed nothing. Blank entries are dropped. */

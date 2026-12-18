@@ -28,6 +28,7 @@ import com.hireline.core.port.ResumeFactRepository;
 import com.hireline.core.port.ResumeScoreRepository;
 import com.hireline.core.port.RoleProfileRepository;
 import com.hireline.core.profile.Criterion;
+import com.hireline.core.profile.DefaultRoundPlan;
 import com.hireline.core.profile.Importance;
 import com.hireline.core.profile.ProfileDraft;
 import com.hireline.core.profile.RoleProfile;
@@ -132,7 +133,7 @@ class ScoringFlowTest {
         List<Criterion> criteria = new ArrayList<>(draft.criteria());
         change.accept(criteria);
         HiringGoal goal = goals.find(goalId).orElseThrow();
-        review.saveDraft(goalId, new ProfileDraft(goal.role(), goal.targetHires(), goal.deadline(), criteria));
+        review.saveDraft(goalId, new ProfileDraft(goal.role(), goal.targetHires(), goal.deadline(), criteria, DefaultRoundPlan.PLAN));
         review.approve(goalId, "Alex Recruiter");
     }
 

@@ -11,6 +11,9 @@ import com.hireline.core.profile.Criterion;
 import com.hireline.core.profile.Importance;
 import com.hireline.core.profile.ProfileDraft;
 import com.hireline.core.profile.RoleProfile;
+import com.hireline.core.profile.Round;
+import com.hireline.core.profile.RoundOwner;
+import com.hireline.core.profile.RoundPlan;
 
 /** HTML form backing object for editing a draft profile. Mutable because Spring binds into it. */
 public class ProfileForm {
@@ -20,13 +23,17 @@ public class ProfileForm {
     @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
     private LocalDate deadline;
     private List<CriterionRow> criteria = new ArrayList<>();
+    /** Row 0 is round 1, the AI interview: only its name is editable. Later rows are human rounds. */
+    private List<RoundRow> rounds = new ArrayList<>();
 
-    static ProfileForm from(HiringGoal goal, RoleProfile profile) {
+    /** @param plan the draft's round plan, or the default when it has none yet */
+    static ProfileForm from(HiringGoal goal, RoleProfile profile, RoundPlan plan) {
         ProfileForm form = new ProfileForm();
         form.role = goal.role();
         form.targetHires = goal.targetHires();
         form.deadline = goal.deadline();
         profile.criteria().forEach(c -> form.criteria.add(CriterionRow.from(c)));
+        plan.rounds().forEach(r -> form.rounds.add(RoundRow.from(r)));
         return form;
     }
 
@@ -39,12 +46,56 @@ public class ProfileForm {
                 .filter(row -> row != null && !row.isEmpty())
                 .map(CriterionRow::toCriterion)
                 .toList();
-        return new ProfileDraft(role, targetHires, deadline, kept);
+        return new ProfileDraft(role, targetHires, deadline, kept, roundPlan());
+    }
+
+    /** Round 1 is always the AI interview (its row cannot be removed); the rest are run by people. */
+    private RoundPlan roundPlan() {
+        List<Round> kept = new ArrayList<>();
+        for (int i = 0; i < rounds.size(); i++) {
+            RoundRow row = rounds.get(i);
+            if (i == 0) {
+                kept.add(new Round(row == null ? "" : row.name, RoundOwner.AI, null, ""));
+            } else if (row != null && !row.isEmpty()) {
+                kept.add(new Round(row.name, RoundOwner.HUMAN, row.ownerRole, row.checks));
+            }
+        }
+        return new RoundPlan(kept);
     }
 
     /** Before showing the form again after an error, so no empty rows appear. */
     void removeEmptyRows() {
         criteria.removeIf(row -> row == null || row.isEmpty());
+        for (int i = rounds.size() - 1; i > 0; i--) {
+            if (rounds.get(i) == null || rounds.get(i).isEmpty()) {
+                rounds.remove(i);
+            }
+        }
+    }
+
+    public static class RoundRow {
+        private String name;
+        private String ownerRole;
+        private String checks;
+
+        static RoundRow from(Round round) {
+            RoundRow row = new RoundRow();
+            row.name = round.name();
+            row.ownerRole = round.ownerRole();
+            row.checks = round.checks();
+            return row;
+        }
+
+        boolean isEmpty() {
+            return CriterionRow.isBlank(name) && CriterionRow.isBlank(ownerRole) && CriterionRow.isBlank(checks);
+        }
+
+        public String getName() { return name; }
+        public void setName(String name) { this.name = name; }
+        public String getOwnerRole() { return ownerRole; }
+        public void setOwnerRole(String ownerRole) { this.ownerRole = ownerRole; }
+        public String getChecks() { return checks; }
+        public void setChecks(String checks) { this.checks = checks; }
     }
 
     public static class CriterionRow {
@@ -66,7 +117,7 @@ public class ProfileForm {
             return isBlank(name) && weight == null && isBlank(reason);
         }
 
-        private static boolean isBlank(String s) {
+        static boolean isBlank(String s) {
             return s == null || s.isBlank();
         }
 
@@ -93,5 +144,7 @@ public class ProfileForm {
     public LocalDate getDeadline() { return deadline; }
     public void setDeadline(LocalDate deadline) { this.deadline = deadline; }
     public List<CriterionRow> getCriteria() { return criteria; }
+    public List<RoundRow> getRounds() { return rounds; }
+    public void setRounds(List<RoundRow> rounds) { this.rounds = rounds; }
     public void setCriteria(List<CriterionRow> criteria) { this.criteria = criteria; }
 }

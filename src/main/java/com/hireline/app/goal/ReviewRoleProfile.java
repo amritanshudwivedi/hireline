@@ -27,9 +27,11 @@ public class ReviewRoleProfile {
     private final CandidateRepository candidates;
     private final ScreenCandidate screener;
     private final TransactionTemplate tx;
+    private final RoundPlans roundPlans;
 
     public ReviewRoleProfile(GoalRepository goals, RoleProfileRepository profiles, CandidateRepository candidates,
-                             ScreenCandidate screener, TransactionTemplate tx) {
+                             ScreenCandidate screener, TransactionTemplate tx, RoundPlans roundPlans) {
+        this.roundPlans = roundPlans;
         this.goals = goals;
         this.profiles = profiles;
         this.candidates = candidates;
@@ -45,7 +47,7 @@ public class ReviewRoleProfile {
         RoleProfile draft = currentDraft(goalId);
         tx.executeWithoutResult(status -> {
             goals.updateDetails(goalId, edited.role(), edited.targetHires(), edited.deadline());
-            profiles.updateCriteria(draft.id(), edited.criteria());
+            profiles.updateDraft(draft.id(), edited.criteria(), roundPlans.prepare(edited.roundPlan()));
         });
     }
 
@@ -64,7 +66,9 @@ public class ReviewRoleProfile {
         if (!latest.isApproved()) {
             return latest;
         }
-        return profiles.insert(goalId, latest.version() + 1, latest.criteria(), latest.promptVersion(), latest.model());
+        // A version without its own plan (approved before round plans) starts the new one from the default.
+        return profiles.insert(goalId, latest.version() + 1, latest.criteria(), roundPlans.inUse(latest).plan(),
+                latest.promptVersion(), latest.model());
     }
 
     private RoleProfile currentDraft(long goalId) {

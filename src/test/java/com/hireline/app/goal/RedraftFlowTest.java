@@ -40,7 +40,7 @@ class RedraftFlowTest {
         long id = drafted("Hire 20 sellers for redraft");
         RoleProfile before = profiles.findLatest(id).orElseThrow();
         HiringGoal goal = goals.find(id).orElseThrow();
-        review.saveDraft(id, new ProfileDraft(goal.role(), 20, goal.deadline(), before.criteria().subList(0, 2)));
+        review.saveDraft(id, new ProfileDraft(goal.role(), 20, goal.deadline(), before.criteria().subList(0, 2), before.roundPlan()));
         long cacheRows = cacheRows();
 
         redraft.redraft(id, List.of("  Account Executives, not SDRs ", "", "Account Executives, not SDRs", "Hindi is a must"));
@@ -51,7 +51,7 @@ class RedraftFlowTest {
         assertThat(after.version()).isEqualTo(1);
         assertThat(after.isApproved()).isFalse();
         assertThat(after.criteria()).hasSize(6);         // the fake's answer replaced the recruiter's 2 rows
-        assertThat(after.promptVersion()).isEqualTo("v3");
+        assertThat(after.promptVersion()).isEqualTo("v5");
         assertThat(goals.find(id).orElseThrow().recruiterAssumptions())
                 .containsExactly("Account Executives, not SDRs", "Hindi is a must"); // trimmed, blanks and repeats dropped
         assertThat(goals.find(id).orElseThrow().aiDraftAssumptions()).isNotEmpty();
@@ -110,17 +110,19 @@ class RedraftFlowTest {
 
     @Test
     void correctionsComeLastInTheAiInput() {
-        String input = DraftRoleProfile.input(LocalDate.of(2026, 12, 18), "Hire 20 SDRs", List.of("AEs, not SDRs"));
+        String input = DraftRoleProfile.input(LocalDate.of(2026, 12, 18), "Hire 20 SDRs", 3, List.of("AEs, not SDRs"));
         assertThat(input).isEqualTo("""
                 Today's date: 2026-12-18
 
                 Hiring goal:
                 Hire 20 SDRs
 
+                Interview rounds wanted: 3
+
                 Recruiter corrections (these override anything you would assume):
                 - AEs, not SDRs
                 """);
-        assertThat(DraftRoleProfile.input(LocalDate.of(2026, 12, 18), "Hire 20 SDRs", List.of()))
+        assertThat(DraftRoleProfile.input(LocalDate.of(2026, 12, 18), "Hire 20 SDRs", 3, List.of()))
                 .doesNotContain("Recruiter corrections");
     }
 

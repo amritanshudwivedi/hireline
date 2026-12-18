@@ -23,6 +23,7 @@ import com.hireline.app.goal.ManageApplications;
 import com.hireline.app.goal.RedraftRoleProfile;
 import com.hireline.app.goal.RetryDraft;
 import com.hireline.app.goal.ReviewRoleProfile;
+import com.hireline.app.goal.RoundPlans;
 import com.hireline.core.goal.AiDraftStatus;
 import com.hireline.core.goal.HiringGoal;
 import com.hireline.core.port.CandidateRepository;
@@ -46,11 +47,13 @@ class GoalController {
     private final RetryDraft retryDraft;
     private final GoalRepository goals;
     private final RoleProfileRepository profiles;
+    private final RoundPlans roundPlans;
     private final CandidateRepository candidates;
 
     GoalController(CreateGoal createGoal, ReviewRoleProfile review, RedraftRoleProfile redraft,
                    ManageApplications applications, RetryDraft retryDraft, GoalRepository goals,
-                   RoleProfileRepository profiles, CandidateRepository candidates) {
+                   RoleProfileRepository profiles, CandidateRepository candidates, RoundPlans roundPlans) {
+        this.roundPlans = roundPlans;
         this.applications = applications;
         this.retryDraft = retryDraft;
         this.createGoal = createGoal;
@@ -82,12 +85,13 @@ class GoalController {
     }
 
     @PostMapping("/goals")
-    String create(@RequestParam String rawText, Model model) {
+    String create(@RequestParam String rawText, @RequestParam(defaultValue = "3") int plannedRounds, Model model) {
         try {
-            return "redirect:/goals/" + createGoal.create(rawText).id();
+            return "redirect:/goals/" + createGoal.create(rawText, plannedRounds).id();
         } catch (InvalidInputException e) {
             model.addAttribute("problems", e.problems());
             model.addAttribute("rawText", rawText);
+            model.addAttribute("plannedRounds", plannedRounds);
             return "goals/new";
         }
     }
@@ -96,7 +100,7 @@ class GoalController {
     String view(@PathVariable long id, @RequestParam(defaultValue = "1") int page, Model model) {
         HiringGoal goal = goal(id);
         RoleProfile profile = profiles.findLatest(id).orElse(null);
-        ProfileForm form = isEditable(goal, profile) ? ProfileForm.from(goal, profile) : null;
+        ProfileForm form = isEditable(goal, profile) ? ProfileForm.from(goal, profile, roundPlans.inUse(profile).plan()) : null;
         addCandidates(id, page, model);
         return render(goal, profile, form, List.of(), null, model);
     }
@@ -130,7 +134,7 @@ class GoalController {
             RoleProfile profile = profiles.findLatest(id).orElse(null);
             model.addAttribute("applicationProblems", e.problems());
             addCandidates(id, 1, model);
-            return render(goal, profile, isEditable(goal, profile) ? ProfileForm.from(goal, profile) : null,
+            return render(goal, profile, isEditable(goal, profile) ? ProfileForm.from(goal, profile, roundPlans.inUse(profile).plan()) : null,
                     List.of(), null, model);
         }
     }
@@ -148,7 +152,7 @@ class GoalController {
             model.addAttribute("assumptionLines", lines == null ? List.of() : lines);
             model.addAttribute("assumptionProblems", e.problems());
             addCandidates(id, 1, model);
-            return render(goal, profile, isEditable(goal, profile) ? ProfileForm.from(goal, profile) : null,
+            return render(goal, profile, isEditable(goal, profile) ? ProfileForm.from(goal, profile, roundPlans.inUse(profile).plan()) : null,
                     List.of(), null, model);
         }
     }
@@ -192,6 +196,7 @@ class GoalController {
                           String approvedBy, Model model) {
         model.addAttribute("goal", goal);
         model.addAttribute("profile", profile);
+        model.addAttribute("planInUse", profile == null ? null : roundPlans.inUse(profile));
         model.addAttribute("form", form);
         model.addAttribute("problems", problems);
         model.addAttribute("approvedBy", approvedBy);
