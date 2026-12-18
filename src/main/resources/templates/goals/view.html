@@ -46,7 +46,7 @@
     </script>
 </div>
 
-<p th:if="${goal.aiDraftStatus().name() == 'DRAFTING'}">The AI is drafting a role profile…</p>
+<p th:if="${goal.aiDraftStatus().name() == 'DRAFTING'}" data-testid="drafting">The AI is drafting a role profile…</p>
 <div th:if="${goal.aiDraftStatus().name() == 'FAILED'}">
     <form method="post" th:action="@{/goals/{id}/draft/retry(id=${goal.id()})}">
         <span class="problems">The AI could not draft this profile.</span>
@@ -111,7 +111,7 @@
 <th:block th:if="${profile != null}">
     <h2>
         Role profile v<span th:text="${profile.version()}">1</span>
-        <span th:if="${profile.isApproved()}" class="badge approved">approved</span>
+        <span th:if="${profile.isApproved()}" class="badge approved" data-testid="profile-approved">approved</span>
         <span th:unless="${profile.isApproved()}" class="badge">draft</span>
     </h2>
     <p class="muted">
@@ -274,8 +274,8 @@
 
         <button name="action" value="save">Save draft</button>
         <p>
-            <label>Your name <input name="approvedBy" th:value="${approvedBy}"></label>
-            <button name="action" value="approve">Save and approve</button>
+            <label>Your name <input name="approvedBy" data-testid="approver-name" th:value="${approvedBy}"></label>
+            <button name="action" value="approve" data-testid="approve-profile">Save and approve</button>
         </p>
     </form>
 </th:block>
@@ -294,8 +294,8 @@
             <li th:each="p : ${uploadProblems}" th:text="${p}">problem</li>
         </ul>
         <form method="post" enctype="multipart/form-data" th:action="@{/goals/{id}/candidates(id=${goal.id()})}">
-            <input type="file" name="files" multiple required accept=".pdf,.doc,.docx,.txt">
-            <button>Upload resumes</button>
+            <input type="file" name="files" data-testid="resume-files" multiple required accept=".pdf,.doc,.docx,.txt">
+            <button data-testid="upload-resumes">Upload resumes</button>
             <span class="muted">PDF, Word or text, up to 5 MB each.</span>
         </form>
     </th:block>
@@ -310,7 +310,8 @@
         </p>
         <table th:unless="${ranked.isEmpty()}">
             <tr><th>#</th><th>Name</th><th>Score</th><th>Must-haves</th><th>Stage</th><th>AI reading</th></tr>
-            <tr th:each="r, s : ${ranked}" th:with="c=${r.candidate()}, score=${r.score()}">
+            <tr th:each="r, s : ${ranked}" th:with="c=${r.candidate()}, score=${r.score()}"
+                data-testid="candidate-row" th:attr="data-candidate-id=${c.id()}">
                 <td th:text="${score != null ? offset + s.index + 1 : '—'}">1</td>
                 <td>
                     <a th:href="@{/candidates/{id}(id=${c.id()})}" th:text="${c.name()}">name</a>
@@ -325,7 +326,7 @@
                     th:text="|✗ ${score.missingMustHaves().size()} missing|">✗ 1 missing</td>
                 <td th:text="${c.stage()}">APPLIED</td>
                 <td th:switch="${c.aiFactsStatus().name()}">
-                    <span th:case="'EXTRACTING'" class="badge">reading…</span>
+                    <span th:case="'EXTRACTING'" class="badge" data-testid="reading">reading…</span>
                     <span th:case="'DONE'" class="badge approved">done</span>
                     <form th:case="'FAILED'" method="post" class="inline"
                           th:action="@{/candidates/{id}/screening/retry(id=${c.id()},back='goal')}">

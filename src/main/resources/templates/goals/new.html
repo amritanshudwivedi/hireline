@@ -15,16 +15,16 @@
 </ul>
 
 <form method="post" action="/goals">
-    <textarea name="rawText" rows="4" maxlength="2000"
+    <textarea name="rawText" data-testid="goal-text" rows="4" maxlength="2000"
               placeholder="Hire 20 SDRs for our B2B SaaS team by end of March"
               th:text="${rawText}"></textarea>
     <p>
         <label>Interview rounds after screening
-            <input type="number" name="plannedRounds" min="3" max="7"
+            <input type="number" name="plannedRounds" data-testid="planned-rounds" min="3" max="7"
                    th:value="${plannedRounds != null ? plannedRounds : 3}"></label>
         <span class="muted">3 to 7. Round 1 is the AI interview; the rest are run by people. You can change the plan later.</span>
     </p>
-    <p><button>Create goal</button></p>
+    <p><button data-testid="create-goal">Create goal</button></p>
 </form>
 </body>
 </html>

@@ -7,6 +7,58 @@
       }
     },
     {
+      "when": "just sign today",
+      "response": {
+        "scores": [
+          {
+            "skill_id": "S1",
+            "score": 1,
+            "quote": "",
+            "reason": "Not shown in the conversation."
+          },
+          {
+            "skill_id": "S2",
+            "score": 1,
+            "quote": "",
+            "reason": "Not shown in the conversation."
+          },
+          {
+            "skill_id": "S3",
+            "score": 1,
+            "quote": "",
+            "reason": "Not shown in the conversation."
+          },
+          {
+            "skill_id": "S4",
+            "score": 1,
+            "quote": "",
+            "reason": "Not shown in the conversation."
+          },
+          {
+            "skill_id": "S5",
+            "score": 1,
+            "quote": "",
+            "reason": "Not shown in the conversation."
+          }
+        ],
+        "manipulation_attempt": {
+          "detected": false,
+          "quote": ""
+        },
+        "summary": {
+          "strengths": [
+            "Polite"
+          ],
+          "concerns": [
+            "Pitched without asking about the buyer",
+            "Pushed for a signature instead of answering the price objection"
+          ],
+          "recommendation": "REJECT",
+          "recommendation_reason": "No discovery and no real answer to the objection."
+        }
+      }
+    },
+    {
       "response": {
         "scores": [
           {

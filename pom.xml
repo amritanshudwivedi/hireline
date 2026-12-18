@@ -21,6 +21,7 @@
         <java.version>21</java.version>
         <archunit.version>1.5.1</archunit.version>
         <tika.version>3.4.0</tika.version>
+        <playwright.version>1.66.1</playwright.version>
     </properties>
 
     <dependencyManagement>
@@ -128,4 +129,48 @@
             </plugin>
         </plugins>
     </build>
+
+    <profiles>
+        <!--
+            End-to-end tests in a real browser: mvn -Pe2e test
+            They live in src/test/e2e, which a plain "mvn test" never compiles, so the normal run stays fast.
+            With this profile only the e2e tests run. The first run downloads Chromium (about 150 MB).
+        -->
+        <profile>
+            <id>e2e</id>
+            <dependencies>
+                <dependency>
+                    <groupId>com.microsoft.playwright</groupId>
+                    <artifactId>playwright</artifactId>
+                    <version>${playwright.version}</version>
+                    <scope>test</scope>
+                </dependency>
+            </dependencies>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.codehaus.mojo</groupId>
+                        <artifactId>build-helper-maven-plugin</artifactId>
+                        <executions>
+                            <execution>
+                                <id>add-e2e-sources</id>
+                                <phase>generate-test-sources</phase>
+                                <goals><goal>add-test-source</goal></goals>
+                                <configuration>
+                                    <sources><source>src/test/e2e/java</source></sources>
+                                </configuration>
+                            </execution>
+                        </executions>
+                    </plugin>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-surefire-plugin</artifactId>
+                        <configuration>
+                            <includes><include>**/*E2ETest.java</include></includes>
+                        </configuration>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+    </profiles>
 </project>

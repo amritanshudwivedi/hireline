@@ -11,13 +11,13 @@
 <h1 th:text="${candidate.name()}">Name</h1>
 <p>
     <span th:text="${candidate.email()} ?: 'No email found'">email</span> ·
-    Stage <b th:text="${candidate.stage()}">APPLIED</b>
+    Stage <b th:text="${candidate.stage()}" data-testid="current-stage">APPLIED</b>
     <span th:if="${stages.currentRound() != null}" th:text="|(round ${candidate.stage().roundNumber()} of ${stages.plan().plan().size()}: ${stages.currentRound().name()})|">(round)</span>
 </p>
 
 <div id="stage" class="job-box">
     <h2>Stage</h2>
-    <ul class="problems" th:unless="${stageProblems.isEmpty()}">
+    <ul class="problems" th:unless="${stageProblems.isEmpty()}" data-testid="stage-problems">
         <li th:each="p : ${stageProblems}" th:text="${p}">problem</li>
     </ul>
     <p class="muted" th:if="${stages.planVersion() != null}">
@@ -25,25 +25,25 @@
         <span th:if="${stages.plan().source().name() == 'DEFAULT'}">(the default plan: that version had none of its own)</span>
         <span th:if="${candidate.roundPlanVersion() == null}">, fixed for this candidate once they enter round 1</span>.
     </p>
-    <p th:if="${stages.recommendation() != null}">
+    <p th:if="${stages.recommendation() != null}" data-testid="recommendation">
         AI interview recommendation (by the rule): <b th:text="${stages.recommendation()}">ADVANCE</b>
     </p>
     <p class="muted" th:if="${stages.moves().isEmpty()}">No moves from here.</p>
     <p class="muted" th:if="${candidate.stage().name() == 'SCREENED' and stages.plan() == null}">
         Approve the role profile to plan the interview rounds.</p>
 
-    <div th:each="m : ${stages.moves()}" class="stage-move">
+    <div th:each="m : ${stages.moves()}" class="stage-move" th:attr="data-testid=${'move-' + m.to()}">
         <!-- Round 1 is the AI interview: entering it is the invite. -->
         <form th:if="${m.to().name() == 'ROUND_1' and candidate.stage().name() == 'SCREENED'}" method="post"
               th:action="@{/candidates/{id}/interview(id=${candidate.id()})}">
-            <button>Invite to AI interview (moves to round 1)</button>
+            <button data-testid="invite">Invite to AI interview (moves to round 1)</button>
             <span class="muted">Sends a private link by email.</span>
         </form>
         <form th:unless="${m.to().name() == 'ROUND_1' and candidate.stage().name() == 'SCREENED'}" method="post"
               th:action="@{/candidates/{id}/stage(id=${candidate.id()})}">
             <input type="hidden" name="from" th:value="${candidate.stage()}">
             <input type="hidden" name="to" th:value="${m.to()}">
-            <p th:if="${m.override()}" class="warning">
+            <p th:if="${m.override()}" class="warning" data-testid="override-warning">
                 This goes against the AI interview's recommendation (<span th:text="${stages.recommendation()}">REJECT</span>).
                 It is saved as an override, with your reason.</p>
             <p th:if="${m.round() != null}" class="muted">
@@ -70,7 +70,7 @@
         <summary>History</summary>
         <table>
             <tr><th>When</th><th>Move</th><th>Who</th><th>Interviewer</th><th>Reason or notes</th></tr>
-            <tr th:each="h : ${stages.history()}">
+            <tr th:each="h : ${stages.history()}" data-testid="history-row">
                 <td class="muted" th:text="${#temporals.format(h.localTime(), 'd MMM yyyy HH:mm')}">time</td>
                 <td>
                     <span th:text="${h.event().from() != null} ? |${h.event().from()} → ${h.event().to()}| : ${h.event().to()}">A → B</span>
@@ -135,7 +135,7 @@
         Invite from the Stage box once the candidate is screened.</p>
     <form th:if="${candidate.stage().name() == 'ROUND_1' and (latest == null or latest.status().name() == 'EXPIRED' or latest.status().name() == 'COMPLETED')}"
           method="post" th:action="@{/candidates/{id}/interview(id=${candidate.id()})}">
-        <button th:text="${latest == null} ? 'Invite to AI interview' : 'Invite again'">Invite</button>
+        <button data-testid="invite-again" th:text="${latest == null} ? 'Invite to AI interview' : 'Invite again'">Invite</button>
         <span class="muted">Sends a private link by email.</span>
     </form>
 
@@ -147,7 +147,7 @@
             <span th:if="${latest.scoringStatus() != null}" class="muted" th:text="|· scoring ${latest.scoringStatus()}|">scoring</span>
         </p>
         <p th:if="${status == 'PENDING' or status == 'IN_PROGRESS'}">
-            Private link: <a th:href="${interviewLink}" target="_blank" th:text="${interviewLink}">link</a>
+            Private link: <a th:href="${interviewLink}" data-testid="interview-link" target="_blank" th:text="${interviewLink}">link</a>
         </p>
 
         <form th:if="${latest.scoringStatus() != null and latest.scoringStatus().name() == 'FAILED'}" method="post"
@@ -163,7 +163,7 @@
                 ⚠ The candidate may have tried to instruct the AI, so this cannot be "advance".
                 Read the transcript. <span th:text="${latest.manipulationNote()}">note</span>
             </p>
-            <h3>Recommendation by the rule: <span th:text="${latest.decision()}">ADVANCE</span></h3>
+            <h3>Recommendation by the rule: <span th:text="${latest.decision()}" data-testid="interview-decision">ADVANCE</span></h3>
             <ul class="muted"><li th:each="r : ${latest.decisionReasons()}" th:text="${r}">reason</li></ul>
             <p class="muted">
                 Rule: any must-have skill below 3 → reject; all skills 3 or above with average 4 or more → advance;
@@ -217,7 +217,7 @@
     <h2 id="emails">Emails</h2>
     <table>
         <tr><th>Email</th><th>To</th><th>Status</th><th>When</th></tr>
-        <tr th:each="e : ${emails}">
+        <tr th:each="e : ${emails}" data-testid="email-row" th:attr="data-kind=${e.kind()},data-status=${e.status()}">
             <td>
                 <span th:text="${e.subject()}">subject</span>
                 <details><summary class="muted">text</summary><pre class="resume" th:text="${e.body()}">body</pre></details>

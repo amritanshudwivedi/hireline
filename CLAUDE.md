@@ -23,6 +23,10 @@ so clarity and explainable decisions matter more than feature count.
 - Apache Tika to turn PDF/Word resumes into text
 - LLM calls behind one `LlmClient` interface, so the provider can be swapped
 - Server-rendered pages (Thymeleaf), kept plain. This is a backend role.
+- End-to-end tests: Playwright (Java) in `src/test/e2e`, run with `mvn -Pe2e test` (a plain `mvn test` skips them).
+  They start their own app (demo profile, fake LLM, throwaway Postgres, recording email sender) and select
+  elements only by `data-testid` or form field names. The `tester` agent (`.claude/agents/tester.md`) runs them
+  and reports; it never changes code.
 
 ## Architecture: light hexagonal
 

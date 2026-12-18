@@ -97,7 +97,7 @@ class InterviewFlowTest {
         assertThat(http.getForObject("/interview/" + interview.token(), String.class)).contains("the conversation is over")
                 .doesNotContain("ADVANCE");
         assertThat(http.getForObject("/candidates/" + candidateId, String.class))
-                .contains("Recommendation by the rule: <span>ADVANCE</span>").contains("AI-written")
+                .contains("Recommendation by the rule: <span data-testid=\"interview-decision\">ADVANCE</span>").contains("AI-written")
                 .contains("How do your reps track follow-ups today?");
     }
 
