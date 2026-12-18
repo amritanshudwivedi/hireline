@@ -34,7 +34,8 @@ import com.hireline.core.profile.Round;
 @Service
 public class StageEmails {
 
-    static final List<EmailKind> STAGE_KINDS = List.of(EmailKind.NEXT_ROUND, EmailKind.REJECTION);
+    /** Every move cancels these when unsent, the invite included (a re-sent invite must not reach someone rejected). */
+    static final List<EmailKind> STAGE_KINDS = List.of(EmailKind.INTERVIEW_INVITE, EmailKind.NEXT_ROUND, EmailKind.REJECTION);
 
     private final QueueEmail queueEmail;
     private final EmailOutbox outbox;
@@ -68,7 +69,7 @@ public class StageEmails {
         String role = goals.find(candidate.goalId()).map(goal -> goal.role()).orElse("this");
         String deleteLink = publicBaseUrl + "/privacy/" + candidate.accessToken();
         if (interviewer != null && round != null) {
-            queueEmail.queue(candidate.id(), candidate.email(), EmailKind.NEXT_ROUND, Map.of(
+            queueEmail.queue(candidate.id(), candidate.email(), EmailKind.NEXT_ROUND, to, Map.of(
                     "name", candidate.name(),
                     "role", role,
                     "roundNumber", String.valueOf(to.roundNumber()),
@@ -78,7 +79,7 @@ public class StageEmails {
                     "checks", round.checks(),
                     "deleteLink", deleteLink), nextRoundDelay);
         } else if (to == Stage.REJECTED && knowsTheyAreInOurProcess(candidate)) {
-            queueEmail.queue(candidate.id(), candidate.email(), EmailKind.REJECTION, Map.of(
+            queueEmail.queue(candidate.id(), candidate.email(), EmailKind.REJECTION, to, Map.of(
                     "name", candidate.name(),
                     "role", role,
                     "deleteLink", deleteLink), rejectionDelay);

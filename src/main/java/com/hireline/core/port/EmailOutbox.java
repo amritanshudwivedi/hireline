@@ -5,13 +5,16 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
+import com.hireline.core.candidate.Stage;
 import com.hireline.core.email.EmailKind;
 import com.hireline.core.email.EmailMessage;
 
 public interface EmailOutbox {
 
     /** Due after the delay, measured by the database clock: the same clock that decides what is due. */
-    EmailMessage queue(long candidateId, EmailKind kind, String toAddress, String subject, String body, Duration delay);
+    /** @param forStage the stage a stage email is for, or null (see {@link EmailKind#isStageEmail()}) */
+    EmailMessage queue(long candidateId, EmailKind kind, Stage forStage, String toAddress, String subject, String body,
+                       Duration delay);
 
     /**
      * Locks the next due QUEUED email until the surrounding transaction ends; other senders skip it.
@@ -31,7 +34,12 @@ public interface EmailOutbox {
     int cancelQueued(long candidateId, Collection<EmailKind> kinds);
 
     /** FAILED → QUEUED with fresh attempts, due now. False unless the email is this candidate's and FAILED. */
-    boolean requeueFailed(long candidateId, long emailId);
+    /**
+     * Queues a FAILED email again. With {@code candidateStillIn}, only if the candidate is in that stage
+     * (checked under a lock on the candidate row, so a stage move cannot slip in between) and no newer email
+     * of the same kind exists for them.
+     */
+    boolean requeueFailed(long candidateId, long emailId, Stage candidateStillIn);
 
     /** Newest first. */
     List<EmailMessage> findByCandidate(long candidateId);

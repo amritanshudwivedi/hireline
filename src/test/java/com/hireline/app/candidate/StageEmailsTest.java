@@ -1,6 +1,7 @@
 package com.hireline.app.candidate;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 
 import java.time.Duration;
@@ -13,8 +14,11 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.config.YamlPropertiesFactoryBean;
 import org.springframework.boot.test.web.client.TestRestTemplate;
 import org.springframework.core.io.ClassPathResource;
+import org.springframework.jdbc.core.simple.JdbcClient;
 
 import com.hireline.HireLineIntegrationTest;
+import com.hireline.app.InvalidInputException;
+import com.hireline.app.email.RetryEmail;
 import com.hireline.app.goal.CreateGoal;
 import com.hireline.app.goal.ReviewRoleProfile;
 import com.hireline.app.interview.InviteToInterview;
@@ -45,6 +49,8 @@ class StageEmailsTest {
     @Autowired InterviewerRepository interviewers;
     @Autowired EmailOutbox outbox;
     @Autowired TestRestTemplate http;
+    @Autowired RetryEmail retryEmail;
+    @Autowired JdbcClient jdbc;
 
     @Test
     void movingIntoAHumanRoundQueuesTheNextRoundEmailFifteenMinutesLater() {
@@ -94,6 +100,87 @@ class StageEmailsTest {
 
         assertThat(only(id, EmailKind.NEXT_ROUND).status()).isEqualTo(EmailStatus.CANCELLED);
         assertThat(only(id, EmailKind.REJECTION).status()).isEqualTo(EmailStatus.QUEUED);
+    }
+
+    /** A failed stage email goes again only while the candidate is still in the stage it was for. */
+    @Test
+    void aFailedNextRoundEmailCannotBeSentAgainAfterTheCandidateMovedOn() {
+        long id = inRoundOne("stale@example.com");
+        moveStage.move(id, Stage.ROUND_1, Stage.ROUND_2, null, kavya());
+        EmailMessage nextRound = only(id, EmailKind.NEXT_ROUND);
+        assertThat(nextRound.forStage()).isEqualTo(Stage.ROUND_2);
+        fail(nextRound);
+        moveStage.move(id, Stage.ROUND_2, Stage.REJECTED, "Panel said no", null);
+
+        assertThatThrownBy(() -> retryEmail.retry(id, nextRound.id())).isInstanceOf(InvalidInputException.class)
+                .hasMessage("Not sent again: this email was for round 2, and the candidate is now in rejected.");
+        // The page's button too (the message shows after the redirect; this client keeps no session for it).
+        http.postForObject("/candidates/" + id + "/emails/" + nextRound.id() + "/retry", null, String.class);
+        assertThat(only(id, EmailKind.NEXT_ROUND).status()).isEqualTo(EmailStatus.FAILED);
+    }
+
+    @Test
+    void aFailedStageEmailIsSentAgainWhileTheCandidateIsStillInThatStage() {
+        long id = inRoundOne("still-there@example.com");
+        moveStage.move(id, Stage.ROUND_1, Stage.ROUND_2, null, kavya());
+        EmailMessage nextRound = only(id, EmailKind.NEXT_ROUND);
+        fail(nextRound);
+
+        retryEmail.retry(id, nextRound.id());
+        assertThat(only(id, EmailKind.NEXT_ROUND).status()).isEqualTo(EmailStatus.QUEUED);
+
+        // Rejected after that: the move cancels the re-queued email, as for any unsent stage email.
+        moveStage.move(id, Stage.ROUND_2, Stage.REJECTED, "Panel said no", null);
+        assertThat(only(id, EmailKind.NEXT_ROUND).status()).isEqualTo(EmailStatus.CANCELLED);
+    }
+
+    /** Code review: a re-sent invite must not reach someone rejected meanwhile. */
+    @Test
+    void aReSentInviteIsCancelledByAReject() {
+        long id = inRoundOne("invite-resent@example.com");
+        EmailMessage invite = only(id, EmailKind.INTERVIEW_INVITE);
+        fail(invite);
+        retryEmail.retry(id, invite.id());
+        assertThat(only(id, EmailKind.INTERVIEW_INVITE).status()).isEqualTo(EmailStatus.QUEUED);
+
+        moveStage.move(id, Stage.ROUND_1, Stage.REJECTED, "Not a fit", null);
+        assertThat(only(id, EmailKind.INTERVIEW_INVITE).status()).isEqualTo(EmailStatus.CANCELLED);
+    }
+
+    /** Code review: an invite whose interview has closed would send a dead link. */
+    @Test
+    void anInviteForAClosedInterviewIsNotSentAgain() {
+        long id = inRoundOne("invite-expired@example.com");
+        EmailMessage invite = only(id, EmailKind.INTERVIEW_INVITE);
+        fail(invite);
+        jdbc.sql("UPDATE interview SET status = 'EXPIRED' WHERE candidate_id = :id").param("id", id).update();
+
+        assertThatThrownBy(() -> retryEmail.retry(id, invite.id())).isInstanceOf(InvalidInputException.class)
+                .hasMessageContaining("interview is no longer open");
+        assertThat(only(id, EmailKind.INTERVIEW_INVITE).status()).isEqualTo(EmailStatus.FAILED);
+    }
+
+    /** Code review: reject, undo, reject again; the first, failed rejection must not go as a second one. */
+    @Test
+    void anOlderFailedRejectionIsNotSentAgainAfterANewerOne() {
+        long id = inRoundOne("two-rejections@example.com");
+        moveStage.move(id, Stage.ROUND_1, Stage.REJECTED, "Not a fit", null);
+        EmailMessage first = only(id, EmailKind.REJECTION);
+        fail(first);
+        moveStage.move(id, Stage.REJECTED, Stage.ROUND_1, "Wrong candidate", null);
+        moveStage.move(id, Stage.ROUND_1, Stage.REJECTED, "Not a fit after all", null);
+
+        assertThatThrownBy(() -> retryEmail.retry(id, first.id())).isInstanceOf(InvalidInputException.class)
+                .hasMessage("Not sent again: a newer email of this kind exists for this candidate.");
+        assertThat(outbox.findByCandidate(id)).filteredOn(e -> e.id() == first.id())
+                .singleElement().extracting(EmailMessage::status).isEqualTo(EmailStatus.FAILED);
+    }
+
+    @Test
+    void theInviteIsForRoundOneAndAThankYouIsForNoStage() {
+        long id = inRoundOne("invite-stage@example.com");
+        assertThat(only(id, EmailKind.INTERVIEW_INVITE).forStage()).isEqualTo(Stage.ROUND_1);
+        assertThat(EmailKind.THANK_YOU.isStageEmail()).isFalse();
     }
 
     @Test
@@ -151,6 +238,11 @@ class StageEmailsTest {
         moveStage.move(id, Stage.APPLIED, Stage.SCREENED, null, null);
         invite.invite(id);
         return id;
+    }
+
+    private void fail(EmailMessage email) {
+        jdbc.sql("UPDATE email_message SET status = 'FAILED', last_error = '550 test' WHERE id = :id")
+                .param("id", email.id()).update();
     }
 
     private long kavya() {

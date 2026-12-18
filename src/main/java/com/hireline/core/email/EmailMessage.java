@@ -2,6 +2,8 @@ package com.hireline.core.email;
 
 import java.time.Instant;
 
+import com.hireline.core.candidate.Stage;
+
 /** A row of the outbox. toAddress is the candidate; deliveredTo is where it really went (null until sent). */
 public record EmailMessage(
         long id,
@@ -15,5 +17,6 @@ public record EmailMessage(
         int attempts,
         String lastError,
         String deliveredTo,
-        Instant sentAt) {
+        Instant sentAt,
+        Stage forStage) {
 }

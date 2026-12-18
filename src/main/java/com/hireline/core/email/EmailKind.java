@@ -7,6 +7,11 @@ public enum EmailKind {
     NEXT_ROUND,
     REJECTION;
 
+    /** Sent because the candidate entered a stage; only valid while they are still there. */
+    public boolean isStageEmail() {
+        return this != THANK_YOU;
+    }
+
     public String templateName() {
         return name().toLowerCase().replace('_', '-');
     }

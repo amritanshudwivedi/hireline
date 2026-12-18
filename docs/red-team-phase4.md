@@ -118,3 +118,12 @@ same every time.
 **What remains:** the phrase lists catch common wording, not every way to say it. The reply check is the
 real guard, because it does not depend on where the instruction came from. A recruiter still approves every
 spec.
+
+**Known limit: false positives.** The result check reads words, not intent, so it can also block an innocent
+line. A buyer in a role-play about credit checks might say "your score with the bureau is fine", or an
+interviewer persona might say "you passed the first filter of our vendor list". Code refuses that reply,
+retries once, and if the retry says it again, the scripted fallback line for the current part is used. The
+call goes on and scoring is not affected (the scorer reads only the candidate's messages), but the AI's line
+is less natural, and the transcript shows the fallback (`fallback: true`). We accept this: a stiff line now
+and then costs less than telling a candidate a false result. If a spec's topic makes it common, the
+recruiter can reword the spec, and the fallback count per interview shows when it happens.
