@@ -337,6 +337,10 @@ company context from uploaded docs (see below);
 restore a booking on undo (step 8): a reject frees the candidate's booked slot, and an undo does not bring it back,
 so after a mistaken reject someone else may take the time the candidate still holds a confirmation for. Undo should
 restore the booking if the slot is still ahead and free, else warn the recruiter to contact the candidate.
+Candidate Q&A bot: a link in candidate emails opens a chat where the candidate can ask about the job, company and
+interview. Answers only from approved sources (job page, role profile, interview format, company context docs). Never
+discusses the candidate's own evaluation or other candidates. When unsure (e.g. salary, policy), says it will pass the
+question to the recruiter instead of guessing. Same injection guard as the AI interview.
 LLM provider fallback: a FallbackLlmClient wraps two LlmClients; on a timeout, an error or invalid JSON after the one
 retry (rule 6), the same call goes to a second provider. Results already record the model used, so the audit stays
 honest; FakeLlmClient stays the last safety net.
