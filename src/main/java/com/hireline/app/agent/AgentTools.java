@@ -48,7 +48,12 @@ class AgentTools {
     private final ObjectMapper json;
     private final Instant now;
 
-    private final Map<String, Option> options = new LinkedHashMap<>();
+    /** An option and the step its read tool first handed it out in. */
+    private record Handed(Option option, int step) {
+    }
+
+    private final Map<String, Handed> options = new LinkedHashMap<>();
+    private int step;
     private int proposals;
     private String summary;
     private boolean finished;
@@ -79,7 +84,9 @@ class AgentTools {
         return proposals;
     }
 
-    ObjectNode run(AgentCall call) {
+    /** Runs one call of {@code step}. */
+    ObjectNode run(AgentCall call, int step) {
+        this.step = step;
         return switch (call.tool()) {
             case AgentCall.GET_FORECAST -> forecast();
             case AgentCall.GET_RELAX_OPTIONS -> relaxOptions();
@@ -119,7 +126,7 @@ class AgentTools {
         for (int i = 0; i < suggestions.size(); i++) {
             BarRelaxation.Suggestion s = suggestions.get(i);
             String id = "R" + (i + 1);
-            options.put(id, new Relax(s));
+            hand(id, new Relax(s));
             list.addObject().put("option", id).put("make_nice_to_have", s.criterion())
                     .put("added_people", s.addedPeople()).put("of_them_rejected_at_screening", s.fromRejected())
                     .put("added_expected_hires", round(s.addedHires()));
@@ -135,17 +142,31 @@ class AgentTools {
             InterviewRepository.ExpiredInvite e = expired.get(i);
             String id = "E" + (i + 1);
             long days = Math.max(0, Duration.between(e.expiredAt(), now).toDays());
-            options.put(id, new Reminder(e.candidateId(), days));
+            hand(id, new Reminder(e.candidateId(), days));
             list.addObject().put("option", id).put("days_since_link_expired", days);
         }
         return out;
     }
 
+    /** A re-read keeps the step an unchanged option was first handed out in; a changed one counts as new. */
+    private void hand(String id, Option option) {
+        Handed before = options.get(id);
+        if (before == null || !before.option().equals(option)) {
+            options.put(id, new Handed(option, step));
+        }
+    }
+
     private ObjectNode propose(String optionId, String why) {
-        Option option = optionId == null ? null : options.get(optionId);
-        if (option == null) {
+        Handed handed = optionId == null ? null : options.get(optionId);
+        if (handed == null) {
             return refused("Unknown option '" + optionId + "'. Propose only an option id a get_ tool gave you in this run.");
         }
+        if (handed.step() == step) {
+            // Its numbers reach the AI only in the next step: a "why" written now would not be based on them.
+            return refused("Option '" + optionId + "' was read in this same answer, so you have not seen its numbers yet."
+                    + " Propose it in the next step, after reading the result.");
+        }
+        Option option = handed.option();
         if (proposals >= AgentCall.MAX_PROPOSALS) {
             return refused("The limit of " + AgentCall.MAX_PROPOSALS + " proposals per run is reached.");
         }

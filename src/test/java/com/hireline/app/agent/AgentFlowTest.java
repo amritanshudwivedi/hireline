@@ -87,6 +87,7 @@ class AgentFlowTest {
         AgentRun done = awaitRun(run.id());
         assertThat(done.status()).isEqualTo(AgentRun.Status.DONE);
         assertThat(done.stopReason()).isEqualTo("Finished.");
+        assertThat(done.steps()).isEqualTo(2); // read, then propose: the numbers reach the AI before its "why"
         assertThat(done.model()).isEqualTo("fake");
         assertThat(done.promptVersion()).isEqualTo("v1");
         String trace = jdbc.sql("SELECT trace::text FROM agent_run WHERE id = :id").param("id", run.id()).query(String.class).single();
@@ -181,6 +182,44 @@ class AgentFlowTest {
         AgentRun broken = runScripted(goal, "{\"calls\": [{\"tool\": \"move_candidate\"}]}");
         assertThat(broken.status()).isEqualTo(AgentRun.Status.FAILED);
         assertThat(broken.stopReason()).contains("did not give a valid answer");
+
+        // Proposing in the same answer as the read is refused: the AI has not seen the numbers yet. Next step it may.
+        long expired = candidateWithExpiredInvite(goal);
+        AgentRun eager = runScripted(goal, """
+                {"calls": [{"tool": "get_expired_invites"},
+                           {"tool": "propose", "option": "E1", "why": "Their link expired unopened."}]}
+                """);
+        assertThat(jdbc.sql("SELECT trace::text FROM agent_run WHERE id = :id").param("id", eager.id()).query(String.class).single())
+                .contains("was read in this same answer").contains("\"proposed\": \"E1\"");
+        assertThat(agent.recentActions(goal, 10)).singleElement()
+                .satisfies(a -> assertThat(a.candidateId()).isEqualTo(expired));
+
+        // Agent steps are never cached: the right answer depends on the goal's live data.
+        assertThat(jdbc.sql("SELECT count(*) FROM llm_cache WHERE prompt_name = 'pipeline-agent'").query(Long.class).single())
+                .isZero();
+    }
+
+    @Test
+    void aRunAlwaysEndsEvenWhenSomethingUnexpectedBreaks() {
+        long goal = goalShortOfHires();
+        LlmClient exploding = new LlmClient() {
+            @Override
+            public String model() {
+                return "exploding";
+            }
+
+            @Override
+            public LlmResponse complete(LlmRequest request) {
+                throw new AssertionError("not an exception the agent expects");
+            }
+        };
+        PipelineAgent pipelineAgent = new PipelineAgent(agent, pipeline, barRelaxation, interviews, candidates, prompts,
+                new StructuredLlmCall(exploding, noCache(), json), json);
+        AgentRun run = agent.startRun(goal).orElseThrow();
+        assertThatThrownBy(() -> pipelineAgent.run(run.id())).isInstanceOf(AssertionError.class);
+        AgentRun ended = agent.findRun(run.id()).orElseThrow();
+        assertThat(ended.status()).isEqualTo(AgentRun.Status.FAILED);
+        assertThat(agent.startRun(goal)).isPresent(); // the goal is not blocked
     }
 
     // --- helpers ---
@@ -200,7 +239,15 @@ class AgentFlowTest {
                 return new LlmResponse(answer, "scripted", request.promptVersion());
             }
         };
-        LlmCache noCache = new LlmCache() {
+        PipelineAgent pipelineAgent = new PipelineAgent(agent, pipeline, barRelaxation, interviews, candidates, prompts,
+                new StructuredLlmCall(scripted, noCache(), json), json);
+        AgentRun run = agent.startRun(goal).orElseThrow();
+        pipelineAgent.run(run.id());
+        return agent.findRun(run.id()).orElseThrow();
+    }
+
+    private static LlmCache noCache() {
+        return new LlmCache() {
             @Override
             public Optional<LlmResponse> find(String key) {
                 return Optional.empty();
@@ -210,11 +257,6 @@ class AgentFlowTest {
             public void save(String key, String promptName, LlmResponse response) {
             }
         };
-        PipelineAgent pipelineAgent = new PipelineAgent(agent, pipeline, barRelaxation, interviews, candidates, prompts,
-                new StructuredLlmCall(scripted, noCache, json), json);
-        AgentRun run = agent.startRun(goal).orElseThrow();
-        pipelineAgent.run(run.id());
-        return agent.findRun(run.id()).orElseThrow();
     }
 
     private AgentRun awaitRun(long runId) {

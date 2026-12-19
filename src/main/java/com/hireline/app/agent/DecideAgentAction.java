@@ -4,6 +4,8 @@ import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.Locale;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
@@ -26,6 +28,7 @@ import com.hireline.core.profile.RoleProfile;
 @Service
 public class DecideAgentAction {
 
+    private static final Logger log = LoggerFactory.getLogger(DecideAgentAction.class);
     private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH);
 
     private final AgentRepository agent;
@@ -62,9 +65,9 @@ public class DecideAgentAction {
         } catch (InvalidInputException e) {
             agent.settle(actionId, AgentAction.Status.STALE, e.getMessage());
         } catch (RuntimeException e) {
-            // Never left APPROVED with nothing done and no word why.
-            agent.settle(actionId, AgentAction.Status.STALE, "Not done: " + e.getMessage());
-            throw e;
+            // Never left APPROVED with nothing done and no word why; the details go to the log, not the page.
+            log.error("Approving agent action {} failed", actionId, e);
+            agent.settle(actionId, AgentAction.Status.STALE, "Not done: something went wrong. The app log has the details.");
         }
         return find(actionId);
     }

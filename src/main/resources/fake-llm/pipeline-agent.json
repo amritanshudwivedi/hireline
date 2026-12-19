@@ -1,10 +1,23 @@
 {
-  "calls": [
-    { "tool": "get_forecast" },
-    { "tool": "get_relax_options" },
-    { "tool": "get_expired_invites" },
-    { "tool": "propose", "option": "E1", "why": "Their invite expired before they opened it. A new link costs nothing and keeps a candidate who already passed screening." },
-    { "tool": "propose", "option": "R1", "why": "The goal is short on hires. Making this a nice-to-have lets more screened people meet the bar, as the numbers show." },
-    { "tool": "finish", "summary": "The goal is short of its target. I proposed a new invite for a candidate whose link expired unopened, and one change to the bar." }
+  "scripted": [
+    {
+      "when": "\"history\":[]",
+      "response": {
+        "calls": [
+          { "tool": "get_forecast" },
+          { "tool": "get_relax_options" },
+          { "tool": "get_expired_invites" }
+        ]
+      }
+    },
+    {
+      "response": {
+        "calls": [
+          { "tool": "propose", "option": "E1", "why": "Their invite expired before they opened it. A new link costs nothing and keeps a candidate who already passed screening." },
+          { "tool": "propose", "option": "R1", "why": "The goal is short on hires. Making this a nice-to-have lets more screened people meet the bar, as the numbers show." },
+          { "tool": "finish", "summary": "The goal is short of its target. I proposed a new invite for a candidate whose link expired unopened, and one change to the bar." }
+        ]
+      }
+    }
   ]
 }

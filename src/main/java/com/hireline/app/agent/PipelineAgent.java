@@ -77,7 +77,25 @@ public class PipelineAgent {
         run(runId);
     }
 
+    /** Always ends the run: a run left RUNNING would block every later one on the goal until a restart. */
     void run(long runId) {
+        boolean ended = false;
+        try {
+            runSteps(runId);
+            ended = true;
+        } finally {
+            if (!ended) {
+                try {
+                    agent.finishRun(runId, AgentRun.Status.FAILED, 0, "Failed before it could finish; see the app log.",
+                            null, "[]", null, null);
+                } catch (RuntimeException e) {
+                    log.error("Could not mark agent run {} as failed", runId, e);
+                }
+            }
+        }
+    }
+
+    private void runSteps(long runId) {
         AgentRun started = agent.findRun(runId).orElseThrow();
         Prompt prompt = prompts.load(PROMPT_NAME, PROMPT_VERSION);
         AgentTools tools = new AgentTools(runId, started.goalId(), pipeline, barRelaxation, interviews, candidates,
@@ -91,7 +109,8 @@ public class PipelineAgent {
             steps:
             while (step < AgentCall.MAX_STEPS) {
                 step++;
-                var result = llm.call(new LlmRequest(prompt.name(), prompt.version(), prompt.text(),
+                // Not cached: the right answer depends on the goal's live data, which step 1's input does not hold.
+                var result = llm.callUncached(new LlmRequest(prompt.name(), prompt.version(), prompt.text(),
                         input(step, tools, trace)), new AgentStepReader());
                 model = result.model();
                 promptVersion = result.promptVersion();
@@ -103,7 +122,7 @@ public class PipelineAgent {
                     if (call.why() != null) {
                         entry.put("why", call.why());
                     }
-                    entry.set("result", tools.run(call));
+                    entry.set("result", tools.run(call, step));
                     if (tools.finished()) {
                         break steps;
                     }

@@ -6,7 +6,16 @@ Return ONLY one JSON object, with no other text and no code fences, in exactly t
 {
   "calls": [
     { "tool": "get_forecast" },
-    { "tool": "propose", "option": "R1", "why": "one or two plain sentences for the recruiter" },
+    { "tool": "get_relax_options" },
+    { "tool": "get_expired_invites" }
+  ]
+}
+
+and, in a later step, once you have read the results:
+
+{
+  "calls": [
+    { "tool": "propose", "option": "E1", "why": "one or two plain sentences for the recruiter" },
     { "tool": "finish", "summary": "two or three plain sentences for the recruiter" }
   ]
 }
@@ -22,7 +31,8 @@ Tools (the only ones; at most 8 calls per answer, run in order):
 - finish: ends your work; needs "summary".
 
 Rules:
-- Read before you propose. Propose only option ids a get_ tool returned in this run; never make one up.
+- Read before you propose. Propose only option ids a get_ tool returned in an earlier step of this run (you see
+  the numbers only in the next step); never make one up.
 - Propose only what helps reach the goal. If the goal is on track and nothing needs doing, finish with no proposal.
 - Prefer reminders for expired invites: they cost nothing and lower no bar. Propose a relaxation only when the
   goal is short, and say what it trades away.

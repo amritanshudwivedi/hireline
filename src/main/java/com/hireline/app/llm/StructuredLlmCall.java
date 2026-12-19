@@ -61,9 +61,22 @@ public class StructuredLlmCall {
 
     /** @throws LlmCallFailedException if every attempt failed */
     public <T> Result<T> call(LlmRequest request, OutputReader<T> reader) {
+        return call(request, reader, true);
+    }
+
+    /**
+     * Without the cache: for a step whose right answer depends on live data the input does not hold (the pipeline
+     * agent's first step sees no data yet, so a cached answer would be replayed for every goal and every day).
+     * Still validated and retried once.
+     */
+    public <T> Result<T> callUncached(LlmRequest request, OutputReader<T> reader) {
+        return call(request, reader, false);
+    }
+
+    private <T> Result<T> call(LlmRequest request, OutputReader<T> reader, boolean useCache) {
         String key = cacheKey(request, llm.model());
 
-        Optional<LlmResponse> cached = cache.find(key);
+        Optional<LlmResponse> cached = useCache ? cache.find(key) : Optional.empty();
         if (cached.isPresent()) {
             try {
                 return read(cached.get(), reader);
@@ -79,7 +92,9 @@ public class StructuredLlmCall {
             try {
                 LlmResponse response = llm.complete(request);
                 Result<T> result = read(response, reader);
-                saveToCache(key, request, response);
+                if (useCache) {
+                    saveToCache(key, request, response);
+                }
                 return result;
             } catch (LlmException | JsonProcessingException | InvalidLlmOutputException e) {
                 log.warn("AI call '{}' attempt {} of {} failed: {}",

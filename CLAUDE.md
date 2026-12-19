@@ -65,6 +65,7 @@ Rule: core never imports from adapter or Spring. Dependencies point inward.
 7. **Prompts live in files** under `src/main/resources/prompts/`, each with a version number. Every saved AI result
    records the prompt version and model used, so a result can be traced back.
 8. **Cache AI results** by a hash of (input text + prompt version). The same resume never pays for the same call twice.
+   Exception: the pipeline agent's steps (Phase 7), whose right answer depends on live data.
 9. **Fake LLM for tests and dev.** A `FakeLlmClient` returns canned JSON, so tests run offline and fast,
    and the demo still works if the AI provider is down.
 10. **Seed data for the demo.** `--seed-demo` (demo profile only; refused otherwise, nothing changed) empties every
@@ -266,15 +267,17 @@ Candidate communication (added; built in this order, one step at a time):
    and nothing happens until the recruiter approves it (design rule 3). Uses PipelineForecast and BarRelaxation,
    so it agrees with the dashboard.
    - The recruiter presses "Ask the agent" on the dashboard; the run is in the background (rule 5), one per goal
-     at a time. Prompt pipeline-agent v1 through StructuredLlmCall (validated, retried once, cached, prompt version
-     and model saved on the run). Each step the AI returns tool calls as JSON; code runs them and sends the results
+     at a time. Prompt pipeline-agent v1 through StructuredLlmCall (validated, retried once, prompt version and model saved on
+     the run). Not cached, the one exception to rule 8: step 1's input holds no goal data yet, so a cached answer
+     would be replayed for every goal and every day. Each step the AI returns tool calls as JSON; code runs them and sends the results
      back as JSON data, with the whole history.
    - Fixed tools (code, app/agent AgentTools): get_forecast, get_relax_options (options R1, R2, …),
      get_expired_invites (E1, E2, …: Round 1 candidates whose latest invite expired before they opened it),
      propose(option, why), finish(summary). Results carry option ids and numbers, never a candidate's name or
      resume text.
    - Code limits: at most 5 steps, 8 calls per step, 3 proposals per run; propose takes only an option id a read
-     tool gave in this run (the AI never names a candidate or a criterion); "why" at most 300 characters; the same
+     tool gave in an earlier step of this run (the AI never names a candidate or a criterion, and its "why" comes
+     after it has seen the numbers); "why" at most 300 characters; the same
      proposal is never waiting twice. "What it will do" is written by code; "why" and the run summary are shown
      as AI-written. Every call and result is saved in agent_run.trace.
    - Approve claims the action once (PROPOSED → APPROVED), checks it still holds, then runs it through the use case
@@ -283,7 +286,8 @@ Candidate communication (added; built in this order, one step at a time):
      from our template, rule 11; the AI never writes email text). If it no longer holds (the candidate moved, the
      suggestion went away), nothing runs and it is STALE with the reason. Neither action moves a stage, so no
      stage_event has source AGENT yet: agent_action is the record.
-   - The fake AI's canned answer reads all three tools, proposes E1 and R1, and finishes.
+   - A run always ends (DONE or FAILED), even on an unexpected error, so a goal is never left blocked.
+   - The fake AI plays two steps: step 1 reads all three tools, step 2 proposes E1 and R1 and finishes.
    - Cut (future work): running on a schedule (button only), a separate reminder email template (a reminder is a
      fresh invite), other action kinds (reopen applications, chase a candidate stuck in a round), all goals in one
      run, memory across runs. Known limit: until a relaxation's draft is approved, a new run can propose the same
