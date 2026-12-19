@@ -360,8 +360,10 @@ Candidate communication (added; built in this order, one step at a time):
      draft". Answers are refused if they read like an instruction to the AI, and go to the AI as JSON data.
    - Prompt draft-role-profile v9 gets the answers (null = skipped), lists an assumption for each skipped
      question, and writes a job description (JobDescription: summary up to 800 characters, 2 to 8 lines each for
-     "what you will do" and "what we look for", 200 each, no instruction-like text). The manager edits it in the
-     draft form; it is checked with the rest of the form and approved with it.
+     "what you will do" and "what we look for", 200 each, no instruction-like text). A slip in it never fails the
+     draft: lists are cut to 8 lines, and a JD that still fails the checks is dropped with an assumption saying so.
+     The manager edits it in the draft form; it is checked with the rest of the form and approved with it. A redraft
+     sends the current JD to the AI, which keeps its wording and changes only what the corrections require.
    - The questions and answers are copied onto the profile version and shown on the draft ("What the AI asked").
    - The public job page shows the approved JD above the requirements. The demo seed writes its JD in code.
    Code: core/goal (Intake), core/profile (JobDescription), app/goal (AskIntakeQuestions, AnswerIntake,
