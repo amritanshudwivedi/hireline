@@ -40,7 +40,8 @@ class JdbcInterviewerRepository implements InterviewerRepository {
 
     @Override
     public Optional<Interviewer> findByToken(String token) {
-        return jdbc.sql("SELECT * FROM interviewer WHERE access_token = :token")
+        // An inactive interviewer's link no longer opens anything (they may have left).
+        return jdbc.sql("SELECT * FROM interviewer WHERE access_token = :token AND active")
                 .param("token", token)
                 .query(Interviewer.class)
                 .optional();

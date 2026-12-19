@@ -394,7 +394,9 @@ Candidate communication (added; built in this order, one step at a time):
      booked time and the resume (to prepare). Never the AI's scores, the AI interview's results or any
      recommendation: those would anchor their judgement. For each: their verdict (Strong hire / Weak hire / Do not
      hire, required), notes and the transcript (both optional). That is the round's feedback (round_feedback,
-     source INTERVIEWER): the candidate page shows it and "feedback in". The recruiter's own box stays as a fallback.
+     source INTERVIEWER): the candidate page shows it and "feedback in". The recruiter's own box stays as a fallback;
+     a recruiter note never hides the interviewer's verdict (the page shows the newest of each). An inactive
+     interviewer's link opens nothing.
    - With a transcript, the AI summarizes it in the background (prompt summarize-round v1; the transcript as data;
      cached). Code checks each quote against the transcript (shown as unverified if not found) and refuses a
      summary that gives a verdict or a recommendation (retry once, then FAILED: the verdict and notes stand).

@@ -55,7 +55,8 @@
 
     <!-- Interviewer feedback on the round they are in: saved without a move, so the page can say "feedback in". -->
     <div th:if="${inRound != null}" class="round-feedback" data-testid="feedback-box">
-        <div th:unless="${roundFeedback.isEmpty()}" data-testid="round-feedback" th:with="f=${roundFeedback[0]}">
+        <!-- The interviewer's newest verdict, and separately the recruiter's newest note: neither hides the other. -->
+        <div th:each="f : ${feedbackShown}" data-testid="round-feedback">
             <p><b>Interviewer feedback</b>
                 <span class="badge" th:if="${f.verdict() != null}" data-testid="interviewer-verdict"
                       th:text="${f.verdict().label()}">Strong hire</span>

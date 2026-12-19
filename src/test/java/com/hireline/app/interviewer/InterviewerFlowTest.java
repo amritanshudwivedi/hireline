@@ -66,6 +66,7 @@ class InterviewerFlowTest {
     @Autowired BookingRepository bookings;
     @Autowired EmailOutbox outbox;
     @Autowired SendRoundFeedback send;
+    @Autowired com.hireline.app.candidate.SaveRoundFeedback saveFeedback;
     @Autowired RoundFeedbackRepository feedback;
     @Autowired TestRestTemplate http;
     @Autowired JdbcClient jdbc;
@@ -84,6 +85,9 @@ class InterviewerFlowTest {
                 .contains("Not booked yet").doesNotContain("Score").doesNotContain("recommend");
         assertThat(http.getForObject("/interviewer/" + rohan.accessToken(), String.class)).doesNotContain("id=\"c" + id + "\"");
         assertThat(http.getForEntity("/interviewer/not-a-real-token", String.class).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        // An inactive interviewer's link opens nothing (they may have left).
+        String inactive = jdbc.sql("SELECT access_token FROM interviewer WHERE NOT active LIMIT 1").query(String.class).single();
+        assertThat(http.getForEntity("/interviewer/" + inactive, String.class).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
 
         var link = bookings.findByCandidate(id).getFirst();
         var slot = bookInterview.open(link.token()).orElseThrow().free().getFirst();
@@ -131,6 +135,14 @@ class InterviewerFlowTest {
                 .contains("data-testid=\"round-summary\"").contains("Calm under the price push-back.")
                 .contains("data-status=\"FEEDBACK_IN\"").contains("data-testid=\"interviewer-link\"");
         assertThat(http.getForObject("/interviewer/" + token, String.class)).contains("data-testid=\"feedback-sent\"");
+
+        // A recruiter note added afterwards does not hide the interviewer's verdict; the History names who sent what.
+        saveFeedback.save(id, Stage.ROUND_2, "Spoke to Kavya, see her notes.");
+        String after = http.getForObject("/candidates/" + id, String.class);
+        assertThat(after).contains("data-testid=\"interviewer-verdict\"").contains("data-testid=\"round-summary\"")
+                .contains("Spoke to Kavya, see her notes.")
+                .contains("(Kavya Menon), sent from their page: Strong hire. Calm under the price push-back. (with a transcript)")
+                .doesNotContain("entered by the recruiter: null");
 
         // No transcript: no summary, and the feedback stands on the verdict alone.
         RoundFeedback verdictOnly = send.send(token, id, Stage.ROUND_2, HireVerdict.WEAK_HIRE, null, "  ");

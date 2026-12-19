@@ -24,7 +24,8 @@ class RoundSummaryReader implements OutputReader<RoundSummary> {
 
     /** Verdict words: the summary describes, it never judges. */
     static final Pattern VERDICT_TALK = Pattern.compile("\\b(strong hire|weak hire|no hire|not hire|do not hire|don't hire"
-            + "|should (be )?(hired|rejected|advanced)|should (hire|reject|advance)|recommend\\w*"
+            + "|should (be )?(hired|rejected|advanced)|should (hire|reject|advance)"
+            + "|(i|we) (would )?recommend|recommend(ed|s)? (hiring|rejecting|advancing|moving (him|her|them|the candidate))"
             + "|(reject|advance) (him|her|them|the candidate)|strong candidate|weak candidate"
             + "|(pass|fail)(ed|es)? the (round|interview))\\b", Pattern.CASE_INSENSITIVE);
 

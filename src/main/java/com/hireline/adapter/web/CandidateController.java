@@ -224,11 +224,29 @@ class CandidateController {
         List<HistoryRow> rows = new ArrayList<>();
         moves.forEach(m -> rows.add(new HistoryRow(m.at(), m, null, "history-row")));
         bookings.forEach(b -> rows.add(new HistoryRow(b.at(), null, b.text(), "history-booking")));
-        feedback.forEach(f -> rows.add(new HistoryRow(f.createdAt(), null, "Interviewer feedback from Round "
-                + f.forStage().roundNumber() + (f.interviewerId() == null ? "" : " (" + interviewerName.apply(f.interviewerId()) + ")")
-                + ", entered by the recruiter: " + f.feedback(), "history-feedback")));
+        feedback.forEach(f -> rows.add(new HistoryRow(f.createdAt(), null, feedbackLine(f, interviewerName), "history-feedback")));
         rows.sort(Comparator.comparing(HistoryRow::at));
         return rows;
+    }
+
+    /** e.g. "Interviewer feedback from Round 3 (Kavya Menon), sent from their page: Strong hire. Calm under pressure." */
+    static String feedbackLine(RoundFeedback f, java.util.function.LongFunction<String> interviewerName) {
+        StringBuilder text = new StringBuilder("Interviewer feedback from Round ").append(f.forStage().roundNumber());
+        if (f.interviewerId() != null) {
+            text.append(" (").append(interviewerName.apply(f.interviewerId())).append(")");
+        }
+        text.append(f.source() == RoundFeedback.Source.INTERVIEWER ? ", sent from their page" : ", entered by the recruiter");
+        List<String> parts = new ArrayList<>();
+        if (f.verdict() != null) {
+            parts.add(f.verdict().label() + ".");
+        }
+        if (f.feedback() != null) {
+            parts.add(f.feedback());
+        }
+        if (f.transcript() != null) {
+            parts.add("(with a transcript)");
+        }
+        return parts.isEmpty() ? text.toString() : text.append(": ").append(String.join(" ", parts)).toString();
     }
 
     private String render(long id, Model model, List<String> stageProblems) {
@@ -259,6 +277,9 @@ class CandidateController {
         List<RoundFeedback> thisRound = feedback.stream()
                 .filter(f -> f.forStage() == candidate.stage() && f.createdAt().isAfter(entered)).toList();
         model.addAttribute("roundFeedback", thisRound);
+        // The interviewer's newest verdict stays in view even when the recruiter adds a note after it.
+        model.addAttribute("feedbackShown", java.util.stream.Stream.of(RoundFeedback.Source.INTERVIEWER, RoundFeedback.Source.RECRUITER)
+                .flatMap(source -> thisRound.stream().filter(f -> f.source() == source).findFirst().stream()).toList());
         String assigned = stages.history().stream()
                 .filter(logged -> logged.event().to() == candidate.stage() && logged.interviewerName() != null)
                 .reduce((first, second) -> second).map(StageEvent.Logged::interviewerName).orElse(null);

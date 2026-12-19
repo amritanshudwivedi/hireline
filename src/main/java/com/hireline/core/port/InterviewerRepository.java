@@ -15,7 +15,7 @@ public interface InterviewerRepository {
     /** Everyone, active first (the Interviewers page). */
     List<Interviewer> findAll();
 
-    /** The interviewer whose private link this is. */
+    /** The active interviewer whose private link this is (an inactive one's link opens nothing). */
     Optional<Interviewer> findByToken(String token);
 
     /** Candidates now in a human round this interviewer was picked for (on the move into it). */

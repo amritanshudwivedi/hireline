@@ -30,7 +30,12 @@ class RoundSummaryReaderTest {
         assertThatThrownBy(() -> new RoundSummaryReader(transcript).read(json.readTree(
                 "{\"summary\": \"Fine.\", \"concerns\": [{\"point\": \"Do not hire.\", \"quote\": \"x\"}]}")))
                 .isInstanceOf(InvalidLlmOutputException.class);
-        // Describing what happened in the role-play is not a verdict.
+        // Describing what happened in the role-play is not a verdict, even with the word "recommended".
+        assertThat(new RoundSummaryReader(transcript).read(json.readTree(
+                "{\"summary\": \"The candidate recommended a two-week pilot instead of a discount.\"}")).summary())
+                .contains("recommended a two-week pilot");
+        assertThatThrownBy(() -> new RoundSummaryReader(transcript).read(json.readTree(
+                "{\"summary\": \"We recommend hiring them.\"}"))).isInstanceOf(InvalidLlmOutputException.class);
         assertThat(new RoundSummaryReader(transcript).read(json.readTree(
                 "{\"summary\": \"The owner rejected the first price, and the candidate offered a pilot.\"}")).summary())
                 .contains("rejected the first price");
