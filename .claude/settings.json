@@ -1,0 +1,8 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(curl -sf localhost:8080/actuator/health)",
+      "Bash(curl -s localhost:8080/actuator/health)"
+    ]
+  }
+}

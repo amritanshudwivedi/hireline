@@ -29,6 +29,10 @@
         <p class="big"><span data-testid="hired" th:text="${fc.hired()}">3</span> of
             <span data-testid="target" th:text="${fc.target()}">20</span> hired</p>
         <div class="progress"><div th:style="'width:' + ${T(java.lang.Math).min(100, fc.hired() * 100 / fc.target())} + '%'"></div></div>
+        <p th:unless="${fc.steps().?[!measured()].isEmpty()}" data-testid="early-estimate"><strong
+           th:text="'Early estimate, based on assumed rates for ' + ${fc.steps().?[!measured()].size()} + ' of '
+                    + ${fc.steps().size()} + ' steps.'">Early estimate, based on assumed rates for 2 of 6 steps.</strong>
+            <span class="muted">They become measured once a step has enough decisions (see "How these are worked out").</span></p>
         <p class="muted">
             Expected from today's pipeline: about
             <span data-testid="expected" th:text="${#numbers.formatDecimal(fc.expectedHires(), 1, 1)}">8.4</span>
