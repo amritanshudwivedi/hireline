@@ -47,6 +47,7 @@ class InterviewerScheduleTest {
     @Autowired BookInterview bookInterview;
     @Autowired BookingRepository bookings;
     @Autowired InterviewerRounds rounds;
+    @Autowired com.hireline.app.candidate.SaveRoundFeedback saveFeedback;
     @Autowired TestRestTemplate http;
     @Autowired JdbcClient jdbc;
 
@@ -80,11 +81,26 @@ class InterviewerScheduleTest {
         String completed = http.getForObject("/interviewer/" + kavya.accessToken() + "?tab=completed", String.class);
         assertThat(completed).contains("id=\"c" + held + "\"").contains("id=\"c" + left + "\"")
                 .contains("data-testid=\"moved-on\"").doesNotContain("id=\"c" + sooner + "\"");
-        assertThat(section(completed, left)).doesNotContain("send-verdict");
+        assertThat(section(completed, left)).doesNotContain("send-verdict").doesNotContain("interviewer-resume");
         assertThat(section(completed, held)).contains("send-verdict");
 
         // Rohan's page shows none of them.
         assertThat(ids(rounds.forToken(interviewer("Rohan Kapoor").accessToken()).orElseThrow().upcoming(), mine)).isEmpty();
+    }
+
+    @Test
+    void afterARejectAndUndoTheOldInterviewIsAPastOneAndTheNewVisitIsUpcoming() {
+        Interviewer kavya = interviewer("Kavya Menon");
+        long back = inRoundTwo("sched.back@example.com", kavya);
+        bookInPast(back, 40);
+        moveStage.move(back, Stage.ROUND_2, Stage.REJECTED, "Rejected by mistake.", null);
+        moveStage.move(back, Stage.REJECTED, Stage.ROUND_2, "Undo: wrong candidate.", kavya.id());
+
+        var page = rounds.forToken(kavya.accessToken()).orElseThrow();
+        assertThat(page.upcoming()).filteredOn(i -> i.candidate().id() == back).singleElement()
+                .satisfies(i -> assertThat(i.start()).isNull()); // the new link is not booked yet
+        assertThat(page.completed()).filteredOn(i -> i.candidate().id() == back).singleElement()
+                .satisfies(i -> assertThat(i.inRound()).isFalse()); // the earlier visit's interview, closed
     }
 
     @Test
@@ -96,6 +112,10 @@ class InterviewerScheduleTest {
         assertThat(list).contains("data-testid=\"interviewer-select\"").contains("data-testid=\"schedule-row\" data-candidate=\"" + held + "\"")
                 .contains("Waiting for feedback").doesNotContain("send-verdict").doesNotContain("name=\"verdict\"");
         assertThat(http.getForObject("/interviewers", String.class)).doesNotContain("data-testid=\"schedule-row\"");
+        // Feedback the recruiter typed in counts as in.
+        saveFeedback.save(held, Stage.ROUND_2, "Kavya said: strong discovery questions.");
+        assertThat(http.getForObject("/interviewers?interviewer=" + kavya.id() + "&tab=completed", String.class))
+                .contains("Feedback in (entered by the recruiter)");
         assertThat(http.getForEntity("/interviewers?interviewer=999999", String.class).getStatusCode())
                 .isEqualTo(HttpStatus.NOT_FOUND);
     }

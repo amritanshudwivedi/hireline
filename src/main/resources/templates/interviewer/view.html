@@ -31,9 +31,9 @@
         <span class="muted" th:text="|· ${item.role() ?: 'Role'}, round ${item.stage().roundNumber()}${item.round() != null ? ': ' + item.round().name() : ''}|">· SDR, round 2</span></h2>
     <p th:if="${item.round() != null}" class="muted" th:text="|What this round checks: ${item.round().checks()}|">checks</p>
     <p data-testid="interview-time" th:text="${item.when() != null} ? |${tab == 'UPCOMING' ? 'Booked' : 'Held'}: ${item.when()} IST| : 'Not booked yet: the candidate picks a time from their link.'">Booked</p>
-    <p th:unless="${item.inRound()}" class="muted" data-testid="moved-on">The candidate has left this round since; no
-        verdict can be sent now.</p>
-    <details class="audit" data-testid="interviewer-resume"><summary>Resume</summary>
+    <p th:unless="${item.inRound()}" class="muted" data-testid="moved-on">This interview is closed: the candidate has
+        moved since. No verdict can be sent here, and their resume is no longer shown.</p>
+    <details th:if="${item.inRound()}" class="audit" data-testid="interviewer-resume"><summary>Resume</summary>
         <pre class="transcript" th:text="${c.resumeText() ?: 'No resume text.'}">resume</pre></details>
 
     <div th:if="${item.sent() != null}" data-testid="feedback-sent" th:with="f=${item.sent()}">

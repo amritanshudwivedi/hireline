@@ -3,6 +3,9 @@ package com.hireline.app.interviewer;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.Objects;
+import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.List;
 import java.util.Optional;
 
@@ -41,10 +44,12 @@ public class InterviewerRounds {
      * @param start     the booked time; null until the candidate books
      * @param when      the same in IST, for the page
      * @param sent      their newest feedback for this visit to the round; null if none yet
-     * @param inRound   the candidate is still in this round: only then can a verdict be sent
+     * @param feedbackIn any feedback for this visit to the round, theirs or typed in by the recruiter
+     * @param inRound   this is the candidate's current visit to the round: only then can a verdict be sent
+     * @param bookingId the booking it comes from; null when not booked
      */
     public record Item(Candidate candidate, String role, Stage stage, Round round, Instant start, String when,
-                       RoundFeedback sent, boolean inRound) {
+                       RoundFeedback sent, boolean feedbackIn, boolean inRound, Long bookingId) {
     }
 
     /**
@@ -109,14 +114,14 @@ public class InterviewerRounds {
                 .toList();
         List<Item> completed = new ArrayList<>(current.stream()
                 .filter(i -> i.start() != null && !i.start().isAfter(now)).toList());
-        // Past interviews whose candidate has left the round since (moved on, rejected): kept as a record.
+        // Past interviews of an earlier visit to a round (the candidate moved on, or was rejected and came back with a
+        // new link): kept as a record, without a verdict form.
+        Set<Long> currentBookings = current.stream().map(Item::bookingId).filter(Objects::nonNull).collect(Collectors.toSet());
         for (Booking booking : bookings.bookedFor(interviewer.id())) {
-            if (booking.slot().start().isAfter(now)) {
+            if (booking.slot().start().isAfter(now) || currentBookings.contains(booking.id())) {
                 continue;
             }
-            candidates.find(booking.candidateId())
-                    .filter(c -> c.stage() != booking.forStage())
-                    .ifPresent(c -> completed.add(past(c, booking, interviewer.id())));
+            candidates.find(booking.candidateId()).ifPresent(c -> completed.add(past(c, booking, interviewer.id())));
         }
         completed.sort(Comparator.comparing(Item::start).reversed().thenComparing(i -> i.candidate().id()));
         return new Page(interviewer, upcoming, List.copyOf(completed));
@@ -125,29 +130,34 @@ public class InterviewerRounds {
     /** A candidate now in one of their rounds. */
     private Item current(Candidate candidate, long interviewerId) {
         Stage stage = candidate.stage();
+        // The newest link for the round is this visit's (a move into the round, or an undo back into it, makes a new
+        // one); its time counts only if it is booked, and with this interviewer. An older booking is a past visit.
         Booking booked = bookings.findByCandidate(candidate.id()).stream()
-                .filter(b -> b.forStage() == stage && b.status() == Booking.Status.BOOKED && b.slot() != null)
-                .findFirst().orElse(null);
+                .filter(b -> b.forStage() == stage).findFirst()
+                .filter(b -> b.status() == Booking.Status.BOOKED && b.slot() != null && b.interviewerId() == interviewerId)
+                .orElse(null);
         Instant entered = events.findByCandidate(candidate.id()).stream()
                 .filter(logged -> logged.event().to() == stage)
                 .reduce((first, second) -> second).map(logged -> logged.at()).orElse(Instant.MIN);
         return item(candidate, stage, booked, interviewerId, entered, true);
     }
 
-    /** An interview that happened, for a candidate no longer in that round. */
+    /** An interview of an earlier visit to the round: the candidate moved on, or left and came back. */
     private Item past(Candidate candidate, Booking booking, long interviewerId) {
         return item(candidate, booking.forStage(), booking, interviewerId, booking.createdAt(), false);
     }
 
     private Item item(Candidate candidate, Stage stage, Booking booked, long interviewerId, Instant since, boolean inRound) {
-        RoundFeedback sent = feedback.findByCandidate(candidate.id()).stream()
-                .filter(f -> f.forStage() == stage && f.createdAt().isAfter(since)
-                        && f.source() == RoundFeedback.Source.INTERVIEWER && Long.valueOf(interviewerId).equals(f.interviewerId()))
+        List<RoundFeedback> forVisit = feedback.findByCandidate(candidate.id()).stream()
+                .filter(f -> f.forStage() == stage && f.createdAt().isAfter(since)).toList();
+        RoundFeedback sent = forVisit.stream()
+                .filter(f -> f.source() == RoundFeedback.Source.INTERVIEWER && Long.valueOf(interviewerId).equals(f.interviewerId()))
                 .findFirst().orElse(null);
         String role = goals.find(candidate.goalId()).map(g -> g.role()).orElse(null);
         Instant start = booked == null ? null : booked.slot().start();
         String when = booked == null ? null : booked.slot().label(settings.zone());
-        return new Item(candidate, role, stage, round(candidate, stage), start, when, sent, inRound);
+        return new Item(candidate, role, stage, round(candidate, stage), start, when, sent, !forVisit.isEmpty(), inRound,
+                booked == null ? null : booked.id());
     }
 
     private Round round(Candidate candidate, Stage stage) {
