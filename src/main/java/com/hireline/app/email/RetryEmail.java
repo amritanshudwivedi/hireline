@@ -68,8 +68,9 @@ public class RetryEmail {
                 throw new InvalidInputException("Not sent again: this invite's interview is no longer open. "
                         + "Invite the candidate again instead.");
             }
-            // A "next round" email from before step 8 has no booking link, so nothing to check for it.
-            if (email.kind() == EmailKind.NEXT_ROUND && !latestBooking(candidateId, stillIn)
+            // The link in this very email, not the newest one: a reject and undo makes a new link, and the old one
+            // in this email is dead. A "next round" email from before step 8 has no link, so nothing to check.
+            if (email.kind() == EmailKind.NEXT_ROUND && !linkIn(email)
                     .map(state -> state == Booking.State.OPEN || state == Booking.State.BOOKED).orElse(true)) {
                 throw new InvalidInputException("Not sent again: its booking link is no longer open.");
             }
@@ -88,6 +89,14 @@ public class RetryEmail {
         return interviews.findByCandidate(candidateId).stream().max(Comparator.comparingLong(Interview::id))
                 .map(i -> i.status() == InterviewStatus.PENDING || i.status() == InterviewStatus.IN_PROGRESS)
                 .orElse(false);
+    }
+
+    /** The state of the booking whose link is in this email (tokens are 128-bit random, so a match is that link). */
+    private Optional<Booking.State> linkIn(EmailMessage email) {
+        Instant now = Instant.now();
+        return bookings.findByCandidate(email.candidateId()).stream()
+                .filter(b -> email.body().contains("/book/" + b.token()))
+                .findFirst().map(b -> b.state(now));
     }
 
     /** The state of the candidate's newest booking link for this round, if there is one. */

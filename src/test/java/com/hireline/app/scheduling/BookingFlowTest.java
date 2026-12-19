@@ -206,6 +206,20 @@ class BookingFlowTest {
                 .isInstanceOf(InvalidInputException.class).hasMessageContaining("booking link is no longer open");
     }
 
+    /** Code review: after a reject and undo, the newest link is open, but the one in the failed email is closed. */
+    @Test
+    void aFailedNextRoundEmailIsCheckedForItsOwnLinkNotTheNewestOne() {
+        long id = inRoundTwo("book.retry.undo@example.com", "Arjun Bhatia");
+        EmailMessage nextRound = email(id, EmailKind.NEXT_ROUND);
+        jdbc.sql("UPDATE email_message SET status = 'FAILED' WHERE id = :id").param("id", nextRound.id()).update();
+        moveStage.move(id, Stage.ROUND_2, Stage.REJECTED, "Wrong candidate", null);
+        moveStage.move(id, Stage.REJECTED, Stage.ROUND_2, "Right candidate after all", interviewer("Arjun Bhatia"));
+        assertThat(latest(id).state(Instant.now())).isEqualTo(Booking.State.OPEN);
+
+        assertThatThrownBy(() -> retryEmail.retry(id, nextRound.id()))
+                .isInstanceOf(InvalidInputException.class).hasMessageContaining("booking link is no longer open");
+    }
+
     private boolean tryBook(String token, Slot slot) {
         try {
             bookInterview.book(token, slot.start());
