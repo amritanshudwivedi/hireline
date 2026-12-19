@@ -186,6 +186,29 @@ class CandidateQnaFlowTest {
         return sources.forCandidate(candidate).stream().filter(s -> s.id().equals("process")).findFirst().orElseThrow().text();
     }
 
+    /** Found in review: a failing email must not leave the question "being answered" for good. */
+    @Test
+    void aQuestionStillGoesToTheRecruiterWhenItsEmailCannotBeQueued() {
+        Candidate candidate = candidate("qa.noemail@example.com");
+        PassToRecruiter failing = new PassToRecruiter(questions, candidates, goals,
+                context.getBean(com.hireline.app.email.QueueEmail.class), "recruiter@example.com", "http://localhost") {
+            @Override
+            public void pass(long questionId, String reason, String promptVersion, String model) {
+                throw new IllegalStateException("the outbox is down");
+            }
+        };
+        AnswerQuestion answering = new AnswerQuestion(questions, candidates, sources,
+                context.getBean(com.hireline.core.port.PromptLibrary.class),
+                context.getBean(com.hireline.app.llm.StructuredLlmCall.class),
+                context.getBean(com.fasterxml.jackson.databind.ObjectMapper.class), failing);
+        CandidateQuestion asked = questions.add(candidate.id(), "What is the salary for this role?").orElseThrow();
+        answering.answer(asked.id());
+        CandidateQuestion after = questions.find(asked.id()).orElseThrow();
+        assertThat(after.status()).isEqualTo(CandidateQuestion.Status.FOR_RECRUITER);
+        assertThat(after.reason()).isNotEqualTo(AnswerQuestion.COULD_NOT_ANSWER); // the AI's own reason is kept
+        assertThat(after.promptVersion()).isEqualTo("v1");
+    }
+
     @Test
     void candidateEmailsLinkTheirQaPage() {
         Candidate candidate = candidate("qa.email@example.com");
