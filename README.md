@@ -177,6 +177,11 @@ flowchart LR
 - An LLM provider fallback (a second provider on timeout or bad output).
 - Restore a booking when a reject is undone.
 - Budget-aware resume unlocking.
+- Hiring manager shortlisting: the manager sees the top candidates with verdicts and evidence quotes, and shortlists
+  or passes on them, recorded with a reason like any decision.
+- A chat-only interface for the hiring manager, who is busy with other work: they ask ("who is ready for my
+  round?") and act ("shortlist her") in chat instead of the pages. Every action goes through the same rules as the
+  pages; the AI proposes, the manager confirms. It builds on the intake chat.
 
 ## Later: learn from past outcomes to suggest advance or reject
 

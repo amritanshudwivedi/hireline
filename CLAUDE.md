@@ -541,8 +541,12 @@ critical-to-hire item (code picks it now); panel load balancing; recruiter names
 stage moves (there is no login, so the audit records the role, not the person).
 India hiring fields (from the recruiter review): city or location, notice period, and current and expected CTC
 as standard candidate fields, read from the resume where it states them and asked on the job page otherwise.
-From PeopleStrong's recruitment page: a read-only hiring-manager shortlist page (top candidates, verdicts,
-evidence quotes); a talent pool that re-scores earlier goals' rejected candidates against a new goal from their
+Hiring manager (from the user): shortlisting by the hiring manager (top candidates with verdicts and evidence quotes;
+they shortlist or pass, recorded with a reason like any decision), through a chat-only interface, since they are busy
+with other work: they ask ("who is ready for my round?", "why is she ranked first?") and act ("shortlist her") in
+chat, answered from the same data and rules, and every action goes through the same use cases and guards as the
+pages (the AI never decides; it proposes, the manager confirms). Builds on step 9's intake chat. Also from
+PeopleStrong's recruitment page: a talent pool that re-scores earlier goals' rejected candidates against a new goal from their
 saved facts, with no new AI calls (design rule 2); a recruiter co-pilot chat across all screens, and refining a
 draft by chat ("Mumbai only, 2+ years in B2B"; step 9 became the AI intake instead).
 Q&A that learns from the recruiter's replies (from the user, after step 11's in-app reply): for a question the
