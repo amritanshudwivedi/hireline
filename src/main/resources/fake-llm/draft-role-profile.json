@@ -110,7 +110,20 @@
         },
         "assumptions": [
           "I assumed a senior backend role on a payments team."
-        ]
+        ],
+        "job_description": {
+          "summary": "Join our engineering team to build and run the backend services our product depends on.",
+          "responsibilities": [
+            "Design and build backend services",
+            "Review code and improve reliability",
+            "Work with product on what to build next"
+          ],
+          "looking_for": [
+            "Experience building backend services",
+            "Experience with databases and APIs",
+            "Clear written communication"
+          ]
+        }
       }
     },
     {
@@ -250,6 +263,20 @@
               "from_criterion": "Track record against a quota"
             }
           ]
+        },
+        "job_description": {
+          "summary": "Join our sales team to open new conversations with businesses that need our product. You will qualify interest, book meetings for our account executives, and learn a repeatable B2B sales process.",
+          "responsibilities": [
+            "Research target accounts and reach out by phone and email",
+            "Qualify interest with discovery questions",
+            "Book meetings for account executives",
+            "Keep the CRM up to date"
+          ],
+          "looking_for": [
+            "Experience in B2B sales or business development",
+            "Comfort with outbound calls and objections",
+            "Clear, structured communication"
+          ]
         }
       }
     },
@@ -382,6 +409,20 @@
               "tested_in": "close",
               "from_criterion": "Track record against a quota"
             }
+          ]
+        },
+        "job_description": {
+          "summary": "Join our sales team to open new conversations with businesses that need our product. You will qualify interest, book meetings for our account executives, and learn a repeatable B2B sales process.",
+          "responsibilities": [
+            "Research target accounts and reach out by phone and email",
+            "Qualify interest with discovery questions",
+            "Book meetings for account executives",
+            "Keep the CRM up to date"
+          ],
+          "looking_for": [
+            "Experience in B2B sales or business development",
+            "Comfort with outbound calls and objections",
+            "Clear, structured communication"
           ]
         }
       }

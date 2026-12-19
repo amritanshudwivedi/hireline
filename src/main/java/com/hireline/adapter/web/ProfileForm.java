@@ -14,6 +14,7 @@ import com.hireline.core.interview.InterviewSpec;
 import com.hireline.core.interview.InterviewStage;
 import com.hireline.core.profile.Criterion;
 import com.hireline.core.profile.Importance;
+import com.hireline.core.profile.JobDescription;
 import com.hireline.core.profile.ProfileDraft;
 import com.hireline.core.profile.RoleProfile;
 import com.hireline.core.profile.Round;
@@ -32,6 +33,10 @@ public class ProfileForm {
     private List<RoundRow> rounds = new ArrayList<>();
     /** The AI interview's text; null when the draft has no spec of its own. Skills are not on the form. */
     private SpecText spec;
+    /** The job description: a summary, and two lists typed one line each. */
+    private String jdSummary;
+    private String jdResponsibilities;
+    private String jdLookingFor;
 
     /** @param plan the draft's round plan, or the default when it has none yet */
     static ProfileForm from(HiringGoal goal, RoleProfile profile, RoundPlan plan) {
@@ -42,7 +47,28 @@ public class ProfileForm {
         profile.criteria().forEach(c -> form.criteria.add(CriterionRow.from(c)));
         plan.rounds().forEach(r -> form.rounds.add(RoundRow.from(r)));
         form.spec = profile.interviewSpec() == null ? null : SpecText.from(profile.interviewSpec());
+        if (profile.jobDescription() != null) {
+            form.jdSummary = profile.jobDescription().summary();
+            form.jdResponsibilities = String.join("\n", profile.jobDescription().responsibilities());
+            form.jdLookingFor = String.join("\n", profile.jobDescription().lookingFor());
+        }
         return form;
+    }
+
+    /** Null when all three boxes are empty: a draft from before the AI intake, with no job description. */
+    JobDescription jobDescription() {
+        if (blank(jdSummary) && blank(jdResponsibilities) && blank(jdLookingFor)) {
+            return null;
+        }
+        return new JobDescription(jdSummary, splitLines(jdResponsibilities), splitLines(jdLookingFor));
+    }
+
+    private static boolean blank(String text) {
+        return text == null || text.isBlank();
+    }
+
+    private static List<String> splitLines(String text) {
+        return text == null ? List.of() : List.of(text.split("\\R"));
     }
 
     /**
@@ -215,6 +241,12 @@ public class ProfileForm {
     public List<RoundRow> getRounds() { return rounds; }
     public void setRounds(List<RoundRow> rounds) { this.rounds = rounds; }
     public void setCriteria(List<CriterionRow> criteria) { this.criteria = criteria; }
+    public String getJdSummary() { return jdSummary; }
+    public void setJdSummary(String jdSummary) { this.jdSummary = jdSummary; }
+    public String getJdResponsibilities() { return jdResponsibilities; }
+    public void setJdResponsibilities(String jdResponsibilities) { this.jdResponsibilities = jdResponsibilities; }
+    public String getJdLookingFor() { return jdLookingFor; }
+    public void setJdLookingFor(String jdLookingFor) { this.jdLookingFor = jdLookingFor; }
     public SpecText getSpec() { return spec; }
     public void setSpec(SpecText spec) { this.spec = spec; }
 }

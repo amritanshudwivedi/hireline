@@ -22,6 +22,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.server.ResponseStatusException;
 
 import com.hireline.app.InvalidInputException;
+import com.hireline.app.goal.AnswerIntake;
 import com.hireline.app.goal.CreateGoal;
 import com.hireline.app.goal.ManageApplications;
 import com.hireline.app.goal.RedraftRoleProfile;
@@ -59,6 +60,7 @@ class GoalController {
     static final int PAGE_SIZE = 20;
 
     private final CreateGoal createGoal;
+    private final AnswerIntake answerIntake;
     private final ReviewRoleProfile review;
     private final RedraftRoleProfile redraft;
     private final ManageApplications applications;
@@ -77,7 +79,8 @@ class GoalController {
                    ManageApplications applications, RetryDraft retryDraft, GoalRepository goals,
                    RoleProfileRepository profiles, CandidateRepository candidates, RoundPlans roundPlans,
                    InterviewSpecs specs, Labels labels, InterviewRepository interviews,
-                   BookingRepository bookings, RoundFeedbackRepository roundFeedback) {
+                   BookingRepository bookings, RoundFeedbackRepository roundFeedback, AnswerIntake answerIntake) {
+        this.answerIntake = answerIntake;
         this.bookings = bookings;
         this.roundFeedback = roundFeedback;
         this.labels = labels;
@@ -115,9 +118,10 @@ class GoalController {
     }
 
     @PostMapping("/goals")
-    String create(@RequestParam String rawText, @RequestParam(defaultValue = "3") int plannedRounds, Model model) {
+    String create(@RequestParam String rawText, @RequestParam(defaultValue = "3") int plannedRounds,
+                  @RequestParam(defaultValue = "false") boolean askFirst, Model model) {
         try {
-            return "redirect:/goals/" + createGoal.create(rawText, plannedRounds).id();
+            return "redirect:/goals/" + createGoal.create(rawText, plannedRounds, askFirst).id();
         } catch (InvalidInputException e) {
             model.addAttribute("problems", e.problems());
             model.addAttribute("rawText", rawText);
@@ -139,6 +143,21 @@ class GoalController {
             addBoard(id, model);
         }
         return render(goal, profile, form, List.of(), null, model);
+    }
+
+    /** The manager's answers to the AI's questions (action=skip sends none); then the AI drafts. */
+    @PostMapping("/goals/{id}/intake")
+    String answerIntake(@PathVariable long id, @RequestParam(name = "answers", required = false) List<String> answers,
+                        @RequestParam(defaultValue = "answer") String action, Model model) {
+        try {
+            answerIntake.submit(id, answers, "skip".equals(action));
+            return "redirect:/goals/" + id;
+        } catch (InvalidInputException e) {
+            model.addAttribute("intakeProblems", e.problems());
+            model.addAttribute("intakeAnswers", answers);
+            addCandidates(id, 1, model);
+            return render(goal(id), null, null, List.of(), null, model);
+        }
     }
 
     /** Try a failed AI draft again. A repeat click while it runs just shows the page. */
@@ -201,7 +220,7 @@ class GoalController {
             if (binding.hasErrors()) {
                 throw new InvalidInputException("Check the target hires, weights and deadline: they must be numbers and a date.");
             }
-            review.saveDraft(id, form.toDraft());
+            review.saveDraft(id, form.toDraft(), form.jobDescription());
             if ("approve".equals(action)) {
                 review.approve(id, approvedBy);
             }
@@ -240,6 +259,9 @@ class GoalController {
         model.addAttribute("form", form);
         model.addAttribute("problems", problems);
         model.addAttribute("approvedBy", approvedBy);
+        if (!model.containsAttribute("intakeProblems")) {
+            model.addAttribute("intakeProblems", List.of());
+        }
         // The assumptions box is editable exactly when the profile form is (a draft, the AI not busy).
         model.addAttribute("assumptionsEditable", form != null);
         if (!model.containsAttribute("assumptionLines")) {
@@ -362,6 +384,12 @@ class GoalController {
 
     /** The goal page's "Next:" line, from what the page already shows (docs/ui-declutter-plan.md). */
     private static String next(HiringGoal goal, RoleProfile profile, ProfileForm form, Model model) {
+        if (goal.aiDraftStatus() == AiDraftStatus.ASKING) {
+            return "Next: wait while the AI prepares a few questions for you. This page refreshes on its own.";
+        }
+        if (goal.aiDraftStatus() == AiDraftStatus.QUESTIONS) {
+            return "Next: answer the AI's questions below (or skip them), and it drafts the role profile.";
+        }
         if (goal.aiDraftStatus() == AiDraftStatus.DRAFTING) {
             return "Next: wait while the AI drafts the role profile. This page refreshes on its own.";
         }

@@ -167,7 +167,12 @@ abstract class E2eSupport {
             page.getByTestId("planned-rounds").fill(String.valueOf(rounds));
             page.getByTestId("create-goal").click();
         });
+        step("answer the AI's questions (one answered, the rest skipped)", () -> {
+            page.getByTestId("intake-answer").first().fill("Bengaluru and Pune, inside sales");
+            page.getByTestId("send-answers").click();
+        });
         step("approve the role profile and round plan", () -> {
+            assertThat(page.getByTestId("jd-summary")).not().isEmpty(); // the AI's job description, editable
             page.getByTestId("approver-name").fill("Alex Recruiter"); // waits until the draft is ready
             page.getByTestId("approve-profile").click();
             assertThat(page.getByTestId("profile-approved")).isVisible();

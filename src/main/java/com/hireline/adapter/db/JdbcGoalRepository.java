@@ -18,6 +18,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.hireline.core.goal.AiDraftStatus;
 import com.hireline.core.goal.Applications;
 import com.hireline.core.goal.HiringGoal;
+import com.hireline.core.goal.Intake;
 import com.hireline.core.port.GoalRepository;
 
 /** ai_draft_assumptions and recruiter_assumptions are stored as jsonb arrays of strings. */
@@ -114,6 +115,27 @@ class JdbcGoalRepository implements GoalRepository {
     }
 
     @Override
+    public boolean moveIntake(long id, AiDraftStatus from, AiDraftStatus to, Intake intake) {
+        return jdbc.sql("""
+                UPDATE hiring_goal SET ai_draft_status = :to, intake = CAST(:intake AS jsonb)
+                WHERE id = :id AND ai_draft_status = :from
+                """)
+                .param("id", id)
+                .param("from", from.name())
+                .param("to", to.name())
+                .param("intake", intakeJson(intake), java.sql.Types.VARCHAR)
+                .update() == 1;
+    }
+
+    private String intakeJson(Intake intake) {
+        try {
+            return intake == null ? null : json.writeValueAsString(intake);
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("Could not serialize intake", e);
+        }
+    }
+
+    @Override
     public boolean restartFailedDraft(long id) {
         return jdbc.sql("""
                 UPDATE hiring_goal SET ai_draft_status = 'DRAFTING', ai_draft_error = NULL
@@ -183,6 +205,15 @@ class JdbcGoalRepository implements GoalRepository {
                         rs.getObject("applications_changed_at", OffsetDateTime.class) == null ? null
                                 : rs.getObject("applications_changed_at", OffsetDateTime.class).toInstant()),
                 rs.getInt("planned_rounds"),
-                rs.getObject("created_at", OffsetDateTime.class).toInstant());
+                rs.getObject("created_at", OffsetDateTime.class).toInstant(),
+                readIntake(rs.getString("intake")));
+    }
+
+    private Intake readIntake(String value) {
+        try {
+            return value == null ? null : json.readValue(value, Intake.class);
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("Bad intake JSON", e);
+        }
     }
 }

@@ -20,6 +20,7 @@ import com.hireline.core.interview.Skill;
 import com.hireline.core.profile.Criterion;
 import com.hireline.core.profile.Importance;
 import com.hireline.core.profile.NotOnACv;
+import com.hireline.core.profile.JobDescription;
 import com.hireline.core.profile.ProfileDraft;
 import com.hireline.core.profile.ProfileRules;
 import com.hireline.core.profile.Round;
@@ -127,7 +128,31 @@ class ProfileDraftReader implements OutputReader<AiProfileDraft> {
         assumptions.addAll(notes);
         moved.forEach(c -> assumptions.add("'" + c.name() + "' is not a resume criterion: a CV cannot show it, so"
                 + " the AI interview's communication skill checks it instead."));
-        return new AiProfileDraft(draft, assumptions);
+        return new AiProfileDraft(draft, assumptions, jobDescription(root.get("job_description", "jd", "job")));
+    }
+
+    /** Optional (the manager can write one); when given, it must pass the same checks as the manager's edit. */
+    private static JobDescription jobDescription(JsonNode node) {
+        if (node == null || node.isNull()) {
+            return null;
+        }
+        LenientJson jd = LenientJson.of(node);
+        JobDescription result = new JobDescription(jd.text("summary", "about"),
+                lines(jd.get("responsibilities", "what_you_will_do")), lines(jd.get("looking_for", "requirements")));
+        List<String> problems = result.problems();
+        if (!problems.isEmpty()) {
+            throw new InvalidLlmOutputException("job_description: " + String.join(" ", problems));
+        }
+        return result;
+    }
+
+    private static List<String> lines(JsonNode list) {
+        if (list == null || !list.isArray()) {
+            return List.of();
+        }
+        List<String> lines = new ArrayList<>();
+        list.forEach(item -> lines.add(item.asText()));
+        return lines;
     }
 
     /** Required. Round 1's "checks" may be blank: code writes it from the interview rubric. */

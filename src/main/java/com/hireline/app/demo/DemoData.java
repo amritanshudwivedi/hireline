@@ -20,6 +20,7 @@ import com.hireline.core.interview.InterviewStage;
 import com.hireline.core.interview.RoundOneSummary;
 import com.hireline.core.interview.Skill;
 import com.hireline.core.profile.Criterion;
+import com.hireline.core.profile.JobDescription;
 import com.hireline.core.profile.Importance;
 import com.hireline.core.profile.Round;
 import com.hireline.core.profile.RoundOwner;
@@ -43,6 +44,19 @@ final class DemoData {
     static final String RECRUITER = "Asha (demo recruiter)";
     static final String RAW_TEXT = "Hire 20 SDRs for the Bengaluru inside-sales team in the next three months.";
     static final String ROLE = "Sales Development Representative";
+
+    /** The seeded goal's job description: written here, so a reset needs no AI call. */
+    static final JobDescription JOB_DESCRIPTION = new JobDescription(
+            "Join our inside sales team in Bengaluru to start conversations with small and mid-sized businesses that"
+                    + " need our software. You will qualify interest and book meetings for our account executives, and"
+                    + " learn a repeatable B2B sales process with weekly coaching.",
+            List.of("Research target accounts and reach out by phone and email",
+                    "Run short discovery calls to qualify interest",
+                    "Book meetings for account executives and hand over clear notes",
+                    "Keep the CRM up to date"),
+            List.of("Experience in B2B sales, business development or customer-facing roles",
+                    "Comfort with outbound calls and handling objections",
+                    "Clear, structured communication in English"));
     static final int TARGET = 20;
     static final int DEADLINE_IN_DAYS = 90;
     static final int GOAL_DAYS_AGO = 36;

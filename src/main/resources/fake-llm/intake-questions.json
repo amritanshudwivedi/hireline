@@ -1,0 +1,20 @@
+{
+  "questions": [
+    {
+      "question": "Which cities or territory will these people cover?",
+      "why": "Sets the location on the job description and who to screen for."
+    },
+    {
+      "question": "What do the customers buy, and what is a typical deal size?",
+      "why": "Shapes the role-play scenario and the experience to look for."
+    },
+    {
+      "question": "Which languages must they use with customers?",
+      "why": "Decides whether a language is checked in the interview."
+    },
+    {
+      "question": "How soon should a new hire book their first meetings?",
+      "why": "Sets the seniority and ramp-up time to screen for."
+    }
+  ]
+}

@@ -4,7 +4,9 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 
+import com.hireline.core.goal.AiDraftStatus;
 import com.hireline.core.goal.HiringGoal;
+import com.hireline.core.goal.Intake;
 
 public interface GoalRepository {
 
@@ -28,6 +30,13 @@ public interface GoalRepository {
     void markDraftDone(long id, String role, int targetHires, LocalDate deadline, List<String> assumptions);
 
     void markDraftFailed(long id, String error);
+
+    /**
+     * Moves the AI intake on and saves its questions and answers, only from {@code from}.
+     *
+     * @return false when the goal is no longer in {@code from} (someone else moved it on)
+     */
+    boolean moveIntake(long id, AiDraftStatus from, AiDraftStatus to, Intake intake);
 
     /** FAILED → DRAFTING, clearing the error. False if the goal was not FAILED (e.g. a double click). */
     boolean restartFailedDraft(long id);
