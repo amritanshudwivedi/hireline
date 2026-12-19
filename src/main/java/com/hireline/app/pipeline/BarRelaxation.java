@@ -55,7 +55,11 @@ public class BarRelaxation {
     public record Suggestion(String criterion, int addedPeople, int fromRejected, double addedHires) {
     }
 
-    /** Most added first; empty when the goal has no forecast. Offered even when on track: the page decides. */
+    /**
+     * Most added first; empty when the goal has no forecast. Offered even when on track: the page decides.
+     * A suggestion worth fewer than {@code min-suggestion-hires} expected hires is left out: it would not
+     * change the forecast enough to be worth a profile change.
+     */
     public List<Suggestion> suggest(long goalId) {
         return pipeline.forecast(goalId).map(forecast -> {
             List<Candidate> pool = candidates.findByGoal(goalId).stream().filter(this::atScreening).toList();
@@ -66,6 +70,7 @@ public class BarRelaxation {
                     .map(option -> new Suggestion(option.criterion(), option.who().size(),
                             (int) option.who().stream().filter(i -> pool.get(i).stage() == Stage.REJECTED).count(),
                             option.who().size() * rate))
+                    .filter(suggestion -> suggestion.addedHires() >= settings.minSuggestionHires())
                     .toList();
         }).orElse(List.of());
     }

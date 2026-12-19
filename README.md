@@ -16,6 +16,16 @@ curl localhost:8080/actuator/health
 Config comes from environment variables (see `.env.example`). Defaults work out of the box for local dev.
 `LLM_PROVIDER=fake` (default) uses canned responses from `src/main/resources/fake-llm/`, with no network and no cost.
 
+## Demo data
+
+```bash
+SPRING_PROFILES_ACTIVE=demo mvn spring-boot:run -Dspring-boot.run.arguments=--seed-demo
+```
+
+Empties the database (the interviewers stay) and loads one SDR goal with 34 made-up candidates, then keeps running.
+The log ends with a demo guide: which candidate to open for each talking point. Stop any other instance on the same
+database first. Without the demo profile the command refuses and changes nothing.
+
 ## Test
 
 ```bash

@@ -56,26 +56,30 @@ class DashboardFlowTest {
         long goal = approvedGoal();
         candidate(goal, Match.YES);                       // meets the bar: 31/40 = 77.5
         candidate(goal, Match.PARTIAL);                   // 80 but outbound only partial
+        candidate(goal, Match.PARTIAL);
+        candidate(goal, Match.PARTIAL);
         long rejected = candidate(goal, Match.PARTIAL);
         moveStage.move(rejected, Stage.APPLIED, Stage.REJECTED, "Outbound too thin", null);
 
         // All rates assumed (no step has 10 decisions): screened to hire = .9 × .5 × .6 × .6 × .8
         var f = pipeline.forecast(goal).orElseThrow().forecast();
         assertThat(f.row(Stage.SCREENED).rateToHire()).isCloseTo(0.1296, within(1e-9));
-        assertThat(f.expectedHires()).isCloseTo(2 * 0.0648, within(1e-9));
+        assertThat(f.expectedHires()).isCloseTo(4 * 0.0648, within(1e-9));
         assertThat(f.shortBy()).isEqualTo(20);
 
+        // 4 people × .1296 = .52 hires: just over the 0.5 cut-off (min-suggestion-hires)
         assertThat(barRelaxation.suggest(goal)).singleElement().satisfies(s -> {
             assertThat(s.criterion()).isEqualTo(OUTBOUND);
-            assertThat(s.addedPeople()).isEqualTo(2);
+            assertThat(s.addedPeople()).isEqualTo(4);
             assertThat(s.fromRejected()).isEqualTo(1);
-            assertThat(s.addedHires()).isCloseTo(2 * 0.1296, within(1e-9));
+            assertThat(s.addedHires()).isCloseTo(4 * 0.1296, within(1e-9));
         });
-        assertThat(hoursSaved.estimate(goal).hours()).isEqualTo(0.3); // 3 resumes × 6 min
+        assertThat(hoursSaved.estimate(goal).hours()).isEqualTo(0.5); // 5 resumes × 6 min
 
         String page = http.getForObject("/dashboard?goal=" + goal, String.class);
         assertThat(page).contains("data-testid=\"gap-alert\"").contains("Next: you&#39;re short by about 20 hires.")
-                .contains("Round 2: Deal review").contains("about\n        <span>0.3</span> hours (estimate)");
+                .contains("Round 2: Deal review").contains("about\n        <span>0.5</span> hours (estimate)")
+                .contains("Early estimate, based on assumed rates for 6 of 6 steps.");
 
         // "Draft this change": a new, unapproved version with the must-have relaxed; v1 stays as approved.
         http.postForObject("/dashboard/relax?goal=" + goal + "&criterion=" + OUTBOUND, null, String.class);
@@ -114,12 +118,27 @@ class DashboardFlowTest {
     @Test
     void aHalfReadResumeIsLeftOutOfTheSuggestions() {
         long goal = approvedGoal();
-        candidate(goal, Match.PARTIAL);
+        for (int i = 0; i < 4; i++) {
+            candidate(goal, Match.PARTIAL);
+        }
         long halfRead = candidate(goal, Match.PARTIAL);
         jdbc.sql("UPDATE candidate SET ai_facts_status = 'EXTRACTING' WHERE id = :id").param("id", halfRead).update();
 
         assertThat(barRelaxation.suggest(goal)).singleElement().extracting(BarRelaxation.Suggestion::addedPeople)
-                .isEqualTo(1);
+                .isEqualTo(4);
+    }
+
+    /** A suggestion worth under half a hire (min-suggestion-hires) would not change the forecast: not offered. */
+    @Test
+    void aSuggestionWorthUnderHalfAHireIsNotOffered() {
+        long goal = approvedGoal();
+        for (int i = 0; i < 3; i++) {
+            candidate(goal, Match.PARTIAL);                // 3 × .1296 = .39 hires
+        }
+
+        assertThat(barRelaxation.suggest(goal)).isEmpty();
+        assertThat(http.getForObject("/dashboard?goal=" + goal, String.class))
+                .doesNotContain("data-testid=\"suggestion\"").contains("To close the gap, add about");
     }
 
     @Test

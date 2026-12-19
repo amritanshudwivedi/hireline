@@ -1,0 +1,132 @@
+package com.hireline.app.demo;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.util.List;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.web.client.TestRestTemplate;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.test.context.ActiveProfiles;
+
+import com.hireline.HireLineIntegrationTest;
+import com.hireline.app.pipeline.BarRelaxation;
+import com.hireline.app.pipeline.PipelineForecast;
+import com.hireline.core.candidate.Stage;
+import com.hireline.core.interview.Interview;
+import com.hireline.core.interview.InterviewStatus;
+import com.hireline.core.port.CandidateRepository;
+import com.hireline.core.port.InterviewRepository;
+import com.hireline.core.port.ResumeScoreRepository;
+import com.hireline.core.pipeline.Funnel;
+import com.hireline.core.scoring.ResumeScorer;
+
+/**
+ * The demo reset on a real Postgres. The demo profile gives this test its own Spring context and its own
+ * database, so emptying it never touches the data of other tests.
+ */
+@HireLineIntegrationTest
+@ActiveProfiles("demo")
+class SeedDemoTest {
+
+    @Autowired SeedDemo seedDemo;
+    @Autowired PipelineForecast pipeline;
+    @Autowired BarRelaxation barRelaxation;
+    @Autowired CandidateRepository candidates;
+    @Autowired InterviewRepository interviews;
+    @Autowired ResumeScoreRepository scores;
+    @Autowired TestRestTemplate http;
+    @Autowired JdbcClient jdbc;
+
+    @Test
+    void resetLoadsTheSameDemoEveryTime() {
+        SeedDemo.Guide first = seedDemo.reset();
+        List<String> before = snapshot();
+        SeedDemo.Guide second = seedDemo.reset();
+
+        assertThat(second).isEqualTo(first);
+        assertThat(snapshot()).isEqualTo(before);
+        assertThat(count("candidate")).isEqualTo(34);
+        assertThat(jdbc.sql("SELECT email FROM candidate").query(String.class).list()).allMatch(e -> e.endsWith("@example.com"));
+        // Kept: the interviewers. Nothing sent, nothing cached, no AI called.
+        assertThat(count("interviewer")).isEqualTo(6);
+        assertThat(count("email_message")).isZero();
+        assertThat(count("llm_cache")).isZero();
+        assertThat(jdbc.sql("SELECT DISTINCT prompt_version FROM resume_fact").query(String.class).list()).containsExactly("seed");
+    }
+
+    @Test
+    void theForecastHasMeasuredRatesAHireGapAndOneSuggestionWorthOfferingAHireFor() {
+        SeedDemo.Guide guide = seedDemo.reset();
+
+        Funnel.Forecast f = pipeline.forecast(guide.goalId()).orElseThrow().forecast();
+        assertThat(f.steps()).hasSize(6);
+        assertThat(f.steps()).filteredOn(Funnel.Step::measured).extracting(s -> s.from())
+                .containsExactly(Stage.APPLIED, Stage.SCREENED, Stage.ROUND_1, Stage.ROUND_2);
+        assertThat(f.hired()).isEqualTo(3);
+        assertThat(f.isShort()).isTrue();
+        // Outbound brings back 4 people (about one hire); full-cycle only 1 (under half a hire), so it is left out.
+        assertThat(barRelaxation.suggest(guide.goalId())).singleElement().satisfies(s -> {
+            assertThat(s.criterion()).startsWith("Outbound prospecting");
+            assertThat(s.addedPeople()).isEqualTo(4);
+            assertThat(s.fromRejected()).isEqualTo(3);
+        });
+        assertThat(http.getForObject("/dashboard?goal=" + guide.goalId(), String.class))
+                .contains("Early estimate, based on assumed rates for 2 of 6 steps.");
+        // Backdated history: the first moves happened weeks ago.
+        assertThat(jdbc.sql("SELECT count(*) FROM stage_event WHERE created_at < now() - interval '25 days'")
+                .query(Integer.class).single()).isPositive();
+    }
+
+    @Test
+    void theTalkingPointsAreWhereTheGuideSays() {
+        SeedDemo.Guide guide = seedDemo.reset();
+
+        // Five resumes claim "excellent communicator"; the critical-to-hire item is still checked in the interview.
+        assertThat(jdbc.sql("SELECT count(*) FROM candidate WHERE resume_text LIKE '%Excellent communicator%'")
+                .query(Integer.class).single()).isEqualTo(5);
+        long talker = guide.lowScoringCommunicator();
+        assertThat(scores.find(talker, 1).orElseThrow().lines())
+                .filteredOn(line -> line.criterion().equals(DemoData.COMMUNICATION))
+                .singleElement().satisfies(line -> assertThat(line.note()).isEqualTo(ResumeScorer.CHECKED_IN_INTERVIEW));
+        assertThat(candidates.find(talker).orElseThrow().stage()).isEqualTo(Stage.REJECTED);
+        assertThat(interviews.findByCandidate(talker).getFirst().skillScores())
+                .filteredOn(s -> s.skill().equals("Clarity of communication"))
+                .singleElement().satisfies(s -> assertThat(s.score()).isEqualTo(2));
+
+        assertThat(jdbc.sql("""
+                SELECT recommendation FROM stage_event
+                WHERE candidate_id = :id AND from_stage = 'ROUND_1' AND to_stage = 'ROUND_2'
+                """).param("id", guide.advancedOnBorderline()).query(String.class).single()).isEqualTo("BORDERLINE");
+
+        assertThat(guide.expiredInvites()).hasSize(2).allSatisfy(id -> {
+            Interview invite = interviews.findByCandidate(id).getFirst();
+            assertThat(invite.status()).isEqualTo(InterviewStatus.EXPIRED);
+            assertThat(invite.startedAt()).isNull();
+        });
+        assertThat(candidates.find(guide.hired()).orElseThrow().stage()).isEqualTo(Stage.HIRED);
+
+        // Everyone who left round 1 has a scored AI interview from the seed.
+        assertThat(jdbc.sql("""
+                SELECT count(*) FROM stage_event e WHERE e.from_stage = 'ROUND_1' AND NOT EXISTS (
+                    SELECT 1 FROM interview i WHERE i.candidate_id = e.candidate_id
+                      AND i.scoring_status = 'DONE' AND i.prompt_version = 'seed')
+                """).query(Integer.class).single()).isZero();
+    }
+
+    private int count(String table) {
+        return jdbc.sql("SELECT count(*) FROM " + table).query(Integer.class).single();
+    }
+
+    /** What must be the same after every reset (tokens and timestamps are not). */
+    private List<String> snapshot() {
+        return jdbc.sql("""
+                SELECT c.id || ' ' || c.name || ' ' || c.stage || ' ' || s.score || ' ' || s.must_haves_met
+                       || ' ' || (SELECT count(*) FROM stage_event e WHERE e.candidate_id = c.id)
+                       || ' ' || coalesce((SELECT string_agg(i.status || '/' || coalesce(i.decision, '-'), ',')
+                                           FROM interview i WHERE i.candidate_id = c.id), '')
+                FROM candidate c JOIN resume_score s ON s.candidate_id = c.id ORDER BY c.id
+                """).query(String.class).list();
+    }
+}

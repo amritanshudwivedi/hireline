@@ -67,8 +67,13 @@ Rule: core never imports from adapter or Spring. Dependencies point inward.
 8. **Cache AI results** by a hash of (input text + prompt version). The same resume never pays for the same call twice.
 9. **Fake LLM for tests and dev.** A `FakeLlmClient` returns canned JSON, so tests run offline and fast,
    and the demo still works if the AI provider is down.
-10. **Seed data for the demo.** A seed command loads one goal and about 30 sample resumes (made up, no real people),
-    so the demo starts with a believable pipeline.
+10. **Seed data for the demo.** `--seed-demo` (demo profile only; refused otherwise, nothing changed) empties every
+    app table except the Flyway history and the interviewers, then loads one SDR goal and 34 made-up candidates
+    (example.com) with backdated stage history, so 4 of the 6 step rates are measured. Same state every run
+    (ids included; tokens and times relative to now differ). Written through the app's ports and checked with its
+    own rules (ProfileRules, StageRules, quote checks, InterviewDecision); SQL only empties and backdates.
+    No AI calls, no emails: seeded AI results record prompt version and model "seed". The log ends with a demo
+    guide (which candidate to open for each talking point). Code: app/demo (SeedDemo, DemoData).
 
 11. **Candidate emails go through an outbox table** and a background sender, so every email can be delayed,
     cancelled before it goes, and shown on the candidate page. Email text comes from template files we wrote,
@@ -176,11 +181,13 @@ Forward one step at a time; only allowed moves pass, everything else is refused.
   A step's pass rate is measured (passed / (passed + now rejected from it), from stage_event) once it has
   10 decisions, else assumed from config (hireline.pipeline); the page says which. Rate to hire = product of
   the step rates after a stage; expected hires = hired + Σ people at a stage × its rate to hire. Stages follow
-  the latest approved profile's round plan. "Lower the bar": for each must-have (never the last one), how many
+  the latest approved profile's round plan. While any step's rate is assumed, the dashboard's headline says
+  "Early estimate, based on assumed rates for N of M steps". "Lower the bar": for each must-have (never the last one), how many
   people at screening (APPLIED, or rejected from APPLIED/SCREENED) would meet the bar (all must-haves and
   score ≥ 70) as a nice-to-have, re-scored from saved facts with no AI (only fully read resumes count); acting
   on it only starts a profile draft the recruiter approves, through the same guards and rules as an edit, and
-  never leaves the profile or the AI interview without a must-have. A candidate pinned to a plan with another
+  never leaves the profile or the AI interview without a must-have. A suggestion worth under 0.5 expected hires
+  (hireline.pipeline.min-suggestion-hires) is not offered. A candidate pinned to a plan with another
   number of rounds is read through the current one (their last round stays last). Code: core/pipeline (Funnel, MustHaveRelaxation); use cases PipelineForecast
   and BarRelaxation have no web code, so the dashboard and the Phase 7 agent share them.
 

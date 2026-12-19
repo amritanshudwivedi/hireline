@@ -13,8 +13,10 @@ import com.hireline.core.pipeline.StepKind;
  * @param barScore            the bar for "lower the bar": all must-haves met and at least this score
  * @param minutesPerResume    hours-saved estimate: a recruiter's minutes to read one resume
  * @param minutesPerInterview hours-saved estimate: a recruiter's minutes for one first-round interview
+ * @param minSuggestionHires  "lower the bar" suggestions worth fewer expected hires than this are not offered
  */
 @ConfigurationProperties("hireline.pipeline")
 public record PipelineSettings(Map<StepKind, Double> assumedPassRates, int minDecisions, double barScore,
-                               int minutesPerResume, int minutesPerInterview) {
+                               int minutesPerResume, int minutesPerInterview,
+                               double minSuggestionHires) {
 }
