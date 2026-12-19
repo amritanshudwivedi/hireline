@@ -146,6 +146,11 @@ Forward one step at a time; only allowed moves pass, everything else is refused.
   (e.g. from the correction "Fluent Hindi is a must"), code takes it out, adds it to the interview's
   communication skill ("Also listens for: …"), repoints skills tied to it, and says so in the assumptions.
   The interview always has a skill marked interview_only, for communication (prompt draft-role-profile v7).
+- Critical-to-hire (planned, its own PR; replaces "code takes it out" above): a must-have a CV cannot prove
+  (communication, language fluency, soft skills) stays on the role profile, labelled "critical-to-hire".
+  Resume screening shows it as "checked in interview": never "missing", and not counted in the score or rank.
+  The round plan names the round that tests it (the AI interview for communication, else a human round).
+  The UI and docs say "critical-to-hire" for it, never "must-have".
 - Resume: YES earns the criterion's weight, PARTIAL half, NO or an unverified quote nothing.
   Score = points / total weight × 100. A must-have is met only by a verified YES; missing one ranks the
   candidate below everyone who has them all.
@@ -221,6 +226,26 @@ Candidate communication (added; built in this order, one step at a time):
    Done as /dashboard?goal=: progress bar, funnel table, gap alert with up to 3 suggestions ("Draft this
    change"), and "about X hours saved (estimate)" (6 min per resume read, 30 per AI interview scored, config).
    A plain "Dashboard" link sits next to Goals until the declutter adds the sidebar.
+7. Pipeline agent: watches each goal and hands the recruiter ready-to-approve actions, never just alerts
+   ("acts, not just alerts", from PeopleStrong's recruitment page). Each action shows what it will do and why,
+   and nothing happens until the recruiter approves it (design rule 3); approved actions are written with
+   source AGENT. Uses PipelineForecast and BarRelaxation, so it agrees with the dashboard.
+   Expired invites: an interview invite that expired without the interview being started leads to a drafted
+   reminder through a draft-outreach tool (built in this phase). The email text comes from a template we wrote,
+   never the AI (rule 11); the agent only picks who gets one. The recruiter approves before it is sent.
+8. Interview scheduling with mocked availability (built in a separate session, in parallel). No AI in this step.
+   - New port SlotSource with a SeededSlotSource adapter: free slots for the 6 seeded interviewers over the next
+     2 weeks, in IST, working hours only. A real calendar adapter is future work.
+   - When a candidate moves into a human round with an interviewer picked, the next-round email includes a
+     booking link (a token, same rules as the interview invite).
+   - Candidate booking page: that interviewer's free slots in IST; pick one, confirm. A unique constraint stops
+     double booking; a slot taken in the meantime shows "Just booked by someone else, pick another".
+   - A confirmation email goes through the outbox; the booking shows on the candidate page and in stage history.
+   - No reschedule or cancel by the candidate yet (future work).
+9. Refine with chat (only if time allows): a "Refine with chat" box on the role-profile draft. The recruiter types
+   a change in plain words (e.g. "Mumbai only, 2+ years in B2B"); the AI produces a new draft version through the
+   existing redraft path; code validation and the critical-to-hire rule apply as usual; the recruiter still
+   approves. No chat on other screens.
 UI declutter (after 5c and 6, not a numbered phase): `docs/ui-declutter-plan.md`.
    Dark left sidebar with Goals only; Dashboard is added when Phase 6 is built. The goal page shows
    a read-only stage board (moves only on the candidate page). No new features.
@@ -257,8 +282,13 @@ Internal candidates first: score existing employees against the same role profil
 similar to PeopleStrong's Career Hub.
 Also: goal list sorting; history of every assumption round (only the latest is kept); duplicate-candidate
 detection; login and spam protection for the public pages; several app instances (the startup job and
-the email sender assume one); calendar scheduling of interviews and panel load balancing; recruiter names on
+the email sender assume one); a real calendar behind interview scheduling (step 8 uses seeded slots), and
+candidates rescheduling or cancelling a booking; panel load balancing; recruiter names on
 stage moves (there is no login, so the audit records the role, not the person).
 India hiring fields (from the recruiter review): city or location, notice period, and current and expected CTC
 as standard candidate fields, read from the resume where it states them and asked on the job page otherwise.
+From PeopleStrong's recruitment page: a read-only hiring-manager shortlist page (top candidates, verdicts,
+evidence quotes); a talent pool that re-scores earlier goals' rejected candidates against a new goal from their
+saved facts, with no new AI calls (design rule 2); a recruiter co-pilot chat across all screens (step 9 is
+the role-profile draft only).
 
