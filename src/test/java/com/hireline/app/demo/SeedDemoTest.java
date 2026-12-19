@@ -45,8 +45,10 @@ class SeedDemoTest {
         List<String> before = snapshot();
         SeedDemo.Guide second = seedDemo.reset();
 
-        assertThat(second).isEqualTo(first);
+        // Ids keep counting (work on the old rows must not land on new ones); everything else is the same.
+        assertThat(second.goalId()).isGreaterThan(first.goalId());
         assertThat(snapshot()).isEqualTo(before);
+        assertThat(count("hiring_goal")).isEqualTo(1);
         assertThat(count("candidate")).isEqualTo(34);
         assertThat(jdbc.sql("SELECT email FROM candidate").query(String.class).list()).allMatch(e -> e.endsWith("@example.com"));
         // Kept: the interviewers. Nothing sent, nothing cached, no AI called.
@@ -119,10 +121,10 @@ class SeedDemoTest {
         return jdbc.sql("SELECT count(*) FROM " + table).query(Integer.class).single();
     }
 
-    /** What must be the same after every reset (tokens and timestamps are not). */
+    /** What must be the same after every reset, in seed order (ids, tokens and timestamps are not). */
     private List<String> snapshot() {
         return jdbc.sql("""
-                SELECT c.id || ' ' || c.name || ' ' || c.stage || ' ' || s.score || ' ' || s.must_haves_met
+                SELECT c.name || ' ' || c.stage || ' ' || s.score || ' ' || s.must_haves_met
                        || ' ' || (SELECT count(*) FROM stage_event e WHERE e.candidate_id = c.id)
                        || ' ' || coalesce((SELECT string_agg(i.status || '/' || coalesce(i.decision, '-'), ',')
                                            FROM interview i WHERE i.candidate_id = c.id), '')

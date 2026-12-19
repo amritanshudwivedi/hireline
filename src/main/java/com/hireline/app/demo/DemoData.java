@@ -161,8 +161,8 @@ final class DemoData {
         return new Row(name, source, daysAgo, matches, false, from, true, style, note);
     }
 
-    static final String BORDERLINE_ADVANCE = "Borderline only on value and next steps; the resume shows 42 closed "
-            + "deals. Worth a deal review.";
+    static final String BORDERLINE_ADVANCE = "Borderline (average 3.4, nothing below 3), and the resume shows deals "
+            + "owned from first call to signed contract. Worth a deal review.";
 
     static final List<Row> ROWS = List.of(
             // Hired (3), at offer (1), in the final round (3), in the deal review (3)

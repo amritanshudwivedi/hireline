@@ -21,11 +21,11 @@ class JdbcDemoDatabase implements DemoDatabase {
 
     @Override
     public void emptyAppTables() {
-        // Not interviewer (shared, seeded by V16) and not flyway_schema_history.
+        // Not interviewer (shared, seeded by V16) and not flyway_schema_history. Ids are not restarted: work that
+        // started on the old rows (an interview scored in the background) must not land on a new row with its id.
         jdbc.sql("""
                 TRUNCATE hiring_goal, role_profile, candidate, resume_fact, resume_score, interview, stage_event,
                          llm_cache, email_message
-                RESTART IDENTITY
                 """).update();
     }
 

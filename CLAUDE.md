@@ -70,7 +70,8 @@ Rule: core never imports from adapter or Spring. Dependencies point inward.
 10. **Seed data for the demo.** `--seed-demo` (demo profile only; refused otherwise, nothing changed) empties every
     app table except the Flyway history and the interviewers, then loads one SDR goal and 34 made-up candidates
     (example.com) with backdated stage history, so 4 of the 6 step rates are measured. Same state every run
-    (ids included; tokens and times relative to now differ). Written through the app's ports and checked with its
+    (ids, tokens and times relative to now differ: ids keep counting, so background work on old rows cannot land
+    on new ones). Written through the app's ports and checked with its
     own rules (ProfileRules, StageRules, quote checks, InterviewDecision); SQL only empties and backdates.
     No AI calls, no emails: seeded AI results record prompt version and model "seed". The log ends with a demo
     guide (which candidate to open for each talking point). Code: app/demo (SeedDemo, DemoData).

@@ -10,8 +10,8 @@ import java.time.Duration;
 public interface DemoDatabase {
 
     /**
-     * Empties every app table and restarts their ids, so each reset gives the same ids.
-     * Keeps the Flyway history and the interviewers.
+     * Empties every app table. Keeps the Flyway history and the interviewers. Ids keep counting up, so work
+     * still running on the old rows (an interview scored in the background) can never write to a new one.
      */
     void emptyAppTables();
 
