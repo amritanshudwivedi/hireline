@@ -96,9 +96,11 @@ class JdbcRoleProfileRepository implements RoleProfileRepository {
 
     @Override
     public Map<Long, RoleProfile> findLatestPerGoal() {
+        // list(), not stream(): a JdbcClient stream holds its connection until closed, and this one never was, so
+        // every Goals page leaked a connection until the pool ran out.
         return jdbc.sql("SELECT DISTINCT ON (goal_id) * FROM role_profile ORDER BY goal_id, version DESC")
                 .query(this::map)
-                .stream()
+                .list().stream()
                 .collect(Collectors.toMap(RoleProfile::goalId, Function.identity()));
     }
 
