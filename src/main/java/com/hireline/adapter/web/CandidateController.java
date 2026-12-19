@@ -22,6 +22,9 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 import org.springframework.web.server.ResponseStatusException;
 
 import com.hireline.app.InvalidInputException;
+import com.hireline.app.qa.AskAboutTheJob;
+import com.hireline.app.qa.QaLinks;
+import com.hireline.core.candidate.CandidateQuestion;
 import com.hireline.app.interviewer.InterviewerLinks;
 import com.hireline.app.interviewer.SuggestInterviewer;
 import com.hireline.app.candidate.MoveStage;
@@ -75,6 +78,8 @@ class CandidateController {
     private final CancelEmail cancelEmail;
     private final SuggestInterviewer suggest;
     private final InterviewerLinks interviewerLinks;
+    private final AskAboutTheJob qa;
+    private final QaLinks qaLinks;
 
     CandidateController(UploadResumes uploadResumes, GoalRepository goals, CandidateRepository candidates,
                         ResumeFactRepository facts, ResumeScoreRepository scores, RoleProfileRepository profiles,
@@ -83,7 +88,9 @@ class CandidateController {
                         InterviewRepository interviews, MoveStage moveStage, BookingLinks bookingLinks,
                         Labels labels, SaveRoundFeedback saveFeedback, RoundFeedbackRepository roundFeedback,
                         InterviewerRepository interviewers, CancelEmail cancelEmail, SuggestInterviewer suggest,
-                        InterviewerLinks interviewerLinks) {
+                        InterviewerLinks interviewerLinks, AskAboutTheJob qa, QaLinks qaLinks) {
+        this.qa = qa;
+        this.qaLinks = qaLinks;
         this.suggest = suggest;
         this.interviewerLinks = interviewerLinks;
         this.cancelEmail = cancelEmail;
@@ -315,9 +322,21 @@ class CandidateController {
         RoundPlan plan = stages.plan() == null ? null : stages.plan().plan();
         ResumeScore score = (ResumeScore) model.getAttribute("score");
         model.addAttribute("plan", plan);
-        model.addAttribute("next", CandidatePage.next(candidate, score,
+        // Questions from the candidate's Q&A page: the passed-on ones first, they wait for the recruiter.
+        List<CandidateQuestion> asked = qa.forCandidate(candidate.id());
+        long waiting = asked.stream().filter(q -> q.status() == CandidateQuestion.Status.FOR_RECRUITER).count();
+        model.addAttribute("questions", asked.stream().sorted(Comparator.comparing(
+                (CandidateQuestion q) -> q.status() != CandidateQuestion.Status.FOR_RECRUITER)
+                .thenComparing(CandidateQuestion::createdAt, Comparator.reverseOrder())).toList());
+        model.addAttribute("questionsWaiting", waiting);
+        model.addAttribute("askLink", qaLinks.link(candidate));
+        model.addAttribute("sourcesLine", (java.util.function.Function<CandidateQuestion, String>) AskAboutTheJob::sourcesLine);
+        String next = CandidatePage.next(candidate, score,
                 candidateInterviews.isEmpty() ? null : candidateInterviews.getFirst(), stages,
-                inRound, plan, labels));
+                inRound, plan, labels);
+        model.addAttribute("next", waiting == 0 ? next : next + " Also: " + (waiting == 1
+                ? "a question from the candidate waits for your reply by email."
+                : waiting + " questions from the candidate wait for your reply by email."));
         model.addAttribute("timeline", CandidatePage.timeline(candidate.stage(), plan, stages.history(), labels));
         return "candidates/view";
     }

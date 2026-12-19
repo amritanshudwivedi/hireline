@@ -361,6 +361,35 @@
     </table>
 </details>
 
+<!-- Step 11: questions the candidate asked on their Q&A page; the passed-on ones wait for the recruiter. -->
+<section id="questions" data-testid="candidate-questions">
+    <h2>Questions from the candidate
+        <span class="badge" th:if="${questionsWaiting > 0}" data-testid="questions-waiting"
+              th:text="|${questionsWaiting} waiting for you|">1 waiting for you</span></h2>
+    <p class="muted">Their private Q&amp;A page, linked in every email we send them except a rejection. The AI answers
+        only from the company documents, the job page and the interview process, and never sees anything about the
+        candidate. What it cannot answer comes to you: reply by email.
+        <input readonly size="40" data-testid="ask-link" th:value="${askLink}"></p>
+    <p th:if="${questions.isEmpty()}" class="muted">No questions yet.</p>
+    <table th:unless="${questions.isEmpty()}">
+        <tr th:each="q : ${questions}" data-testid="candidate-question" th:attr="data-status=${q.status().name()}">
+            <td th:text="${@labels.time(q.createdAt())}">19 Dec</td>
+            <td><b th:text="${q.question()}">question</b>
+                <div th:if="${q.answer() != null}"><span class="badge">AI-written answer</span>
+                    <span th:text="${q.answer()}">answer</span>
+                    <span class="muted" th:text="|(from: ${sourcesLine.apply(q)}; ${q.promptVersion()}, ${q.model()})|">(from: Team)</span></div>
+                <div th:if="${q.status().name() == 'FOR_RECRUITER'}" class="problems"
+                     th:text="|For you: ${q.reason()}|">For you: not in the sources</div>
+                <div th:if="${q.status().name() == 'RECRUITER_REPLIED'}" class="muted"
+                     th:text="|You replied by email. (${q.reason()})|">You replied</div>
+                <div th:if="${q.status().name() == 'ANSWERING'}" class="muted">The AI is answering…</div></td>
+            <td><form th:if="${q.status().name() == 'FOR_RECRUITER'}" method="post"
+                      th:action="@{/candidates/{c}/questions/{q}/replied(c=${candidate.id()},q=${q.id()})}">
+                <button class="secondary" data-testid="mark-replied">I replied by email</button></form></td>
+        </tr>
+    </table>
+</section>
+
 <details id="emails" class="audit" th:unless="${emails.isEmpty()}" th:attr="open=${emailMessage != null} ? 'open' : null"
          th:with="waiting=${emails.?[status().name() == 'QUEUED'].size()}, failed=${emails.?[status().name() == 'FAILED'].size()}">
     <summary>Emails <span class="muted" th:text="|${emails.size()} in all|">3</span>

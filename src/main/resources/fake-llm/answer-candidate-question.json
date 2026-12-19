@@ -1,0 +1,22 @@
+{
+  "scripted": [
+    {
+      "when": "salary",
+      "response": { "pass_to_recruiter": true, "reason": "The approved sources do not state the salary." }
+    },
+    {
+      "when": "Salary",
+      "response": { "pass_to_recruiter": true, "reason": "The approved sources do not state the salary." }
+    },
+    {
+      "when": "notice period",
+      "response": { "pass_to_recruiter": true, "reason": "The approved sources do not say when you would need to join." }
+    },
+    {
+      "response": {
+        "answer": "You would join the Bengaluru inside-sales team: 12 SDRs today, growing to 32, led by a sales manager. A normal day is 50 to 70 calls and WhatsApp follow-ups to clinics, with about two booked demos. The process starts with an AI role-play call, then conversations with the sales manager and the head of sales.",
+        "sources": ["team", "process"]
+      }
+    }
+  ]
+}

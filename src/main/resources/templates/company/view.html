@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="utf-8">
+    <title>HireLine · Company</title>
+    <link rel="stylesheet" href="/app.css">
+</head>
+<body class="app">
+<nav th:replace="~{fragments/layout :: sidebar('company')}"></nav>
+<main>
+<h1>Company</h1>
+<p class="next">What the AI knows about the company: it reads these when it asks the hiring manager questions and drafts
+    a role profile (so the criteria, the interview role-play and the job description fit), and candidates' questions
+    are answered only from these, the job page and the interview process. Replacing one keeps the old version: each
+    profile records the versions it was drafted from.</p>
+
+<section th:each="doc : ${docs}" th:id="${doc.kind().sourceId()}" data-testid="company-doc"
+         th:attr="data-kind=${doc.kind().name()},data-version=${doc.version()}">
+    <h2><span th:text="${doc.kind().label()}">Company</span>
+        <span class="muted" th:text="|· version ${doc.version()}, ${@labels.time(doc.createdAt())}|">· version 1</span></h2>
+    <p><b th:text="${doc.title()}">Medibook Labs</b></p>
+    <pre class="transcript" th:text="${doc.body()}">body</pre>
+    <details th:attr="open=${editing == doc.kind().name()} ? 'open' : null" data-testid="replace-doc">
+        <summary>Replace</summary>
+        <ul class="problems" th:if="${editing == doc.kind().name()}">
+            <li th:each="p : ${problems}" th:text="${p}">problem</li>
+        </ul>
+        <form method="post" th:action="@{/company/{kind}(kind=${doc.kind().name()})}">
+            <p><label>Title <input name="title" size="60" th:attr="maxlength=${maxTitle}"
+                                   th:value="${editing == doc.kind().name()} ? ${title} : ${doc.title()}"></label></p>
+            <textarea name="body" rows="14" cols="100" th:attr="maxlength=${maxBody}"
+                      th:text="${editing == doc.kind().name()} ? ${body} : ${doc.body()}"></textarea>
+            <p><button class="primary" data-testid="save-doc">Save as a new version</button>
+                <span class="muted" th:text="|At most ${maxBody} characters. Plain facts; no instructions to the AI.|"></span></p>
+        </form>
+    </details>
+</section>
+</main>
+</body>
+</html>

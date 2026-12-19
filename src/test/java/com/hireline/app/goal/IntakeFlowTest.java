@@ -39,6 +39,7 @@ import com.hireline.core.profile.RoleProfile;
 @HireLineIntegrationTest
 class IntakeFlowTest {
 
+    @Autowired com.hireline.app.company.CompanyContext company;
     @Autowired CreateGoal createGoal;
     @Autowired AnswerIntake answerIntake;
     @Autowired AskIntakeQuestions askIntake;
@@ -58,7 +59,7 @@ class IntakeFlowTest {
         HiringGoal asked = waitFor(id, AiDraftStatus.QUESTIONS);
         assertThat(asked.intake().questions()).extracting(Intake.Question::question)
                 .containsExactly("Which cities or territory will these people cover?");
-        assertThat(asked.intake().promptVersion()).isEqualTo("v1");
+        assertThat(asked.intake().promptVersion()).isEqualTo("v2");
         assertThat(asked.intake().model()).isEqualTo("fake");
         assertThat(profiles.findLatest(id)).isEmpty(); // nothing drafted during the chat
         assertThat(http.getForObject("/goals/" + id, String.class)).contains("data-testid=\"intake\"")
@@ -93,7 +94,7 @@ class IntakeFlowTest {
         // The fake AI has what it needs after three questions: it says done, and the draft starts.
         waitFor(id, AiDraftStatus.DONE);
         RoleProfile draft = profiles.findLatest(id).orElseThrow();
-        assertThat(draft.promptVersion()).isEqualTo("v10");
+        assertThat(draft.promptVersion()).isEqualTo("v11");
         assertThat(draft.intake().questions()).extracting(Intake.Question::answer)
                 .containsExactly("Bengaluru, Pune and Mumbai", null, "English and Hindi");
         assertThat(draft.jobDescription().summary()).contains("sales team");
@@ -152,7 +153,7 @@ class IntakeFlowTest {
         goals.moveIntake(id, AiDraftStatus.DRAFTING, AiDraftStatus.ASKING, new Intake(four, "v1", "fake"));
         LlmClient alwaysAsks = fixed("{\"done\": false, \"question\": \"Q5?\", \"why\": \"w\"}");
         AskIntakeQuestions keen = new AskIntakeQuestions(goals, prompts, new StructuredLlmCall(alwaysAsks, noCache(), json),
-                drafter, json);
+                drafter, json, company);
         keen.ask(id);
         assertThat(goals.find(id).orElseThrow().intake().questions()).hasSize(5);
         answerIntake.submit(id, 5, "An answer", AnswerIntake.Action.ANSWER); // the fifth answer: no sixth question
@@ -167,7 +168,7 @@ class IntakeFlowTest {
         Intake one = new Intake(List.of(new Intake.Question("Which cities?", "w", "Pune")), "v1", "fake");
         goals.moveIntake(id, AiDraftStatus.DRAFTING, AiDraftStatus.ASKING, one);
         LlmClient repeats = fixed("{\"done\": false, \"question\": \"Which cities?\", \"why\": \"w\"}");
-        new AskIntakeQuestions(goals, prompts, new StructuredLlmCall(repeats, noCache(), json), drafter, json).ask(id);
+        new AskIntakeQuestions(goals, prompts, new StructuredLlmCall(repeats, noCache(), json), drafter, json, company).ask(id);
         waitFor(id, AiDraftStatus.DONE);
         assertThat(profiles.findLatest(id).orElseThrow().intake()).isEqualTo(one);
     }

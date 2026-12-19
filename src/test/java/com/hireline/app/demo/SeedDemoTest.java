@@ -123,6 +123,12 @@ class SeedDemoTest {
                 .contains("data-testid=\"round-summary\"").contains("data-status=\"FEEDBACK_IN\"");
         assertThat(http.getForObject(guide.interviewerPage(), String.class)).contains("data-testid=\"feedback-sent\"");
 
+        // Step 11: the made-up company documents, and two questions on one candidate's Q&A page.
+        assertThat(jdbc.sql("SELECT count(*) FROM company_doc").query(Integer.class).single()).isEqualTo(3);
+        assertThat(http.getForObject(guide.askPage(), String.class)).contains("50 to 70 calls").contains("From: Team")
+                .contains("passed this question to the recruiter");
+        assertThat(http.getForObject("/candidates/" + guide.openBookingLink(), String.class)).contains("1 waiting for you");
+
         // Step 8: two booked human rounds still ahead, and one link still open.
         assertThat(guide.bookedInterviews()).hasSize(2).allSatisfy(id -> {
             Booking booked = bookings.findByCandidate(id).getFirst();

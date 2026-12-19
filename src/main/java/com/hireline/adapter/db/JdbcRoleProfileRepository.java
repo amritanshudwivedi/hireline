@@ -162,6 +162,18 @@ class JdbcRoleProfileRepository implements RoleProfileRepository {
                 .param("id", profileId).param("intake", write(intake), Types.VARCHAR).update(), profileId);
     }
 
+    @Override
+    public void setContextDocs(long profileId, String versionsJson) {
+        requireOneRow(jdbc.sql("UPDATE role_profile SET context_docs = CAST(:docs AS jsonb) WHERE id = :id AND approved_at IS NULL")
+                .param("id", profileId).param("docs", versionsJson, Types.VARCHAR).update(), profileId);
+    }
+
+    @Override
+    public Optional<String> contextDocs(long profileId) {
+        return jdbc.sql("SELECT context_docs::text FROM role_profile WHERE id = :id").param("id", profileId)
+                .query(String.class).optional();
+    }
+
     private String write(Object value) {
         try {
             return value == null ? null : json.writeValueAsString(value);
