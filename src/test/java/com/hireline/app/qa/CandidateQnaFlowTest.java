@@ -53,6 +53,8 @@ class CandidateQnaFlowTest {
     @Autowired CandidateQuestionRepository questions;
     @Autowired QaSources sources;
     @Autowired AnswerQuestion answerer;
+    @Autowired PassToRecruiter passToRecruiter;
+    @Autowired ReplyToQuestion replyTo;
     @Autowired TestRestTemplate http;
     @Autowired JdbcClient jdbc;
 
@@ -86,14 +88,32 @@ class CandidateQnaFlowTest {
         assertThat(passed.status()).isEqualTo(CandidateQuestion.Status.FOR_RECRUITER);
         assertThat(http.getForObject("/ask/" + token, String.class)).contains("passed this question to the recruiter");
 
+        // The recruiter is told by email, through the outbox like every other email: the question, why it came to
+        // them, where to reply and their page; never the candidate's private links. Only for the passed-on question.
+        assertThat(outbox.findByCandidate(candidate.id())).filteredOn(e -> e.kind() == EmailKind.RECRUITER_QUESTION)
+                .singleElement().satisfies(e -> {
+                    assertThat(e.toAddress()).isEqualTo("recruiter@example.com");
+                    assertThat(e.forStage()).isNull();
+                    assertThat(e.subject()).contains(candidate.name());
+                    assertThat(e.body()).contains("\"What is the salary for this role?\"")
+                            .contains("written by the AI").contains("qa.flow@example.com")
+                            .contains("/candidates/" + candidate.id())
+                            .doesNotContain("/ask/").doesNotContain(token);
+                });
+
         // The recruiter sees it first, with a Next line, and marks it replied once they have emailed the candidate.
         String page = http.getForObject("/candidates/" + candidate.id(), String.class);
         assertThat(page).contains("data-testid=\"questions-waiting\"").contains("1 waiting for you")
-                .contains("Also: a question from the candidate waits for your reply by email.")
+                .contains(candidate.name() + " asked something the AI could not answer: type your reply")
+                .contains("To the recruiter: a question for you")
                 .contains("/ask/" + token);
         http.postForEntity("/candidates/" + candidate.id() + "/questions/" + passed.id() + "/replied", null, String.class);
         assertThat(questions.find(passed.id()).orElseThrow().status()).isEqualTo(CandidateQuestion.Status.RECRUITER_REPLIED);
         assertThat(http.getForObject("/candidates/" + candidate.id(), String.class)).doesNotContain("waiting for you");
+
+        // Passed on again (a restart answering it again cannot, but in case): no second email.
+        passToRecruiter.pass(passed.id(), "again", "v1", null);
+        assertThat(outbox.findByCandidate(candidate.id())).filteredOn(e -> e.kind() == EmailKind.RECRUITER_QUESTION).hasSize(1);
     }
 
     @Test
@@ -165,6 +185,106 @@ class CandidateQnaFlowTest {
 
     private String process(Candidate candidate) {
         return sources.forCandidate(candidate).stream().filter(s -> s.id().equals("process")).findFirst().orElseThrow().text();
+    }
+
+    /**
+     * The recruiter replies in the app: the candidate gets it by email (with their own links, as every email to them)
+     * and on their Q&A page; the Questions page moves it from To reply to Replied. Sent once.
+     */
+    @Test
+    void theRecruiterRepliesInTheAppAndTheCandidateGetsItByEmailAndOnTheirPage() {
+        Candidate candidate = candidate("qa.reply@example.com");
+        String token = candidate.accessToken();
+        ask(token, "What is the salary for this role?");
+        CandidateQuestion passed = awaitDone(candidate.id(), 0);
+        assertThat(passed.status()).isEqualTo(CandidateQuestion.Status.FOR_RECRUITER);
+
+        String toReply = http.getForObject("/questions", String.class);
+        assertThat(toReply).contains("data-question=\"" + passed.id() + "\"").contains("Why it came to you (AI-written)")
+                .contains("data-testid=\"send-reply\"");
+        assertThat(http.getForObject("/questions?tab=ai", String.class)).doesNotContain("data-question=\"" + passed.id() + "\"");
+
+        // An empty reply is refused and nothing changes.
+        reply(candidate.id(), passed.id(), "   ");
+        assertThat(questions.find(passed.id()).orElseThrow().status()).isEqualTo(CandidateQuestion.Status.FOR_RECRUITER);
+
+        reply(candidate.id(), passed.id(), "The range is 6 to 8 lakh a year,\nplus incentives.");
+        CandidateQuestion replied = questions.find(passed.id()).orElseThrow();
+        assertThat(replied.status()).isEqualTo(CandidateQuestion.Status.RECRUITER_REPLIED);
+        assertThat(replied.answer()).isEqualTo("The range is 6 to 8 lakh a year,\nplus incentives.");
+        assertThat(replied.answeredAt()).isNotNull();
+        assertThat(outbox.findByCandidate(candidate.id())).filteredOn(e -> e.kind() == EmailKind.RECRUITER_REPLY)
+                .singleElement().satisfies(e -> {
+                    assertThat(e.toAddress()).isEqualTo("qa.reply@example.com");
+                    assertThat(e.body()).contains("\"What is the salary for this role?\"").contains("6 to 8 lakh")
+                            .contains("/ask/" + token).contains("/privacy/" + token);
+                });
+        assertThat(http.getForObject("/ask/" + token, String.class)).contains("From the recruiter:").contains("6 to 8 lakh");
+        assertThat(http.getForObject("/questions?tab=replied", String.class)).contains("data-question=\"" + passed.id() + "\"")
+                .contains("Your reply, emailed");
+        assertThat(http.getForObject("/questions", String.class)).doesNotContain("data-question=\"" + passed.id() + "\"");
+        assertThat(http.getForObject("/candidates/" + candidate.id(), String.class)).contains("data-testid=\"recruiter-reply\"")
+                .doesNotContain("waiting for you");
+
+        // A second send (back button, another tab) sends nothing, and says so (the pages show it at the top, with the
+        // text that was not sent).
+        assertThatThrownBy(() -> replyTo.reply(candidate.id(), passed.id(), "Sent twice?"))
+                .isInstanceOf(com.hireline.app.InvalidInputException.class).hasMessageContaining("already replied");
+        assertThat(outbox.findByCandidate(candidate.id())).filteredOn(e -> e.kind() == EmailKind.RECRUITER_REPLY).hasSize(1);
+        assertThat(questions.find(passed.id()).orElseThrow().answer()).contains("6 to 8 lakh");
+        // Answered by AI lists what the AI answered.
+        ask(token, "What does a normal day look like in this team?");
+        CandidateQuestion byAi = awaitDone(candidate.id(), 1);
+        assertThat(http.getForObject("/questions?tab=ai", String.class)).contains("data-question=\"" + byAi.id() + "\"")
+                .contains("AI-written answer");
+    }
+
+    /** Found in review: without an email address the reply is only on their Q&A page, and the pages say so. */
+    @Test
+    void aReplyToACandidateWithoutAnEmailAddressIsShownAsNotEmailed() {
+        long goal = createGoal.create("Hire 5 SDRs, Q&A no email " + System.nanoTime()).id();
+        await().atMost(Duration.ofSeconds(10)).until(() -> goals.find(goal).orElseThrow().aiDraftStatus() == AiDraftStatus.DONE);
+        review.approve(goal, "Alex Recruiter");
+        long id = candidates.create(goal, "Qa No Email", null, "f", RESUME).id();
+        events.record(StageEvent.entry(id, Actor.RECRUITER, "Resume uploaded"));
+        CandidateQuestion asked = questions.add(id, "What is the salary for this role?").orElseThrow();
+        questions.forRecruiter(asked.id(), "Not in the sources.", "v1", "fake");
+
+        replyTo.reply(id, asked.id(), "6 to 8 lakh a year.");
+        assertThat(questions.find(asked.id()).orElseThrow().status()).isEqualTo(CandidateQuestion.Status.RECRUITER_REPLIED);
+        assertThat(outbox.findByCandidate(id)).noneMatch(e -> e.kind() == EmailKind.RECRUITER_REPLY);
+        assertThat(http.getForObject("/candidates/" + id, String.class))
+                .contains("on their Q&amp;A page only (no email address)").doesNotContain("Your reply, emailed");
+    }
+
+    private void reply(long candidateId, long questionId, String text) {
+        var form = new LinkedMultiValueMap<String, String>();
+        form.add("reply", text);
+        form.add("back", "questions");
+        http.postForEntity("/candidates/" + candidateId + "/questions/" + questionId + "/reply", form, String.class);
+    }
+
+    /** Found in review: a failing email must not leave the question "being answered" for good. */
+    @Test
+    void aQuestionStillGoesToTheRecruiterWhenItsEmailCannotBeQueued() {
+        Candidate candidate = candidate("qa.noemail@example.com");
+        PassToRecruiter failing = new PassToRecruiter(questions, candidates, goals,
+                context.getBean(com.hireline.app.email.QueueEmail.class), "recruiter@example.com", "http://localhost") {
+            @Override
+            public void pass(long questionId, String reason, String promptVersion, String model) {
+                throw new IllegalStateException("the outbox is down");
+            }
+        };
+        AnswerQuestion answering = new AnswerQuestion(questions, candidates, sources,
+                context.getBean(com.hireline.core.port.PromptLibrary.class),
+                context.getBean(com.hireline.app.llm.StructuredLlmCall.class),
+                context.getBean(com.fasterxml.jackson.databind.ObjectMapper.class), failing);
+        CandidateQuestion asked = questions.add(candidate.id(), "What is the salary for this role?").orElseThrow();
+        answering.answer(asked.id());
+        CandidateQuestion after = questions.find(asked.id()).orElseThrow();
+        assertThat(after.status()).isEqualTo(CandidateQuestion.Status.FOR_RECRUITER);
+        assertThat(after.reason()).isNotEqualTo(AnswerQuestion.COULD_NOT_ANSWER); // the AI's own reason is kept
+        assertThat(after.promptVersion()).isEqualTo("v1");
     }
 
     @Test

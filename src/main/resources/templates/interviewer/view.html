@@ -50,7 +50,7 @@
         <span class="muted" th:text="|· ${item.role() ?: 'Role'}, round ${item.stage().roundNumber()}${item.round() != null ? ': ' + item.round().name() : ''}|">· SDR, round 2</span></h2>
     <p th:if="${item.round() != null}" class="muted" th:text="|What this round checks: ${item.round().checks()}|">checks</p>
     <p data-testid="interview-time" th:attr="data-booked=${item.when() != null}"
-       th:text="${item.when() != null} ? |${tab == 'UPCOMING' ? 'Booked' : 'Held'}: ${item.when()}| : ${item.notBooked().detail()}">Booked</p>
+       th:text="${item.when() != null} ? |${item.held() ? 'Held' : 'Booked'}: ${item.when()}| : ${item.notBooked().detail()}">Booked</p>
     <p th:unless="${item.inRound()}" class="muted" data-testid="moved-on">This interview is closed: the candidate has
         moved since. No verdict can be sent here, and their resume is no longer shown.</p>
     <details th:if="${item.inRound()}" class="audit" data-testid="interviewer-resume" open><summary>Resume</summary>

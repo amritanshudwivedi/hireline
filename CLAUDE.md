@@ -93,8 +93,9 @@ Rule: core never imports from adapter or Spring. Dependencies point inward.
 
 11. **Candidate emails go through an outbox table** and a background sender, so every email can be delayed,
     cancelled before it goes, and shown on the candidate page. Email text comes from template files we wrote,
-    never from the AI. (One kind goes to the interviewer, not the candidate: INTERVIEWER_BOOKING, step 10; it is
-    about the candidate, so it sits on their page, and it has no "delete my data" link.) Locally, Mailpit (Docker Compose) catches every email; nothing reaches a real person
+    never from the AI. (Two kinds go to someone else: INTERVIEWER_BOOKING to the interviewer, step 10, and
+    RECRUITER_QUESTION to the recruiter, step 11; each is about the candidate, so it sits on their page, and has no
+    "delete my data" link. RECRUITER_REPLY carries the recruiter's own words, typed in the app, inside our template.) Locally, Mailpit (Docker Compose) catches every email; nothing reaches a real person
     unless a real mail provider is configured through environment variables. Every email has a
     "delete my data" link. The outbox is the durable queue: when the mail server is down, the run stops
     and emails wait, retried for about two days (1m … 24h) before FAILED; a refused address fails at once;
@@ -150,7 +151,7 @@ Rule: core never imports from adapter or Spring. Dependencies point inward.
    source (MANUAL; AGENT is kept for an agent action that moves a stage, and none does yet; NULL on older rows)
 8. `llm_cache`: hash of (prompt, version, model, input) → validated answer
 9. `email_message`: candidate_id, kind (THANK_YOU, INTERVIEW_INVITE, NEXT_ROUND, REJECTION, BOOKING_CONFIRMED,
-   BOOKING_REMINDER, INTERVIEWER_BOOKING), for_stage (the stage
+   BOOKING_REMINDER, INTERVIEWER_BOOKING, RECRUITER_QUESTION, RECRUITER_REPLY), for_stage (the stage
    a stage email was for; NULL for THANK_YOU), to, subject, body, status, send_after, sent_at
 10. `interviewer`: name, role, skills (text), active, email, department, team, access_token (the private link to
     their own page, step 10; unique, from gen_random_uuid). Shared by every goal; seeded with 7 made-up people
@@ -179,7 +180,7 @@ Rule: core never imports from adapter or Spring. Dependencies point inward.
     Made-up samples (resources/company) load when empty in the demo profile only (outside it a company starts with
     none, so made-up facts never reach real candidates); the demo seed empties and reloads them.
 17. `candidate_question` (step 11): candidate_id, question, status (ANSWERING/ANSWERED/FOR_RECRUITER/
-    RECRUITER_REPLIED), answer, sources (the ids it cited), reason (why it went to the recruiter), prompt_version,
+    RECRUITER_REPLIED), answer (the AI's, or the recruiter's reply typed in the app), sources (the ids it cited), reason (why it went to the recruiter), prompt_version,
     model, created_at, answered_at. At most 20 per candidate; one being answered at a time (a partial unique index,
     so two sends at once save one).
 
@@ -420,8 +421,8 @@ Candidate communication (added; built in this order, one step at a time):
      verdict) in two tabs; clicking a row opens that candidate's details below it (round, time, resume, verdict form),
      the first row's by default (?c=<id>, and &b=<booking id> for an older, closed interview with the same candidate; a
      link with ?c= and no tab opens the tab they are on, as the booking email's link does). Upcoming: candidates now in their rounds with a
-     booked time ahead, earliest first, then those not booked yet. Completed: booked times that have passed, newest
-     first, with their verdict or "waiting for feedback" (feedback the recruiter typed in counts as in), including
+     booked time ahead, earliest first, then those not booked yet. Completed: the interviewer sent their verdict (even
+     before the booked hour; a recruiter's note does not count) or the booked time has passed, newest first, with their verdict or "waiting for feedback" (feedback the recruiter typed in counts as in), including
      interviews of an earlier visit to the round (the candidate moved on, or was rejected and came back with a new
      link): no verdict form and no resume for those. A visit's booking is its newest link for the round. Without a
      time, the page says why: the link is open (until when), it expired, or there is none (a candidate moved into the
@@ -461,10 +462,22 @@ Candidate communication (added; built in this order, one step at a time):
      process is the point), or runs over 1200 characters: retry once, then the question goes to the recruiter. The AI passes salary, benefits, notice
      period, joining dates and other policies to the recruiter. Cached on the input (rule 8).
    - The candidate page lists the questions, the passed-on ones first with "N waiting for you" and a line added to
-     Next; the recruiter replies by email and presses "I replied by email". A restart while answering answers again.
+     Next ("<name> asked something the AI could not answer: type your reply under Questions below"). The recruiter
+     types the reply there or on the Questions page (ReplyToQuestion, at most 2000 characters): it is saved on the
+     question (RECRUITER_REPLIED with the answer), shown on the candidate's Q&A page ("From the recruiter") and emailed
+     to them (RECRUITER_REPLY: our template with the recruiter's own words in it, never the AI's; with the Q&A and
+     "delete my data" links), in one transaction, once. Or they reply from their own mail and press "I already replied
+     by email" (no answer saved). A restart while answering answers again.
+   - Questions page (sidebar): every candidate's questions in three tabs: To reply (FOR_RECRUITER, with the reply
+     box), Replied, Answered by AI; each row links to the candidate.
+   - A passed-on question also emails the recruiter (RECRUITER_QUESTION, template, outbox, the same redirect rules, so
+     it lands where every other email does): the question, the AI's reason (labelled as AI-written), the candidate's
+     address and their page. Queued in the same transaction as the move to FOR_RECRUITER, once per question. The
+     address is hireline.recruiter-email (RECRUITER_EMAIL, made up by default: there is no login, so no recruiter
+     account). It sits on the candidate's page, has no "delete my data" or Q&A link, and is not a stage email.
    - Demo seed: the three documents, and two questions from the candidate with an open booking link.
    - Cut: file upload with Tika (paste text), an AI summary of the documents (they are short), per-goal team
-     documents, replying in the app.
+     documents.
    Code: core/company, app/company (CompanyContext), app/qa (AskAboutTheJob, AnswerQuestion, QaSources, AnswerReader),
    adapter/web (CompanyController, QuestionController).
 ✓ UI declutter (after 5c and 6, not a numbered phase): `docs/ui-declutter-plan.md`.
@@ -486,7 +499,7 @@ company context from uploaded docs (done in part in step 11: pasted text, no upl
 restore a booking on undo (step 8): a reject frees the candidate's booked slot, and an undo does not bring it back,
 so after a mistaken reject someone else may take the time the candidate still holds a confirmation for. Undo should
 restore the booking if the slot is still ahead and free, else warn the recruiter to contact the candidate.
-Candidate Q&A bot: done in step 11. Left: the recruiter replying in the app, and per-goal team documents.
+Candidate Q&A bot: done in step 11 (with the recruiter replying in the app). Left: per-goal team documents.
 Interviewer scorecards: a short per-skill scorecard on the interviewer's page (step 10 has the verdict, notes
 and transcript).
 LLM provider fallback: a FallbackLlmClient wraps two LlmClients; on a timeout, an error or invalid JSON after the one
@@ -512,7 +525,12 @@ honest; FakeLlmClient stays the last safety net.
 
 ## Out of scope (mention as future work)
 
-Voice interviews, auto-posting to job sites, RAG, learning from outcomes, real job-portal integration.
+Voice interviews, auto-posting to job sites, RAG, real job-portal integration.
+Learning from past outcomes to suggest advance or reject (company, department, team, hiring manager, red flags,
+interview feedback; README "Later"). Not built on purpose: it can copy past bias (a legal risk in hiring), it sees
+outcomes only for people who were hired, and a new company has no history. The safe version: the AI suggests with
+reasons, a human decides (rule 3), bias is audited regularly, and it learns from how hires performed later, not only
+from past yes/no decisions.
 Internal candidates first: score existing employees against the same role profile before outside hiring,
 similar to PeopleStrong's Career Hub.
 Also: goal list sorting; history of every assumption round (only the latest is kept); duplicate-candidate
@@ -523,8 +541,19 @@ critical-to-hire item (code picks it now); panel load balancing; recruiter names
 stage moves (there is no login, so the audit records the role, not the person).
 India hiring fields (from the recruiter review): city or location, notice period, and current and expected CTC
 as standard candidate fields, read from the resume where it states them and asked on the job page otherwise.
-From PeopleStrong's recruitment page: a read-only hiring-manager shortlist page (top candidates, verdicts,
-evidence quotes); a talent pool that re-scores earlier goals' rejected candidates against a new goal from their
+Hiring manager (from the user): shortlisting by the hiring manager (top candidates with verdicts and evidence quotes;
+they shortlist or pass, recorded with a reason like any decision), through a chat-only interface, since they are busy
+with other work: they ask ("who is ready for my round?", "why is she ranked first?") and act ("shortlist her") in
+chat, answered from the same data and rules, and every action goes through the same use cases and guards as the
+pages (the AI never decides; it proposes, the manager confirms). Builds on step 9's intake chat. Also from
+PeopleStrong's recruitment page: a talent pool that re-scores earlier goals' rejected candidates against a new goal from their
 saved facts, with no new AI calls (design rule 2); a recruiter co-pilot chat across all screens, and refining a
 draft by chat ("Mumbai only, 2+ years in B2B"; step 9 became the AI intake instead).
+Q&A that learns from the recruiter's replies (from the user, after step 11's in-app reply): for a question the
+approved sources do not answer, the AI drafts a reply from the recruiter's earlier replies (candidate_question rows
+with RECRUITER_REPLIED and an answer, as cited sources) and the recruiter approves, edits or rejects it before it is
+emailed. Per kind of question (e.g. work policy, notice period) the recruiter can let it reply on its own: a rule
+turned on in advance by a named recruiter, off by default, as design rule 3 allows. Open questions: grouping
+questions into kinds without the AI deciding policy; a recruiter's reply going stale when a policy changes (show the
+source reply and its date; replies older than N days are not reused); salary stays with the recruiter.
 

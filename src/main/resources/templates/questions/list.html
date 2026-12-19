@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="utf-8">
+    <title>HireLine · Questions</title>
+    <link rel="stylesheet" href="/app.css">
+</head>
+<body class="app">
+<nav th:replace="~{fragments/layout :: sidebar('questions')}"></nav>
+<main>
+<h1>Questions from candidates</h1>
+<p class="next" data-testid="next-step"
+   th:text="${toReply == 0}
+            ? 'Next: nothing to reply to. The AI answers what the company documents and the job page cover.'
+            : |Next: ${toReply} waiting for your reply. Type it here: we email it to the candidate and show it on their Q&A page.|">Next</p>
+
+<div th:if="${replyProblems != null and !replyInline}" class="problems" data-testid="reply-problems">
+    <ul><li th:each="p : ${replyProblems}" th:text="${p}">Already replied</li></ul>
+    <p th:if="${replyText != null and !replyText.isBlank()}">Your text, not sent: <q th:text="${replyText}">text</q></p>
+</div>
+
+<nav class="view-toggle" data-testid="question-tabs">
+    <a th:each="t : ${tabs}" th:href="@{/questions(tab=${t.key()})}" th:attr="data-testid=|tab-${t.key()}|"
+       th:classappend="${t == tab} ? 'active'"
+       th:text="|${t.label()} (${counts.get(t)})|">To reply (1)</a>
+</nav>
+
+<p th:if="${rows.isEmpty()}" class="muted" data-testid="no-questions"
+   th:text="${tab.name() == 'TO_REPLY'} ? 'No questions wait for you.' : 'None yet.'">None yet.</p>
+
+<table th:unless="${rows.isEmpty()}" class="questions">
+    <tr><th>Asked</th><th>Candidate</th><th>Question</th>
+        <th th:text="${tab.name() == 'TO_REPLY'} ? 'Your reply' : 'Answer'">Answer</th></tr>
+    <tr th:each="r : ${rows}" th:with="q=${r.question()}" th:id="|q${q.id()}|" data-testid="question-row"
+        th:attr="data-question=${q.id()},data-candidate=${r.candidate().id()}">
+        <td th:text="${@labels.time(q.createdAt())}">19 Dec, 22:06</td>
+        <td><a th:href="@{/candidates/{id}(id=${r.candidate().id()})} + '#questions'" th:text="${r.candidate().name()}">Shruti Dubey</a>
+            <div class="muted" th:text="${r.role()}">SDR</div></td>
+        <td><b th:text="${q.question()}">Does the company have a hybrid policy?</b>
+            <div th:if="${tab.name() == 'TO_REPLY'}" class="muted" th:text="|Why it came to you (AI-written): ${q.reason()}|">why</div></td>
+        <td th:switch="${tab.name()}">
+            <th:block th:case="'TO_REPLY'">
+                <ul class="problems" th:if="${replyFor == q.id()}" data-testid="reply-problems">
+                    <li th:each="p : ${replyProblems}" th:text="${p}">Write your reply first.</li></ul>
+                <form method="post" th:action="@{/candidates/{c}/questions/{q}/reply(c=${r.candidate().id()},q=${q.id()})}">
+                    <input type="hidden" name="back" value="questions">
+                    <textarea name="reply" rows="3" th:attr="maxlength=${maxReply}" data-testid="reply-text"
+                              th:text="${replyFor == q.id()} ? ${replyText} : ''"></textarea>
+                    <button class="primary" data-testid="send-reply">Send to the candidate</button>
+                </form>
+                <form method="post" th:action="@{/candidates/{c}/questions/{q}/replied(c=${r.candidate().id()},q=${q.id()})}">
+                    <input type="hidden" name="back" value="questions">
+                    <button class="secondary" data-testid="mark-replied">I already replied by email</button></form>
+            </th:block>
+            <th:block th:case="'REPLIED'">
+                <div th:if="${q.answer() != null}" data-testid="recruiter-reply"><span class="badge"
+                     th:text="${r.candidate().email() != null} ? 'Your reply, emailed' : 'Your reply, on their Q&A page only (no email address)'">Your reply, emailed</span>
+                    <span th:text="${q.answer()}">reply</span></div>
+                <div th:if="${q.answer() == null}" class="muted">You replied from your own mail.</div>
+                <div class="muted" th:if="${q.answeredAt() != null}" th:text="${@labels.time(q.answeredAt())}">19 Dec</div>
+            </th:block>
+            <th:block th:case="*">
+                <span class="badge">AI-written answer</span> <span th:text="${q.answer()}">answer</span>
+                <div class="muted" th:text="|From: ${sourcesLine.apply(q)}|">From: Team</div>
+            </th:block>
+        </td>
+    </tr>
+</table>
+</main>
+</body>
+</html>

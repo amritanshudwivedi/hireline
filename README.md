@@ -33,6 +33,8 @@ open http://localhost:8080        # Mailpit inbox: http://localhost:8025
 
 **Email.** By default every email goes to Mailpit and reaches no one. `MAIL_REDIRECT_TO` sends every email to one
 address instead (with a `+tag` per candidate). The demo profile never sends to a real candidate address.
+`RECRUITER_EMAIL` is where a candidate's question the AI passed on is emailed (default `recruiter@example.com`;
+with `MAIL_REDIRECT_TO` set it lands in that inbox like the rest).
 
 **Demo data.**
 
@@ -136,7 +138,9 @@ flowchart LR
 8. **Company context and candidate Q&A** (`app/company`, `app/qa`): documents about the company, the sales
    department and the team feed the intake and the profile draft. Candidates ask about the job from a link in their
    emails; the AI answers only from those documents, the job page and the interview process, says which it used,
-   and passes the rest (salary, policies) to the recruiter. It is never given anything about a candidate.
+   and passes the rest (salary, policies) to the recruiter, who is emailed, replies in the app (the Questions page,
+   or the candidate page), and the reply is emailed to the candidate and shown on their page. The AI is never given
+   anything about a candidate.
 
 ## Assumptions
 
@@ -164,11 +168,34 @@ flowchart LR
 - A "Why did the AI decide this?" page per candidate, built from data already stored.
 - Upload company documents as files (they are pasted text today), and team documents per goal.
 - An AI-drafted interview theme, approved and versioned like the profile.
-- Replying to a candidate's passed-on question from the app (the recruiter replies by email today).
+- A Q&A that learns from the recruiter's replies: for a question the sources do not answer, the AI drafts a reply
+  from the recruiter's earlier replies to similar questions and asks the recruiter to approve it before it goes. The
+  recruiter can let it reply on its own for a kind of question (e.g. hybrid policy), named and switched off at any
+  time, as auto-reject is planned (design rule 3); a changed policy means an old reply is wrong, so each learned
+  reply shows its source and date.
 - A per-skill scorecard on the interviewer's page.
 - An LLM provider fallback (a second provider on timeout or bad output).
 - Restore a booking when a reject is undone.
 - Budget-aware resume unlocking.
+- Hiring manager shortlisting: the manager sees the top candidates with verdicts and evidence quotes, and shortlists
+  or passes on them, recorded with a reason like any decision.
+- A chat-only interface for the hiring manager, who is busy with other work: they ask ("who is ready for my
+  round?") and act ("shortlist her") in chat instead of the pages. Every action goes through the same rules as the
+  pages; the AI proposes, the manager confirms. It builds on the intake chat.
+
+## Later: learn from past outcomes to suggest advance or reject
+
+The biggest next step for the AI: predict from past hiring whether a candidate should move forward or be rejected,
+using the company, department, team, hiring manager, red flags and interview feedback. It is not built on purpose:
+
+- **It can copy past bias.** If earlier decisions were unfair, a model trained on them repeats the unfairness, faster
+  and at scale. In hiring that is also a legal risk.
+- **It sees only half the outcomes.** We learn how hired people turned out, never how the rejected ones would have.
+- **A new company has no history.** A new customer, or this demo, has nothing to learn from.
+
+The safe version keeps today's rules: the AI suggests and shows its reasons, a human decides (design rule 3), the
+suggestions are audited for bias regularly (pass rates by group), and it learns from how hires performed later, not
+only from past yes/no decisions.
 
 ## More detail
 

@@ -9,6 +9,8 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.servlet.mvc.support.RedirectAttributes;
+import com.hireline.app.qa.ReplyToQuestion;
 import org.springframework.web.server.ResponseStatusException;
 
 import com.hireline.app.InvalidInputException;
@@ -20,9 +22,50 @@ import com.hireline.core.candidate.CandidateQuestion;
 class QuestionController {
 
     private final AskAboutTheJob qa;
+    private final ReplyToQuestion replyTo;
 
-    QuestionController(AskAboutTheJob qa) {
+    QuestionController(AskAboutTheJob qa, ReplyToQuestion replyTo) {
         this.qa = qa;
+        this.replyTo = replyTo;
+    }
+
+    /** The recruiter's Questions page: every candidate's questions, in three tabs. */
+    @GetMapping("/questions")
+    String questions(@RequestParam(required = false) String tab, Model model) {
+        AskAboutTheJob.Tab shown = AskAboutTheJob.Tab.of(tab);
+        var rows = qa.rows(shown);
+        // A refused reply: shown by its form when the question is still on this tab (the redirect jumps there), else
+        // at the top with the text that was not sent.
+        Object replyFor = model.getAttribute("replyFor");
+        model.addAttribute("replyInline", replyFor != null && rows.stream().anyMatch(r -> replyFor.equals(r.question().id())));
+        model.addAttribute("tab", shown);
+        model.addAttribute("tabs", AskAboutTheJob.Tab.values());
+        var counts = qa.counts();
+        model.addAttribute("counts", counts);
+        model.addAttribute("toReply", counts.get(AskAboutTheJob.Tab.TO_REPLY));
+        model.addAttribute("rows", rows);
+        model.addAttribute("maxReply", CandidateQuestion.MAX_RECRUITER_REPLY);
+        model.addAttribute("sourcesLine", (java.util.function.Function<CandidateQuestion, String>) AskAboutTheJob::sourcesLine);
+        return "questions/list";
+    }
+
+    /** The recruiter's reply, typed in the app: saved, shown to the candidate and emailed to them. */
+    @PostMapping("/candidates/{id}/questions/{questionId}/reply")
+    String reply(@PathVariable long id, @PathVariable long questionId, @RequestParam(defaultValue = "") String reply,
+                 @RequestParam(required = false) String back, RedirectAttributes flash) {
+        try {
+            replyTo.reply(id, questionId, reply);
+        } catch (InvalidInputException e) {
+            flash.addFlashAttribute("replyFor", questionId);
+            flash.addFlashAttribute("replyProblems", e.problems());
+            flash.addFlashAttribute("replyText", reply);
+        }
+        return back(id, questionId, back);
+    }
+
+    private static String back(long candidateId, long questionId, String back) {
+        return "questions".equals(back) ? "redirect:/questions?tab=to-reply#q" + questionId
+                : "redirect:/candidates/" + candidateId + "#questions";
     }
 
     @GetMapping("/ask/{token}")
@@ -43,11 +86,11 @@ class QuestionController {
         }
     }
 
-    /** The recruiter replied to a passed-on question by email (from the candidate page). */
+    /** The recruiter already replied from their own mail (candidate page or Questions page). */
     @PostMapping("/candidates/{id}/questions/{questionId}/replied")
-    String replied(@PathVariable long id, @PathVariable long questionId) {
+    String replied(@PathVariable long id, @PathVariable long questionId, @RequestParam(required = false) String back) {
         qa.markReplied(id, questionId);
-        return "redirect:/candidates/" + id + "#questions";
+        return back(id, questionId, back);
     }
 
     private String render(String token, String question, List<String> problems, Model model) {

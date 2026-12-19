@@ -42,9 +42,11 @@ public class AnswerQuestion {
     private final PromptLibrary prompts;
     private final StructuredLlmCall llm;
     private final ObjectMapper json;
+    private final PassToRecruiter passToRecruiter;
 
     AnswerQuestion(CandidateQuestionRepository questions, CandidateRepository candidates, QaSources sources,
-                   PromptLibrary prompts, StructuredLlmCall llm, ObjectMapper json) {
+                   PromptLibrary prompts, StructuredLlmCall llm, ObjectMapper json, PassToRecruiter passToRecruiter) {
+        this.passToRecruiter = passToRecruiter;
         this.questions = questions;
         this.candidates = candidates;
         this.sources = sources;
@@ -72,16 +74,29 @@ public class AnswerQuestion {
                     new AnswerReader(ids));
             AnswerReader.Answer answer = result.value();
             if (answer.forRecruiter()) {
-                questions.forRecruiter(questionId, answer.reason(), result.promptVersion(), result.model());
+                passOn(questionId, answer.reason(), result.promptVersion(), result.model());
             } else {
                 questions.answered(questionId, answer.text(), answer.sources(), result.promptVersion(), result.model());
             }
         } catch (LlmCallFailedException e) {
             log.warn("Question {} goes to the recruiter: {}", questionId, e.getMessage());
-            questions.forRecruiter(questionId, COULD_NOT_ANSWER, PROMPT_VERSION, null);
+            passOn(questionId, COULD_NOT_ANSWER, PROMPT_VERSION, null);
         } catch (RuntimeException e) { // never leave a question being answered forever
             log.error("Answering question {} failed", questionId, e);
-            questions.forRecruiter(questionId, COULD_NOT_ANSWER, PROMPT_VERSION, null);
+            passOn(questionId, COULD_NOT_ANSWER, PROMPT_VERSION, null);
+        }
+    }
+
+    /**
+     * The question goes to the recruiter, with the email. If the email cannot be queued, the question still goes (it
+     * waits on the candidate page), so it is never left "being answered" and the AI's reason is kept.
+     */
+    private void passOn(long questionId, String reason, String promptVersion, String model) {
+        try {
+            passToRecruiter.pass(questionId, reason, promptVersion, model);
+        } catch (RuntimeException e) {
+            log.error("Emailing the recruiter about question {} failed; it waits on the candidate page", questionId, e);
+            questions.forRecruiter(questionId, reason, promptVersion, model);
         }
     }
 

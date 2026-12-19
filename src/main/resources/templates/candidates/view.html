@@ -368,24 +368,39 @@
               th:text="|${questionsWaiting} waiting for you|">1 waiting for you</span></h2>
     <p class="muted">Their private Q&amp;A page, linked in every email we send them except a rejection. The AI answers
         only from the company documents, the job page and the interview process, and never sees anything about the
-        candidate. What it cannot answer comes to you: reply by email.
+        candidate. What it cannot answer comes to you, here and by email: type your reply below (we email it to them), or
+        reply from your own mail and mark it replied. All candidates' questions: <a href="/questions">Questions</a>.
         <input readonly size="40" data-testid="ask-link" th:value="${askLink}"></p>
+    <div th:if="${replyProblems != null}" class="problems" data-testid="reply-problems">
+        <ul><li th:each="p : ${replyProblems}" th:text="${p}">Already replied</li></ul>
+        <p th:if="${replyText != null and !replyText.isBlank()}">Your text, not sent: <q th:text="${replyText}">text</q></p>
+    </div>
     <p th:if="${questions.isEmpty()}" class="muted">No questions yet.</p>
     <table th:unless="${questions.isEmpty()}">
         <tr th:each="q : ${questions}" data-testid="candidate-question" th:attr="data-status=${q.status().name()}">
             <td th:text="${@labels.time(q.createdAt())}">19 Dec</td>
             <td><b th:text="${q.question()}">question</b>
-                <div th:if="${q.answer() != null}"><span class="badge">AI-written answer</span>
+                <div th:if="${q.status().name() == 'ANSWERED'}"><span class="badge">AI-written answer</span>
                     <span th:text="${q.answer()}">answer</span>
                     <span class="muted" th:text="|(from: ${sourcesLine.apply(q)}; ${q.promptVersion()}, ${q.model()})|">(from: Team)</span></div>
                 <div th:if="${q.status().name() == 'FOR_RECRUITER'}" class="problems"
                      th:text="|For you: ${q.reason()}|">For you: not in the sources</div>
-                <div th:if="${q.status().name() == 'RECRUITER_REPLIED'}" class="muted"
-                     th:text="|You replied by email. (${q.reason()})|">You replied</div>
+                <div th:if="${q.status().name() == 'RECRUITER_REPLIED' and q.answer() != null}" data-testid="recruiter-reply">
+                    <span class="badge" th:text="${candidate.email() != null} ? 'Your reply, emailed'
+                          : 'Your reply, on their Q&A page only (no email address)'">Your reply, emailed</span>
+                    <span th:text="${q.answer()}">reply</span></div>
+                <div th:if="${q.status().name() == 'RECRUITER_REPLIED' and q.answer() == null}" class="muted"
+                     th:text="|You replied from your own mail. (${q.reason()})|">You replied</div>
                 <div th:if="${q.status().name() == 'ANSWERING'}" class="muted">The AI is answering…</div></td>
-            <td><form th:if="${q.status().name() == 'FOR_RECRUITER'}" method="post"
-                      th:action="@{/candidates/{c}/questions/{q}/replied(c=${candidate.id()},q=${q.id()})}">
-                <button class="secondary" data-testid="mark-replied">I replied by email</button></form></td>
+            <td><th:block th:if="${q.status().name() == 'FOR_RECRUITER'}">
+                <form method="post" th:action="@{/candidates/{c}/questions/{q}/reply(c=${candidate.id()},q=${q.id()})}">
+                    <textarea name="reply" rows="3" maxlength="2000" data-testid="reply-text"
+                              placeholder="Your reply: we email it to them and show it on their Q&amp;A page"
+                              th:text="${replyFor == q.id()} ? ${replyText} : ''"></textarea>
+                    <button class="primary" data-testid="send-reply">Send to the candidate</button></form>
+                <form method="post" th:action="@{/candidates/{c}/questions/{q}/replied(c=${candidate.id()},q=${q.id()})}">
+                    <button class="secondary" data-testid="mark-replied">I already replied by email</button></form>
+            </th:block></td>
         </tr>
     </table>
 </section>

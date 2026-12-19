@@ -26,6 +26,17 @@ public interface CandidateQuestionRepository {
     /** ANSWERING → FOR_RECRUITER; false if it was not being answered. */
     boolean forRecruiter(long id, String reason, String promptVersion, String model);
 
-    /** FOR_RECRUITER → RECRUITER_REPLIED, for this candidate's question only. */
-    boolean recruiterReplied(long candidateId, long id);
+    /**
+     * FOR_RECRUITER → RECRUITER_REPLIED, for this candidate's question only; false if it was not waiting for the
+     * recruiter (already replied, or another candidate's).
+     *
+     * @param answer the reply typed in the app; null when the recruiter replied from their own mail
+     */
+    boolean recruiterReplied(long candidateId, long id, String answer);
+
+    /** Every candidate's questions in this status, newest first (at most 200). */
+    List<CandidateQuestion> findByStatus(CandidateQuestion.Status status);
+
+    /** How many questions are in each status, across all candidates. */
+    java.util.Map<CandidateQuestion.Status, Integer> countByStatus();
 }

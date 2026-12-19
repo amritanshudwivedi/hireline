@@ -105,6 +105,9 @@ hireline:
     changes-close-before: 24h
     max-changes: 2
     reminders-before-expiry: 2d, 1d
+  # Where a candidate's question the AI passed on is emailed (step 11). Made up by default: with MAIL_REDIRECT_TO set
+  # it goes to that inbox like every other email; locally Mailpit catches it.
+  recruiter-email: ${RECRUITER_EMAIL:recruiter@example.com}
   # Start of links in emails (e.g. "delete my data"). Set to the public address when deployed.
   public-base-url: ${PUBLIC_BASE_URL:http://localhost:8080}
   # Uploaded resume files (git-ignored).
