@@ -360,10 +360,11 @@ Candidate communication (added; built in this order, one step at a time):
      retried once. Code stops the chat at 5 questions. "Done", or still bad after the retry: it drafts with the chat
      so far at once, so the intake never blocks the manager. A restart while ASKING asks again (ResumeIntake, in the
      background). Each turn is cached on the goal and the chat so far. (intake-questions v1, all at once, is kept
-     for goals that used it.)
+     for goals that used it; V26 sends a goal still waiting for its answers back to ASKING, to ask as a chat.)
    - The goal page shows the chat in the AI interview's layout: one answer box (500 characters) with Send,
      "Skip this question" and "Enough, draft now" (keeps what is in the box). The form names the question it answers,
-     so a second press of Send never answers the next one. Answers are refused if they read like an instruction to
+     so a second press of Send never answers the next one (the update checks the question count; a late one goes
+     back to the goal page). Answers are refused if they read like an instruction to
      the AI, and go to the AI as JSON data. The page refreshes while the AI writes its next question.
    - Prompt draft-role-profile v10 gets the answers (null = skipped), lists an assumption for each skipped question
      and for anything it would still have asked when the chat was stopped, and writes a job description
@@ -374,7 +375,7 @@ Candidate communication (added; built in this order, one step at a time):
    - "Tell the AI what to change" (one line in the draft form, e.g. "make it more senior"): saves the form, then
      redrafts with the request as the last correction, after the manager's earlier ones (the AI's unconfirmed
      assumptions are not sent as corrections). Every redraft sends the current draft as saved (criteria, round plan,
-     JD) as data, and the AI keeps what the corrections do not change: by instruction, not by code; the manager
+     interview text, JD) as data, and the AI keeps what the corrections do not change: by instruction, not by code; the manager
      reviews before approving.
    - The chat is copied onto the profile version and shown on the draft ("What the AI asked").
    - The public job page shows the approved JD above the requirements. The demo seed writes its JD in code.
