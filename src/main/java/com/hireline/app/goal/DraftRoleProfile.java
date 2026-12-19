@@ -33,7 +33,7 @@ import com.hireline.core.profile.RoleProfile;
 public class DraftRoleProfile {
 
     static final String PROMPT_NAME = "draft-role-profile";
-    static final String PROMPT_VERSION = "v6";
+    static final String PROMPT_VERSION = "v7";
 
     private static final Logger log = LoggerFactory.getLogger(DraftRoleProfile.class);
 

@@ -19,6 +19,7 @@ import com.hireline.core.interview.InterviewStage;
 import com.hireline.core.interview.Skill;
 import com.hireline.core.profile.Criterion;
 import com.hireline.core.profile.Importance;
+import com.hireline.core.profile.NotOnACv;
 import com.hireline.core.profile.ProfileDraft;
 import com.hireline.core.profile.ProfileRules;
 import com.hireline.core.profile.Round;
@@ -26,7 +27,7 @@ import com.hireline.core.profile.RoundOwner;
 import com.hireline.core.profile.RoundPlan;
 
 /**
- * Reads the AI's role-profile JSON (shape: prompts/draft-role-profile.v6.md) into an {@link AiProfileDraft}.
+ * Reads the AI's role-profile JSON (shape: prompts/draft-role-profile.v7.md) into an {@link AiProfileDraft}.
  * Tolerates common slips (aliases, "must-have", "8/10"), then applies the same {@link ProfileRules}
  * a recruiter's edit must pass.
  */
@@ -66,23 +67,38 @@ class ProfileDraftReader implements OutputReader<AiProfileDraft> {
                     c.text("reason", "why", "rationale")));
         }
 
+        // Normalize before validating (design rule 6): what a CV cannot show is not a resume check. The AI is told
+        // so (prompt v7) but may still turn a recruiter correction such as "Fluent Hindi is a must" into one;
+        // code takes it out and moves it to the interview's communication skill (see moveToInterview).
+        List<Criterion> moved = criteria.stream().filter(c -> NotOnACv.phrase(c.name()).isPresent()).toList();
+        criteria.removeAll(moved);
+        InterviewSpec spec = moveToInterview(spec(root.get("interview_spec", "interview", "spec")), moved);
+
         ProfileDraft draft = new ProfileDraft(
                 root.text("role", "job_title", "title"),
                 root.integer("target_hires", "headcount", "hires"),
                 date(root.text("deadline", "due_date")),
                 criteria,
                 roundPlan(root.get("round_plan", "rounds", "interview_rounds")),
-                spec(root.get("interview_spec", "interview", "spec")));
+                spec);
 
         List<String> problems = new ArrayList<>(ProfileRules.check(draft));
         problems.addAll(skillsFromCriteria(draft));
+        problems.addAll(communicationInTheInterview(draft));
         if (plannedRounds != null && draft.roundPlan().size() != plannedRounds) {
             problems.add("The recruiter asked for " + plannedRounds + " rounds, got " + draft.roundPlan().size() + ".");
         }
         if (!problems.isEmpty()) {
             throw new InvalidLlmOutputException(String.join(" ", problems));
         }
-        return new AiProfileDraft(draft, assumptions(root.get("assumptions")));
+        // The AI's own line about a criterion code took out would contradict code's line: keep only code's.
+        List<String> movedNames = moved.stream().map(c -> c.name().toLowerCase(Locale.ROOT)).toList();
+        List<String> assumptions = new ArrayList<>(assumptions(root.get("assumptions")).stream()
+                .filter(line -> movedNames.stream().noneMatch(name -> line.toLowerCase(Locale.ROOT).contains(name)))
+                .toList());
+        moved.forEach(c -> assumptions.add("'" + c.name() + "' is not a resume criterion: a CV cannot show it, so"
+                + " the AI interview's communication skill checks it instead."));
+        return new AiProfileDraft(draft, assumptions);
     }
 
     /** Required. Round 1's "checks" may be blank: code writes it from the interview rubric. */
@@ -140,7 +156,7 @@ class ProfileDraftReader implements OutputReader<AiProfileDraft> {
                 throw new InvalidLlmOutputException("unknown part for skill '" + s.text("name") + "': " + testedIn);
             }
             skills.add(new Skill(s.text("name", "skill"), importance(s), s.text("description", "what_it_shows"),
-                    part, s.text("from_criterion", "criterion")));
+                    part, fromCriterion(s.text("from_criterion", "criterion"))));
         }
         return new InterviewSpec(null, spec.text("title"), spec.text("persona_name", "name"),
                 spec.text("persona_role", "role"), spec.text("scenario", "situation"),
@@ -148,7 +164,74 @@ class ProfileDraftReader implements OutputReader<AiProfileDraft> {
     }
 
     /**
-     * The AI must take each interview skill from a criterion it drafted. Only the AI's draft is held to this:
+     * "interview_only", said explicitly, marks the communication skill, which no resume criterion stands behind.
+     * Stored as null. A missing or blank value stays blank, so the criterion check below reports it.
+     */
+    private static String fromCriterion(String text) {
+        if (text != null && LenientJson.normalizeKey(text).equals("interviewonly")) {
+            return null;
+        }
+        return text == null ? "" : text;
+    }
+
+    /**
+     * Skills the AI took from a criterion code removed become interview-only, and the removed requirements are
+     * added to the communication skill's description, so the interview really listens for them.
+     */
+    private static InterviewSpec moveToInterview(InterviewSpec spec, List<Criterion> moved) {
+        if (moved.isEmpty()) {
+            return spec;
+        }
+        Set<String> movedNames = new HashSet<>();
+        moved.forEach(c -> movedNames.add(c.name().strip().toLowerCase(Locale.ROOT)));
+        String also = " Also listens for: " + String.join("; ", moved.stream().map(Criterion::name).toList()) + ".";
+        List<Skill> skills = new ArrayList<>();
+        for (Skill skill : spec.skills()) {
+            String from = skill.fromCriterion();
+            boolean wasMoved = from != null && movedNames.contains(from.strip().toLowerCase(Locale.ROOT));
+            skills.add(wasMoved ? new Skill(skill.name(), skill.importance(), skill.description(), skill.testedIn(), null)
+                    : skill);
+        }
+        // The AI's own communication skill (interview_only from the start) gets the note; else the first moved one.
+        int target = -1;
+        for (int i = 0; i < skills.size() && target < 0; i++) {
+            if (spec.skills().get(i).fromCriterion() == null) {
+                target = i;
+            }
+        }
+        for (int i = 0; i < skills.size() && target < 0; i++) {
+            if (skills.get(i).fromCriterion() == null) {
+                target = i;
+            }
+        }
+        if (target >= 0) {
+            Skill s = skills.get(target);
+            String description = s.description() == null ? "" : s.description();
+            int room = InterviewSpec.MAX_SKILL_DESCRIPTION - also.length();
+            if (description.length() > room) {
+                description = description.substring(0, Math.max(0, room)).strip();
+            }
+            skills.set(target, new Skill(s.name(), s.importance(), description + also, s.testedIn(), null));
+        }
+        return spec.withSkills(skills);
+    }
+
+    /**
+     * Prompt v7: the interview has at least one interview-only skill, the communication skill, which tests what
+     * a CV cannot show (criteria like that were taken out above; skills from them became interview-only).
+     * A recruiter's edit is held to the must-have part of the rule by ProfileRules.
+     */
+    private static List<String> communicationInTheInterview(ProfileDraft draft) {
+        List<String> problems = new ArrayList<>();
+        long interviewOnly = draft.interviewSpec().skills().stream().filter(s -> s.fromCriterion() == null).count();
+        if (interviewOnly == 0) {
+            problems.add("the interview needs a skill marked interview_only, for spoken or written communication.");
+        }
+        return problems;
+    }
+
+    /**
+     * The AI must take each interview skill from a criterion it drafted, or mark it interview-only. Only the AI's draft is held to this:
      * a recruiter may later rename a criterion, and skills cannot be edited on the page.
      */
     private static List<String> skillsFromCriteria(ProfileDraft draft) {
@@ -157,7 +240,7 @@ class ProfileDraftReader implements OutputReader<AiProfileDraft> {
         List<String> problems = new ArrayList<>();
         for (Skill skill : draft.interviewSpec().skills()) {
             String from = skill.fromCriterion();
-            if (from == null || !criteria.contains(from.strip().toLowerCase(Locale.ROOT))) {
+            if (from != null && !criteria.contains(from.strip().toLowerCase(Locale.ROOT))) { // null: interview_only
                 problems.add("interview skill '" + skill.name() + "' must name the criterion it comes from, got: " + from);
             }
         }

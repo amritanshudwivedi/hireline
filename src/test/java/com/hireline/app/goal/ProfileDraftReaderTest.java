@@ -34,7 +34,8 @@ class ProfileDraftReaderTest {
         return reader.read(json.readTree(withPlan(text))).profile();
     }
 
-    /** A valid interview spec whose skills come from the "B2B sales" criterion most tests use. */
+    /** A valid interview spec: three skills from the "B2B sales" criterion most tests use, and the interview-only
+     *  communication skill (prompt v7). */
     static final String SPEC = """
             {"title": "Sales role-play", "persona_name": "Meera", "persona_role": "customer",
              "scenario": "You are Meera, a busy head of sales operations.", "candidate_brief": "Sell her a CRM.",
@@ -46,7 +47,8 @@ class ProfileDraftReaderTest {
              "skills": [
                {"name": "Discovery", "importance": "MUST", "description": "Asks first.", "tested_in": "opening", "from_criterion": "B2B sales"},
                {"name": "Objections", "importance": "MUST", "description": "Answers pushback.", "tested_in": "challenge_1", "from_criterion": "B2B sales"},
-               {"name": "Clarity", "importance": "NICE", "description": "Easy to follow.", "tested_in": "whole_call", "from_criterion": "b2b SALES"}]}""";
+               {"name": "Clarity", "importance": "NICE", "description": "Easy to follow.", "tested_in": "whole_call", "from_criterion": "b2b SALES"},
+               {"name": "Communication", "importance": "MUST", "description": "Listens and speaks clearly.", "tested_in": "whole_call", "from_criterion": "interview_only"}]}""";
 
     /** These tests are about other fields: give each answer a valid round plan and spec unless it has them. */
     private static String withPlan(String text) {
@@ -158,7 +160,7 @@ class ProfileDraftReaderTest {
         assertThat(spec.personaName()).isEqualTo("Meera");
         assertThat(spec.stageGoals()).containsKeys(InterviewStage.PARTS.toArray(InterviewStage[]::new));
         assertThat(spec.skills()).extracting(Skill::testedIn)
-                .containsExactly(InterviewStage.OPENING, InterviewStage.CHALLENGE_1, null); // null: the whole call
+                .containsExactly(InterviewStage.OPENING, InterviewStage.CHALLENGE_1, null, null); // null: the whole call
         assertThat(spec.version()).isNull(); // code names it when it is saved with a profile version
     }
 
@@ -183,6 +185,50 @@ class ProfileDraftReaderTest {
                 .hasMessageContaining("Scenario reads like an instruction to the AI")
                 .hasMessageContaining("Goal for CLOSE is required")
                 .hasMessageContaining("'Clarity' must name the criterion it comes from, got: Cold calling");
+    }
+
+    /** Prompt v7, from the recruiter review: a CV cannot show spoken English, so it is never a resume check. */
+    @Test
+    void communicationIsAnInterviewSkillNeverAResumeCriterion() throws Exception {
+        // Code takes such a criterion out of an AI draft (must-have or not) and says so; it never fails the draft.
+        String english = "\"criteria\": [{\"name\": \"B2B sales\", \"importance\": \"MUST\", \"weight\": 8},"
+                + " {\"name\": \"Clear spoken and written English\", \"importance\": \"MUST\", \"weight\": 7},"
+                + " {\"name\": \"Fluent Hindi\", \"importance\": \"NICE\", \"weight\": 4}],"
+                + " \"assumptions\": [\"Seniority not given, so mid-level.\","
+                + " \"Fluent Hindi is included as a resume criterion because the recruiter asked for it.\"]";
+        AiProfileDraft moved = reader.read(json.readTree(withPlan("{\"role\": \"SDR\", \"target_hires\": 1, " + english + "}")));
+        assertThat(moved.profile().criteria()).extracting(Criterion::name).containsExactly("B2B sales");
+        assertThat(moved.assumptions()).containsExactly(
+                "Seniority not given, so mid-level.", // the AI's line about Fluent Hindi is replaced by code's
+                "'Clear spoken and written English' is not a resume criterion: a CV cannot show it, so the AI interview's communication skill checks it instead.",
+                "'Fluent Hindi' is not a resume criterion: a CV cannot show it, so the AI interview's communication skill checks it instead.");
+        // ... and the interview really listens for them.
+        assertThat(moved.profile().interviewSpec().skills()).filteredOn(skill -> skill.name().equals("Communication"))
+                .singleElement().extracting(Skill::description).isEqualTo(
+                        "Listens and speaks clearly. Also listens for: Clear spoken and written English; Fluent Hindi.");
+
+        // Code review: the AI tied a skill to the criterion code removes. It becomes interview-only, not a failure.
+        String tied = SPEC.replace("\"from_criterion\": \"b2b SALES\"", "\"from_criterion\": \"Fluent Hindi\"");
+        AiProfileDraft repointed = reader.read(json.readTree(withPlan("{\"role\": \"SDR\", \"target_hires\": 1, "
+                + english + ", \"interview_spec\": " + tied + "}")));
+        assertThat(repointed.profile().interviewSpec().skills()).filteredOn(skill -> skill.name().equals("Clarity"))
+                .singleElement().extracting(Skill::fromCriterion).isNull();
+
+        // The interview tests communication instead: exactly one skill, marked interview_only explicitly.
+        String criteria = "\"criteria\": [{\"name\": \"B2B sales\", \"importance\": \"MUST\", \"weight\": 8}]";
+        assertThat(read("{\"role\": \"SDR\", \"target_hires\": 1, " + criteria + "}").interviewSpec().skills())
+                .filteredOn(skill -> skill.name().equals("Communication"))
+                .singleElement().extracting(Skill::fromCriterion).isNull();
+
+        String none = SPEC.replace("\"from_criterion\": \"interview_only\"", "\"from_criterion\": \"B2B sales\"");
+        String blank = SPEC.replace("\"from_criterion\": \"b2b SALES\"", "\"from_criterion\": \"\"");
+        assertThatThrownBy(() -> read("{\"role\": \"SDR\", \"target_hires\": 1, " + criteria + ", \"interview_spec\": " + none + "}"))
+                .isInstanceOf(InvalidLlmOutputException.class)
+                .hasMessageContaining("the interview needs a skill marked interview_only, for spoken or written communication.");
+        // A blank source is not "interview only": it must still name its criterion.
+        assertThatThrownBy(() -> read("{\"role\": \"SDR\", \"target_hires\": 1, " + criteria + ", \"interview_spec\": " + blank + "}"))
+                .isInstanceOf(InvalidLlmOutputException.class)
+                .hasMessageContaining("'Clarity' must name the criterion it comes from, got: ");
     }
 
     @Test

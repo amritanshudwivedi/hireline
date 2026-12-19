@@ -135,15 +135,15 @@ class JdbcRoleProfileRepository implements RoleProfileRepository {
     }
 
     @Override
-    public void approve(long profileId, String approvedBy) {
-        int updated = jdbc.sql("""
+    public boolean approve(long profileId, String approvedBy, List<Criterion> asChecked) {
+        return jdbc.sql("""
                 UPDATE role_profile SET approved_by = :approvedBy, approved_at = now()
-                WHERE id = :id AND approved_at IS NULL
+                WHERE id = :id AND approved_at IS NULL AND criteria = CAST(:criteria AS jsonb)
                 """)
                 .param("id", profileId)
                 .param("approvedBy", approvedBy)
-                .update();
-        requireOneRow(updated, profileId);
+                .param("criteria", toJson(asChecked))
+                .update() == 1;
     }
 
     /** The "approved_at IS NULL" guard makes approved versions immutable even under a race. */

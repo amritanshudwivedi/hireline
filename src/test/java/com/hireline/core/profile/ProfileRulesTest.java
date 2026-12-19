@@ -24,6 +24,33 @@ class ProfileRulesTest {
                 .containsExactly("Role is required.", "Target hires must be at least 1.", "Add at least one criterion.");
     }
 
+    /** A recruiter may keep spoken English as a nice-to-have, never as a resume must-have. */
+    @Test
+    void spokenEnglishCannotBeAResumeMustHave() {
+        Criterion english = new Criterion("Clear spoken and written English", MUST, 7, "");
+        assertThat(ProfileRules.check(new ProfileDraft("SDR", 20, null, List.of(B2B, english), DefaultRoundPlan.PLAN)))
+                .singleElement().asString()
+                .startsWith("'Clear spoken and written English' cannot be a resume must-have: a CV cannot show it");
+        // Code review: real resume criteria that only share a word must pass.
+        for (String name : List.of("Energy sector sales", "Unified communications (UC) sales",
+                "Selling to English-speaking markets", "Fluent in SQL and Excel")) {
+            assertThat(ProfileRules.check(new ProfileDraft("SDR", 20, null, List.of(B2B,
+                    new Criterion(name, MUST, 5, "")), DefaultRoundPlan.PLAN))).as(name).isEmpty();
+        }
+        // The common ways of writing it are all caught.
+        for (String name : List.of("English", "Excellent English", "Communication", "Proficiency in English",
+                "Bilingual Hindi/English", "Native Hindi speaker", "Good communication skills")) {
+            assertThat(ProfileRules.check(new ProfileDraft("SDR", 20, null, List.of(B2B,
+                    new Criterion(name, MUST, 5, "")), DefaultRoundPlan.PLAN))).as(name).hasSize(1);
+        }
+        // Any language: a CV only claims fluency.
+        assertThat(ProfileRules.check(new ProfileDraft("SDR", 20, null, List.of(B2B,
+                new Criterion("Fluent Hindi", MUST, 7, "")), DefaultRoundPlan.PLAN))).hasSize(1);
+        Criterion asNice = new Criterion("Clear spoken and written English", NICE, 7, "");
+        assertThat(ProfileRules.check(new ProfileDraft("SDR", 20, null, List.of(B2B, asNice), DefaultRoundPlan.PLAN)))
+                .isEmpty();
+    }
+
     @Test
     void requiresAtLeastOneMustHave() {
         assertThat(ProfileRules.check(new ProfileDraft("SDR", 20, null, List.of(CRM), DefaultRoundPlan.PLAN)))

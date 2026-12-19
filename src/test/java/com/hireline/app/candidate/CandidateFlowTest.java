@@ -71,7 +71,7 @@ class CandidateFlowTest {
                 .collect(Collectors.toMap(ResumeFact::criterion, f -> f));
         assertThat(byCriterion).hasSize(6);
         assertThat(byCriterion.get("B2B sales experience").quoteVerified()).isTrue();
-        assertThat(byCriterion.get("Clear spoken and written English").match()).isEqualTo(Match.PARTIAL);
+        assertThat(byCriterion.get("Full-cycle sales (closing deals)").match()).isEqualTo(Match.PARTIAL);
         // The canned answer claims a quote that is not in the resume: it must not be trusted.
         ResumeFact invented = byCriterion.get("SaaS product knowledge");
         assertThat(invented.match()).isEqualTo(Match.YES);

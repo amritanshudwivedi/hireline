@@ -76,7 +76,17 @@ public class ReviewRoleProfile {
         if (approvedBy == null || approvedBy.isBlank()) {
             throw new InvalidInputException("Enter your name to approve.");
         }
-        profiles.approve(currentDraft(goalId).id(), approvedBy.strip());
+        RoleProfile draft = currentDraft(goalId);
+        // A draft saved before the CV rule (prompt v6, spoken English as a must-have) cannot go live unchanged.
+        // Only that rule: other checks ran when the draft was saved, and older drafts (e.g. with no round plan)
+        // were approvable before and stay so.
+        List<String> problems = ProfileRules.mustHavesACvCanShow(draft.criteria());
+        if (!problems.isEmpty()) {
+            throw new InvalidInputException(problems);
+        }
+        if (!profiles.approve(draft.id(), approvedBy.strip(), draft.criteria())) {
+            throw new InvalidInputException("The draft changed while you were approving it. Reload the page and check it again.");
+        }
         // The bar changed: re-score everyone against it. Only criteria never read before need the AI.
         candidates.findByGoal(goalId).forEach(candidate -> screener.screenInBackground(candidate.id()));
     }

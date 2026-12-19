@@ -22,6 +22,7 @@ import com.hireline.core.goal.HiringGoal;
 import com.hireline.core.port.GoalRepository;
 import com.hireline.core.port.RoleProfileRepository;
 import com.hireline.core.profile.Criterion;
+import com.hireline.core.profile.NotOnACv;
 import com.hireline.core.profile.DefaultRoundPlan;
 import com.hireline.core.profile.Importance;
 import com.hireline.core.profile.ProfileDraft;
@@ -51,8 +52,15 @@ class GoalFlowTest {
         assertThat(v1.version()).isEqualTo(1);
         assertThat(v1.isApproved()).isFalse();
         assertThat(v1.model()).isEqualTo("fake");
-        assertThat(v1.promptVersion()).isEqualTo("v6");
+        assertThat(v1.promptVersion()).isEqualTo("v7");
         assertThat(v1.criteria()).hasSize(6);
+        // Prompt v7: nothing a CV cannot show is a resume criterion; the interview tests communication instead.
+        assertThat(v1.criteria()).noneMatch(c -> NotOnACv.phrase(c.name()).isPresent());
+        assertThat(v1.interviewSpec().skills()).filteredOn(skill -> skill.fromCriterion() == null)
+                .singleElement().satisfies(skill -> {
+                    assertThat(skill.name()).isEqualTo("Clarity of communication");
+                    assertThat(skill.importance()).isEqualTo(Importance.MUST);
+                });
         assertThat(jdbc.sql("SELECT count(*) FROM llm_cache WHERE prompt_name = 'draft-role-profile' AND model = 'fake'")
                 .query(Long.class).single()).isPositive();
 
@@ -87,6 +95,33 @@ class GoalFlowTest {
                 List.of(new Criterion("CRM", Importance.NICE, 12, "")), DefaultRoundPlan.PLAN)))
                 .isInstanceOf(InvalidInputException.class)
                 .satisfies(e -> assertThat(((InvalidInputException) e).problems()).hasSize(3));
+    }
+
+    /** Code review: a draft saved before the v7 rule (spoken English as a must-have) cannot be approved unchanged. */
+    @Test
+    void approvingHoldsTheDraftToTheProfileRules() {
+        long id = createdAndDrafted("Hire 4 SDRs, old draft " + System.nanoTime());
+        RoleProfile draft = profiles.findLatest(id).orElseThrow();
+        List<Criterion> old = new java.util.ArrayList<>(draft.criteria());
+        old.add(new Criterion("Clear spoken and written English", Importance.MUST, 7, ""));
+        profiles.updateDraft(draft.id(), old, draft.roundPlan(), draft.interviewSpec()); // as a v6 draft was saved
+
+        assertThatThrownBy(() -> review.approve(id, "Alex Recruiter")).isInstanceOf(InvalidInputException.class)
+                .hasMessageContaining("cannot be a resume must-have");
+        assertThat(profiles.findLatest(id).orElseThrow().isApproved()).isFalse();
+    }
+
+    /** Code review: the draft that goes live is the one that was checked; an edit in between stops the approval. */
+    @Test
+    void approvalOnlyTakesTheCriteriaThatWereChecked() {
+        long id = createdAndDrafted("Hire 4 SDRs, approve race " + System.nanoTime());
+        RoleProfile draft = profiles.findLatest(id).orElseThrow();
+        List<Criterion> checked = draft.criteria();
+        List<Criterion> edited = checked.subList(0, checked.size() - 1);
+        profiles.updateDraft(draft.id(), edited, draft.roundPlan(), draft.interviewSpec()); // lands "in between"
+
+        assertThat(profiles.approve(draft.id(), "Alex Recruiter", checked)).isFalse();
+        assertThat(profiles.approve(draft.id(), "Alex Recruiter", edited)).isTrue();
     }
 
     @Test
