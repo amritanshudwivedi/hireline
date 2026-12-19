@@ -266,7 +266,8 @@ Candidate communication (added; built in this order, one step at a time):
      email only while its link is open or booked).
    - The booking shows on the candidate page (Interview booking) and in its History, from interview_booking (a
      booking is not a stage move, so it is not in stage_event).
-   - No reschedule or cancel by the candidate yet (future work). Code: core/scheduling, app/scheduling
+   - No reschedule or cancel by the candidate yet (future work). Known limit: undoing a reject does not restore
+     the booking it freed (P1). Code: core/scheduling, app/scheduling
      (BookingLinks, BookInterview), adapter/scheduling (SeededSlotSource), adapter/web (BookingController).
 9. Refine with chat (only if time allows): a "Refine with chat" box on the role-profile draft. The recruiter types
    a change in plain words (e.g. "Mumbai only, 2+ years in B2B"); the AI produces a new draft version through the
@@ -282,7 +283,10 @@ model, and who approved it; built from data we already store, no new AI calls);
 an AI-drafted interview theme approved by the recruiter (see below);
 the AI suggests the panel for a human round by matching the round's "what it checks" to interviewer skills
 and current load, and the recruiter confirms;
-company context from uploaded docs (see below).
+company context from uploaded docs (see below);
+restore a booking on undo (step 8): a reject frees the candidate's booked slot, and an undo does not bring it back,
+so after a mistaken reject someone else may take the time the candidate still holds a confirmation for. Undo should
+restore the booking if the slot is still ahead and free, else warn the recruiter to contact the candidate.
 
 ### P1: Company context from uploaded docs
 - Company docs are global, not per goal. Admin uploads company docs (PDF, DOCX, TXT) once. Extract text with Tika (reuse the ResumeTextExtractor port).
