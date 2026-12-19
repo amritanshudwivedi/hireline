@@ -73,9 +73,17 @@ class IntakeFlowTest {
         // A single answer with commas is kept whole (Spring splits a List-bound value on commas).
         post(id, 1, "Bengaluru, Pune and Mumbai", "answer");
         HiringGoal second = waitFor(id, AiDraftStatus.QUESTIONS);
-        // A second press of Send for question 1 never answers question 2.
+        // A second press of Send for question 1 never answers question 2, nor overwrites the newer chat; on the
+        // page it just goes back to the goal.
         assertThatThrownBy(() -> answerIntake.submit(id, 1, "again", AnswerIntake.Action.ANSWER))
                 .isInstanceOf(InvalidInputException.class).hasMessageContaining("already sent");
+        assertThat(goals.answerIntake(id, 1, AiDraftStatus.ASKING, second.intake().answerLast("late"))).isFalse();
+        var late = new LinkedMultiValueMap<String, String>();
+        late.add("question", "1");
+        late.add("answer", "again");
+        assertThat(http.postForEntity("/goals/" + id + "/intake", late, String.class).getBody())
+                .contains("data-testid=\"intake\"").doesNotContain("already sent");
+        assertThat(goals.find(id).orElseThrow().intake()).isEqualTo(second.intake());
         assertThat(second.intake().questions()).hasSize(2);
         assertThat(second.intake().questions().getFirst().answer()).isEqualTo("Bengaluru, Pune and Mumbai");
 
@@ -186,6 +194,7 @@ class IntakeFlowTest {
                 List.of("Call prospects", "Book meetings"), List.of("Sales experience", "Curiosity")));
         String current = drafter.currentDraftJson(profiles.findLatest(id).orElseThrow());
         assertThat(current).contains("\"criteria\":[{\"name\":").contains("\"round_plan\":[")
+                .contains("\"interview_spec\":{\"title\":").contains("\"scenario\":").contains("\"challenge_1\":{\"goal\":")
                 .contains("\"job_description\":{\"summary\":\"Our own words about the job.\"");
         assertThat(DraftRoleProfile.input(LocalDate.of(2026, 12, 19), "Hire 5 SDRs", 3, List.of("Mumbai only", "make it more senior"),
                 null, current)).contains("Current draft (JSON data, may be edited by the manager; keep what the corrections do not change):\n"

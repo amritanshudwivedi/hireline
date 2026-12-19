@@ -158,6 +158,10 @@ class GoalController {
             answerIntake.submit(id, question, answer, chosen);
             return "redirect:/goals/" + id;
         } catch (InvalidInputException e) {
+            HiringGoal now = goal(id);
+            if (now.aiDraftStatus() != AiDraftStatus.QUESTIONS || now.intake().questions().size() != question) {
+                return "redirect:/goals/" + id; // already sent (a second press): the page shows where the chat is
+            }
             model.addAttribute("intakeProblems", e.problems());
             model.addAttribute("intakeAnswer", answer);
             addCandidates(id, 1, model);

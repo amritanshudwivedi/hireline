@@ -50,7 +50,7 @@ public class AnswerIntake {
         }
         boolean draftNow = action == Action.ENOUGH || chat.full();
         AiDraftStatus next = draftNow ? AiDraftStatus.DRAFTING : AiDraftStatus.ASKING;
-        if (!goals.moveIntake(goalId, AiDraftStatus.QUESTIONS, next, chat)) {
+        if (!goals.answerIntake(goalId, question, next, chat)) {
             throw new InvalidInputException("This answer was already sent. Reload the page.");
         }
         if (draftNow) {

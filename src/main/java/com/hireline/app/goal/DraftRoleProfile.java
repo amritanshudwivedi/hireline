@@ -19,6 +19,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.hireline.core.goal.HiringGoal;
 import com.hireline.core.goal.Intake;
 import com.hireline.core.interview.InterviewSpec;
+import com.hireline.core.interview.InterviewStage;
 import com.hireline.core.port.GoalRepository;
 import com.hireline.core.port.LlmRequest;
 import com.hireline.core.port.Prompt;
@@ -140,7 +141,7 @@ public class DraftRoleProfile {
         return text.toString();
     }
 
-    /** The draft as the manager left it (their edits saved): criteria, round plan and job description. */
+    /** The draft as the manager left it (their edits saved): criteria, round plan, interview text and job description. */
     String currentDraftJson(RoleProfile draft) {
         Map<String, Object> current = new LinkedHashMap<>();
         current.put("criteria", draft.criteria().stream().map(c -> {
@@ -160,6 +161,27 @@ public class DraftRoleProfile {
                 row.put("checks", r.checks());
                 return row;
             }).toList());
+        }
+        InterviewSpec spec = draft.interviewSpec();
+        if (spec != null) { // its text, as the manager may have edited it (the skills change only by a redraft)
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("title", spec.title());
+            row.put("persona_name", spec.personaName());
+            row.put("persona_role", spec.personaRole());
+            row.put("scenario", spec.scenario());
+            row.put("candidate_brief", spec.candidateBrief());
+            row.put("opening", spec.opening());
+            Map<String, Object> parts = new LinkedHashMap<>();
+            for (InterviewStage stage : InterviewStage.values()) {
+                if (spec.stageGoals().containsKey(stage) || spec.fallbacks().containsKey(stage)) {
+                    Map<String, Object> part = new LinkedHashMap<>();
+                    part.put("goal", spec.stageGoals().get(stage));
+                    part.put("fallback", spec.fallbacks().get(stage));
+                    parts.put(stage.name().toLowerCase(java.util.Locale.ROOT), part);
+                }
+            }
+            row.put("parts", parts);
+            current.put("interview_spec", row);
         }
         if (draft.jobDescription() != null) {
             JobDescription jd = draft.jobDescription();

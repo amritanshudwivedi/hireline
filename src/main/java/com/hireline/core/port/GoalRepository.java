@@ -38,6 +38,12 @@ public interface GoalRepository {
      */
     boolean moveIntake(long id, AiDraftStatus from, AiDraftStatus to, Intake intake);
 
+    /**
+     * An answer to the intake chat's latest question: QUESTIONS → {@code to}, only while the chat still has exactly
+     * {@code questions} questions, so a late second answer never overwrites a newer chat.
+     */
+    boolean answerIntake(long id, int questions, AiDraftStatus to, Intake intake);
+
     /** FAILED → DRAFTING, clearing the error. False if the goal was not FAILED (e.g. a double click). */
     boolean restartFailedDraft(long id);
 
