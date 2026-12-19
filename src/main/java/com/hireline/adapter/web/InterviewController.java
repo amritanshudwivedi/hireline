@@ -3,6 +3,7 @@ package com.hireline.adapter.web;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Controller;
@@ -40,12 +41,12 @@ class InterviewController {
     /** @param sample demo profile only: GOOD, OK or BAD fills the answer box with a ready answer (not sent) */
     @GetMapping("/interview/{token}")
     String page(@PathVariable String token, @RequestParam(required = false) String sample, Model model) {
-        String draft = sample == null ? "" : session.open(token)
+        var filled = sample == null ? Optional.<DemoSampleAnswers.Sample>empty() : session.open(token)
                 .filter(interview -> interview.status() == InterviewStatus.IN_PROGRESS && !interview.awaitingBuyer())
                 .filter(interview -> samples(interview) != null)
-                .flatMap(interview -> samples(interview).answer(interview, sample))
-                .orElse("");
-        return render(token, List.of(), draft, model, "interview/view");
+                .flatMap(interview -> samples(interview).answer(interview, sample));
+        filled.ifPresent(s -> model.addAttribute("sampleAiWritten", s.aiWritten()));
+        return render(token, List.of(), filled.map(DemoSampleAnswers.Sample::text).orElse(""), model, "interview/view");
     }
 
     /** The demo's sample answers when they apply to this interview (demo profile and a sales spec), else null. */
@@ -95,8 +96,12 @@ class InterviewController {
         model.addAttribute("interview", interview);
         model.addAttribute("problems", problems);
         model.addAttribute("draft", draft);
-        model.addAttribute("samples", interview != null && interview.status() == InterviewStatus.IN_PROGRESS
-                && samples(interview) != null);
+        boolean samples = interview != null && interview.status() == InterviewStatus.IN_PROGRESS
+                && samples(interview) != null;
+        model.addAttribute("samples", samples);
+        if (samples && !interview.awaitingBuyer()) {
+            samples(interview).prepare(interview, session.spec(interview)); // background; returns at once
+        }
         if (interview != null) {
             model.addAttribute("spec", session.spec(interview));
             model.addAttribute("maxTurns", settings.maxCandidateTurns());

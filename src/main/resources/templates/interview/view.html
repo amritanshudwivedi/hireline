@@ -64,6 +64,9 @@
         </div>
         <form method="post" th:action="@{/interview/{t}/messages(t=${interview.token()})}" id="bottom">
             <textarea name="message" data-testid="interview-message" rows="4" maxlength="2000" required autofocus th:text="${draft}"></textarea>
+            <p th:if="${sampleAiWritten != null}" class="muted" data-testid="sample-source"
+               th:text="${sampleAiWritten} ? 'Demo: AI-written sample, a reply to this exact question. Edit it or send it.'
+                                           : 'Demo: fixed sample for this part of the call (the AI-written one is not ready). Edit it or send it.'">source</p>
             <button data-testid="interview-send">Send</button> <span class="muted">Enter to send, Shift+Enter for a new line</span>
         </form>
         <script>

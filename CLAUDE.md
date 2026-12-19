@@ -77,12 +77,18 @@ Rule: core never imports from adapter or Spring. Dependencies point inward.
     guide (which candidate to open for each talking point). Step 8: candidates still in a human round have a
     booking link (two booked an upcoming slot, one link still open, the rest expired). Code: app/demo (SeedDemo, DemoData).
     Demo sample answers: in the demo profile only, the AI interview page has "Good answer", "OK answer" and
-    "Bad answer" links that fill the answer box with a ready answer for the part of the call the AI is on (from
-    src/main/resources/demo/sample-answers.json, generic sales answers). They only fill the box: the candidate still
-    presses Send, so the AI's reply and the scoring stay real. Shown only for a sales role-play (the spec's title,
-    scenario or brief says sales or sell); the file is checked at startup (every part and level, length, never trips
-    the manipulation check). Outside the demo profile the links are absent and ?sample= is ignored.
-    Code: adapter/web (DemoSampleAnswers, InterviewController).
+    "Bad answer" links that fill the answer box. The candidate simulator (prompt simulate-candidate v1) writes a
+    good, an OK and a bad reply to the AI's latest line, in the background as soon as the page shows that line
+    (rule 5), from what a candidate sees: the candidate brief and the chat as JSON data, never the buyer's scenario.
+    Each reply passes the typed-message checks (length, manipulation phrases), else the call fails (retry once).
+    It runs on its own thread with a short queue (never Spring's shared pool, so it cannot hold up buyer replies
+    or screening); a line that went stale while waiting is skipped, and a failed line is retried on a later page
+    view after 30 s. Kept in memory, one set per interview. When it is not ready, failed, or the fake AI is on, the link fills the
+    fixed answer for that part of the call (src/main/resources/demo/sample-answers.json, generic sales answers,
+    checked at startup); the page says which. They only fill the box: the candidate still presses Send, so the AI's
+    reply and the scoring stay real. Shown only for a sales role-play (the spec's title, scenario or brief says
+    sales or sell), never while a reply is pending. Outside the demo profile the links are absent and ?sample= is
+    ignored. Code: app/demo (CandidateSimulator), adapter/web (DemoSampleAnswers, InterviewController).
 
 11. **Candidate emails go through an outbox table** and a background sender, so every email can be delayed,
     cancelled before it goes, and shown on the candidate page. Email text comes from template files we wrote,
