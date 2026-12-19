@@ -8,6 +8,7 @@ import java.time.Duration;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.client.TestRestTemplate;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.web.util.HtmlUtils;
@@ -40,6 +41,7 @@ class DemoSampleAnswersPageTest {
     @Autowired InterviewRepository interviews;
     @Autowired DemoSampleAnswers samples;
     @Autowired TestRestTemplate http;
+    @Autowired JdbcClient jdbc;
 
     @Test
     void aSampleFillsTheBoxForThePartOfTheCallAndSendsNothing() {
@@ -50,6 +52,12 @@ class DemoSampleAnswersPageTest {
         String good = samples.answer(interviews.find(interview.id()).orElseThrow(), "good").orElseThrow();
         assertThat(page(interview.token(), "?sample=good")).contains(HtmlUtils.htmlEscape(good));
         assertThat(interviews.find(interview.id()).orElseThrow().candidateTurns()).isZero(); // filled, not sent
+
+        // Code review: while a reply is on its way the part is not known yet, so no links and no sample.
+        jdbc.sql("UPDATE interview SET awaiting_buyer = true WHERE id = :id").param("id", interview.id()).update();
+        assertThat(page(interview.token(), "?sample=good")).doesNotContain("sample-good")
+                .containsPattern("<textarea[^>]*></textarea>");
+        jdbc.sql("UPDATE interview SET awaiting_buyer = false WHERE id = :id").param("id", interview.id()).update();
 
         session.send(interview.token(), good);
         await().atMost(Duration.ofSeconds(10)).until(() -> !interviews.find(interview.id()).orElseThrow().awaitingBuyer());

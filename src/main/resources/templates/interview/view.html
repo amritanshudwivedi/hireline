@@ -49,6 +49,13 @@
             <p class="muted" th:if="${interview.awaitingBuyer()}" th:text="|${who} is typing…|">typing…</p>
             <p class="muted" th:unless="${interview.awaitingBuyer()}"
                th:text="|${turnsLeft} message(s) and about ${minutesLeft} minute(s) left.|">left</p>
+            <!-- Demo only. Inside the refreshed chat, so they hide while the reply is on its way (the part is then
+                 not known yet) and come back with it. -->
+            <p th:if="${samples and !interview.awaitingBuyer()}" class="muted" data-testid="sample-answers">Demo only, fill the box with:
+                <a th:href="@{/interview/{t}(t=${interview.token()},sample='good')} + '#bottom'" data-testid="sample-good">Good answer</a> ·
+                <a th:href="@{/interview/{t}(t=${interview.token()},sample='ok')} + '#bottom'" data-testid="sample-ok">OK answer</a> ·
+                <a th:href="@{/interview/{t}(t=${interview.token()},sample='bad')} + '#bottom'" data-testid="sample-bad">Bad answer</a>
+                (you still press Send)</p>
             <!-- Inside the refreshed chat, so Finish appears as soon as the first challenge arrives. -->
             <form method="post" th:action="@{/interview/{t}/finish(t=${interview.token()})}"
                   th:if="${interview.objectionRaised()}">
@@ -56,11 +63,6 @@
             </form>
         </div>
         <form method="post" th:action="@{/interview/{t}/messages(t=${interview.token()})}" id="bottom">
-            <p th:if="${samples}" class="muted" data-testid="sample-answers">Demo only, fill the box with:
-                <a th:href="@{/interview/{t}(t=${interview.token()},sample='good')} + '#bottom'" data-testid="sample-good">Good answer</a> ·
-                <a th:href="@{/interview/{t}(t=${interview.token()},sample='ok')} + '#bottom'" data-testid="sample-ok">OK answer</a> ·
-                <a th:href="@{/interview/{t}(t=${interview.token()},sample='bad')} + '#bottom'" data-testid="sample-bad">Bad answer</a>
-                (you still press Send)</p>
             <textarea name="message" data-testid="interview-message" rows="4" maxlength="2000" required autofocus th:text="${draft}"></textarea>
             <button data-testid="interview-send">Send</button> <span class="muted">Enter to send, Shift+Enter for a new line</span>
         </form>

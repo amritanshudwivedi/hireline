@@ -41,7 +41,7 @@ class InterviewController {
     @GetMapping("/interview/{token}")
     String page(@PathVariable String token, @RequestParam(required = false) String sample, Model model) {
         String draft = sample == null ? "" : session.open(token)
-                .filter(interview -> interview.status() == InterviewStatus.IN_PROGRESS)
+                .filter(interview -> interview.status() == InterviewStatus.IN_PROGRESS && !interview.awaitingBuyer())
                 .filter(interview -> samples(interview) != null)
                 .flatMap(interview -> samples(interview).answer(interview, sample))
                 .orElse("");
