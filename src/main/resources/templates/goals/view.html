@@ -58,27 +58,56 @@
     </script>
 </details>
 
-<p th:if="${goal.aiDraftStatus().name() == 'ASKING'}" data-testid="asking">The AI is preparing a few questions for you…</p>
-<!-- AI intake: the AI's questions to the hiring manager, answered before it drafts. -->
-<form th:if="${goal.aiDraftStatus().name() == 'QUESTIONS'}" method="post" class="intake" data-testid="intake"
-      th:action="@{/goals/{id}/intake(id=${goal.id()})}">
-    <b>Before drafting, the AI has <span th:text="${goal.intake().questions().size()}">4</span> questions.</b>
-    <span class="muted">Answer what you can; anything left empty is skipped, and the AI lists what it assumed instead.</span>
-    <ul class="problems" th:unless="${intakeProblems.isEmpty()}">
-        <li th:each="p : ${intakeProblems}" th:text="${p}">problem</li>
-    </ul>
-    <div th:each="q, i : ${goal.intake().questions()}">
-        <label><b th:text="${q.question()}">Which cities?</b>
-            <span class="muted" th:if="${q.why() != null}" th:text="|(${q.why()})|">(why)</span>
-            <textarea name="answers" rows="2" maxlength="500" data-testid="intake-answer"
-                      th:text="${intakeAnswers != null and i.index < intakeAnswers.size()} ? ${intakeAnswers[i.index]} : ''"></textarea>
-        </label>
+<!-- AI intake chat: the AI asks one question at a time, each built on the answers so far; then it drafts. -->
+<section th:if="${goal.aiDraftStatus().name() == 'ASKING' or goal.aiDraftStatus().name() == 'QUESTIONS'
+                 or (goal.aiDraftStatus().name() == 'DRAFTING' and goal.intake() != null and profile == null)}"
+         class="intake" data-testid="intake"
+         th:with="chat=${intakeChat}, waiting=${goal.aiDraftStatus().name() == 'QUESTIONS'}">
+    <b>Before drafting, the AI asks you a few questions</b>
+    <span class="muted" th:text="|(at most ${intakeMax}).|">(at most 5).</span>
+    <div th:each="q, i : ${chat}">
+        <div class="turn buyer" data-testid="intake-question">
+            <b>AI</b>
+            <div th:text="${q.question()}">Which cities?</div>
+            <span class="muted" th:if="${q.why() != null}" th:text="|Why: ${q.why()}|">Why</span>
+        </div>
+        <div class="turn candidate" th:if="${q.answered()}" data-testid="intake-reply">
+            <b>You</b><div th:text="${q.answer()}">Mumbai</div>
+        </div>
+        <div class="turn candidate muted" th:if="${!q.answered() and !(waiting and i.last)}">
+            <b>You</b><div>Skipped</div>
+        </div>
     </div>
-    <p>
-        <button class="primary" name="action" value="answer" data-testid="send-answers">Draft the profile</button>
-        <button class="secondary" name="action" value="skip" formnovalidate data-testid="skip-intake">Skip all and draft</button>
-    </p>
-</form>
+    <p class="muted" th:if="${goal.aiDraftStatus().name() == 'ASKING'}" data-testid="asking"
+       th:text="${chat.isEmpty()} ? 'The AI is reading your goal…' : 'The AI is thinking of its next question…'">…</p>
+    <form th:if="${waiting}" method="post" th:action="@{/goals/{id}/intake(id=${goal.id()})}" id="intake-form">
+        <ul class="problems" th:unless="${intakeProblems.isEmpty()}">
+            <li th:each="p : ${intakeProblems}" th:text="${p}">problem</li>
+        </ul>
+        <input type="hidden" name="question" th:value="${chat.size()}">
+        <textarea name="answer" rows="3" maxlength="500" autofocus data-testid="intake-answer"
+                  th:text="${intakeAnswer}"></textarea>
+        <p>
+            <button class="primary" name="action" value="answer" data-testid="send-answer">Send</button>
+            <button class="secondary" name="action" value="skip" data-testid="skip-question">Skip this question</button>
+            <button class="secondary" name="action" value="enough" data-testid="draft-now">Enough, draft now</button>
+            <span class="muted">Enter to send, Shift+Enter for a new line. "Enough" keeps what is in the box.</span>
+        </p>
+        <script>
+            // Enter sends, Shift+Enter adds a line, as in the AI interview.
+            const intakeForm = document.getElementById('intake-form');
+            const intakeBox = intakeForm.querySelector('textarea');
+            intakeBox.addEventListener('keydown', event => {
+                if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
+                    event.preventDefault();
+                    if (intakeBox.value.trim()) {
+                        intakeForm.querySelector('[value=answer]').click();
+                    }
+                }
+            });
+        </script>
+    </form>
+</section>
 <p th:if="${goal.aiDraftStatus().name() == 'DRAFTING'}" data-testid="drafting">The AI is drafting a role profile…</p>
 <div th:if="${goal.aiDraftStatus().name() == 'FAILED'}">
     <form method="post" th:action="@{/goals/{id}/draft/retry(id=${goal.id()})}">
@@ -110,8 +139,8 @@
     <details><summary class="muted">How redrafting works</summary>
     <span class="muted">
         Keep a line to confirm it, change it to correct it, or add what the AI should know.
-        Redrafting replaces the criteria of draft v<span th:text="${profile.version()}">1</span>, including your edits to them.
-        The AI keeps your job description's wording and changes only what your corrections require.
+        The AI gets draft v<span th:text="${profile.version()}">1</span> as last saved, with your edits, and changes only
+        what your corrections require. Save the form below first: unsaved edits there are lost.
     </span></details>
     <template id="new-line">
         <p><input name="assumptions" size="80" maxlength="300"> <button type="button" class="remove-line">Remove</button></p>
@@ -370,6 +399,15 @@
             <button class="secondary" name="action" value="save">Save draft</button>
             <label>Your name <input name="approvedBy" data-testid="approver-name" th:value="${approvedBy}"></label>
             <button class="primary" name="action" value="approve" data-testid="approve-profile">Save and approve</button>
+        </p>
+        <!-- After the Save buttons, so Enter in a field still saves and never asks the AI. -->
+        <p class="ai-change">
+            <label>Tell the AI what to change
+                <input name="instruction" size="60" maxlength="300" th:value="${instruction}" data-testid="ai-change"
+                       placeholder="e.g. make it more senior, or add Hindi with customers"></label>
+            <button class="secondary" name="action" value="change" data-testid="ai-change-send">Ask the AI to redraft</button>
+            <br><span class="muted">Saves your edits first. The AI keeps them and changes only what you ask, across the
+            criteria, rounds, interview and job description.</span>
         </p>
     </form>
 </th:block>

@@ -8,11 +8,12 @@ import java.util.Optional;
 import com.hireline.core.interview.CandidateInput;
 
 /**
- * The AI's questions to the hiring manager before it drafts the role profile, and the manager's answers.
- * Saved on the goal, then copied onto each profile version drafted from it, so a version shows what the AI
- * was told. A question left unanswered is "skipped": the draft must list an assumption for it.
+ * The intake chat: the AI's questions to the hiring manager before it drafts the role profile, one at a time,
+ * and the manager's answers. Saved on the goal, then copied onto each profile version drafted from it, so a
+ * version shows what the AI was told. While the goal waits for an answer, the last question has none; once the
+ * chat is over, a question with no answer was skipped, and the draft lists an assumption for it.
  *
- * @param promptVersion the prompt that wrote the questions; model, the model that did
+ * @param promptVersion the prompt that wrote the latest question; model, the model that did
  */
 public record Intake(List<Question> questions, String promptVersion, String model) {
 
@@ -37,13 +38,27 @@ public record Intake(List<Question> questions, String promptVersion, String mode
         return questions.stream().anyMatch(Question::answered);
     }
 
-    /** The same questions with these answers (blank → skipped), checked; in order, one per question. */
-    public Intake withAnswers(List<String> answers) {
-        List<Question> result = new ArrayList<>();
-        for (int i = 0; i < questions.size(); i++) {
-            String answer = i < answers.size() && answers.get(i) != null ? CandidateInput.clean(answers.get(i)).strip() : "";
-            result.add(new Question(questions.get(i).question(), questions.get(i).why(), answer.isEmpty() ? null : answer));
+    /** No more questions: code's cap, whatever the AI would still ask. */
+    public boolean full() {
+        return questions.size() >= MAX_QUESTIONS;
+    }
+
+    /** The chat with the AI's next question added (not answered yet). */
+    public Intake ask(Question next, String promptVersion, String model) {
+        List<Question> result = new ArrayList<>(questions);
+        result.add(new Question(next.question(), next.why(), null));
+        return new Intake(result, promptVersion, model);
+    }
+
+    /** The chat with this answer to the last question (blank or null → skipped), cleaned; check answerProblems. */
+    public Intake answerLast(String answer) {
+        if (questions.isEmpty()) {
+            throw new IllegalStateException("No question to answer");
         }
+        String cleaned = answer == null ? "" : CandidateInput.clean(answer).strip();
+        List<Question> result = new ArrayList<>(questions);
+        Question last = result.removeLast();
+        result.add(new Question(last.question(), last.why(), cleaned.isEmpty() ? null : cleaned));
         return new Intake(result, promptVersion, model);
     }
 

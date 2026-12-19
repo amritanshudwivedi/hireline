@@ -113,9 +113,10 @@ Rule: core never imports from adapter or Spring. Dependencies point inward.
 
 1. `hiring_goal`: role, target_hires, deadline, raw_text, AI draft status and assumptions, recruiter corrections,
    planned_rounds (asked on the new-goal form, 3 to 7, default 3; the AI drafts exactly that many rounds),
-   intake (JSON, step 9: the AI's questions, each with its "why" and the manager's answer or null = skipped, plus
-   prompt_version and model; NULL when the AI asked none). Draft status: ASKING (the AI writes its questions),
-   QUESTIONS (waiting for the answers), DRAFTING, DONE, FAILED.
+   intake (JSON, step 9: the intake chat, the AI's questions in order, each with its "why" and the manager's answer
+   or null = skipped, plus the prompt_version and model of the latest question; NULL when the AI asked none).
+   Draft status: ASKING (the AI writes its next question), QUESTIONS (waiting for the answer to the latest one),
+   DRAFTING, DONE, FAILED.
 2. `role_profile`: goal_id, version, criteria (JSON: name, must/nice/critical, weight), approved_by, approved_at.
    Approved versions never change; editing starts a new version. One draft per goal.
    round_plan (JSON, 3 to 7 rounds: name, owner AI/HUMAN, owner role, what it checks): drafted by the AI with the
@@ -350,24 +351,36 @@ Candidate communication (added; built in this order, one step at a time):
    - No cancelling by the candidate (future work). Known limit: undoing a reject does not restore
      the booking it freed (P1). Code: core/scheduling, app/scheduling
      (BookingLinks, BookInterview), adapter/scheduling (SeededSlotSource), adapter/web (BookingController).
-9. ✓ AI intake with the hiring manager (replaced "Refine with chat"): before drafting, the AI asks what it needs.
+9. ✓ AI intake with the hiring manager (replaced "Refine with chat"): before drafting, the AI asks what it needs,
+   in a chat, one question at a time.
    - The new-goal form has "Let the AI ask me up to 5 questions first" (ticked by default; unticked = today's flow).
-   - Prompt intake-questions v1 writes 0 to 5 questions, each with a short "why". Code checks them
-     (IntakeQuestionsReader, Intake.questionProblems: at most 5, length limits, no duplicates, no instruction-like
-     text); bad output is retried once. No questions, or still bad after the retry: it drafts from the goal alone
-     at once, so the intake never blocks the manager. A restart while ASKING asks again (ResumeIntake, in the background).
-   - One short form on the goal page: a box per question (500 characters); an empty box is skipped; "Skip all and
-     draft". Answers are refused if they read like an instruction to the AI, and go to the AI as JSON data.
-   - Prompt draft-role-profile v9 gets the answers (null = skipped), lists an assumption for each skipped
-     question, and writes a job description (JobDescription: summary up to 800 characters, 2 to 8 lines each for
-     "what you will do" and "what we look for", 200 each, no instruction-like text). A slip in it never fails the
-     draft: lists are cut to 8 lines, and a JD that still fails the checks is dropped with an assumption saying so.
-     The manager edits it in the draft form; it is checked with the rest of the form and approved with it. A redraft
-     sends the current JD to the AI, which keeps its wording and changes only what the corrections require.
-   - The questions and answers are copied onto the profile version and shown on the draft ("What the AI asked").
+   - Prompt intake-turn v1 gets the goal and the chat so far (JSON data; null = skipped) and returns the next
+     question with a short "why", or "done". Code checks each one with those already asked (IntakeTurnReader,
+     Intake.questionProblems: length limits, never the same question twice, no instruction-like text); bad output is
+     retried once. Code stops the chat at 5 questions. "Done", or still bad after the retry: it drafts with the chat
+     so far at once, so the intake never blocks the manager. A restart while ASKING asks again (ResumeIntake, in the
+     background). Each turn is cached on the goal and the chat so far. (intake-questions v1, all at once, is kept
+     for goals that used it; V26 sends a goal still waiting for its answers back to ASKING, to ask as a chat.)
+   - The goal page shows the chat in the AI interview's layout: one answer box (500 characters) with Send,
+     "Skip this question" and "Enough, draft now" (keeps what is in the box). The form names the question it answers,
+     so a second press of Send never answers the next one (the update checks the question count; a late one goes
+     back to the goal page). Answers are refused if they read like an instruction to
+     the AI, and go to the AI as JSON data. The page refreshes while the AI writes its next question.
+   - Prompt draft-role-profile v10 gets the answers (null = skipped), lists an assumption for each skipped question
+     and for anything it would still have asked when the chat was stopped, and writes a job description
+     (JobDescription: summary up to 800 characters, 2 to 8 lines each for "what you will do" and "what we look for",
+     200 each, no instruction-like text). A slip in it never fails the draft: lists are cut to 8 lines, and a JD that
+     still fails the checks is dropped with an assumption saying so. The manager edits it in the draft form; it is
+     checked with the rest of the form and approved with it.
+   - "Tell the AI what to change" (one line in the draft form, e.g. "make it more senior"): saves the form, then
+     redrafts with the request as the last correction, after the manager's earlier ones (the AI's unconfirmed
+     assumptions are not sent as corrections). Every redraft sends the current draft as saved (criteria, round plan,
+     interview text, JD) as data, and the AI keeps what the corrections do not change: by instruction, not by code; the manager
+     reviews before approving.
+   - The chat is copied onto the profile version and shown on the draft ("What the AI asked").
    - The public job page shows the approved JD above the requirements. The demo seed writes its JD in code.
    Code: core/goal (Intake), core/profile (JobDescription), app/goal (AskIntakeQuestions, AnswerIntake,
-   IntakeQuestionsReader).
+   IntakeTurnReader, RedraftRoleProfile.change).
 ✓ UI declutter (after 5c and 6, not a numbered phase): `docs/ui-declutter-plan.md`.
    Dark left sidebar (Goals, Dashboard) on the recruiter pages; plain stage names and IST times (adapter/web Labels);
    a "Next:" line on each recruiter page; audit data in Details. The goal page shows a read-only stage board

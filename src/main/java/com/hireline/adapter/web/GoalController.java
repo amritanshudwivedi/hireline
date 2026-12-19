@@ -145,19 +145,25 @@ class GoalController {
         return render(goal, profile, form, List.of(), null, model);
     }
 
-    /** The manager's answers to the AI's questions (action=skip sends none); then the AI drafts. */
+    /** The intake chat: answer the AI's latest question, skip it, or stop and let the AI draft (action=enough). */
     @PostMapping("/goals/{id}/intake")
-    String answerIntake(@PathVariable long id, jakarta.servlet.http.HttpServletRequest request,
+    String answerIntake(@PathVariable long id, @RequestParam int question, @RequestParam(required = false) String answer,
                         @RequestParam(defaultValue = "answer") String action, Model model) {
-        // The raw form values: Spring's binding to a List or an array splits a single value on its commas.
-        String[] values = request.getParameterValues("answers");
-        List<String> answers = values == null ? List.of() : java.util.Arrays.asList(values);
+        AnswerIntake.Action chosen = switch (action) {
+            case "skip" -> AnswerIntake.Action.SKIP;
+            case "enough" -> AnswerIntake.Action.ENOUGH;
+            default -> AnswerIntake.Action.ANSWER;
+        };
         try {
-            answerIntake.submit(id, answers, "skip".equals(action));
+            answerIntake.submit(id, question, answer, chosen);
             return "redirect:/goals/" + id;
         } catch (InvalidInputException e) {
+            HiringGoal now = goal(id);
+            if (now.aiDraftStatus() != AiDraftStatus.QUESTIONS || now.intake().questions().size() != question) {
+                return "redirect:/goals/" + id; // already sent (a second press): the page shows where the chat is
+            }
             model.addAttribute("intakeProblems", e.problems());
-            model.addAttribute("intakeAnswers", answers);
+            model.addAttribute("intakeAnswer", answer);
             addCandidates(id, 1, model);
             return render(goal(id), null, null, List.of(), null, model);
         }
@@ -215,21 +221,32 @@ class GoalController {
         }
     }
 
-    /** One form, two buttons: action=save keeps the draft, action=approve saves then approves. */
+    /**
+     * One form, three buttons: action=save keeps the draft, action=approve saves then approves, action=change saves
+     * then asks the AI to redraft with the manager's request (it keeps the saved edits it is not asked to change).
+     */
     @PostMapping("/goals/{id}/profile")
     String save(@PathVariable long id, @ModelAttribute("form") ProfileForm form, BindingResult binding,
-                @RequestParam String action, @RequestParam(required = false) String approvedBy, Model model) {
+                @RequestParam String action, @RequestParam(required = false) String approvedBy,
+                @RequestParam(required = false) String instruction, Model model) {
         try {
             if (binding.hasErrors()) {
                 throw new InvalidInputException("Check the target hires, weights and deadline: they must be numbers and a date.");
+            }
+            if ("change".equals(action)) {
+                RedraftRoleProfile.checkInstruction(instruction);
             }
             review.saveDraft(id, form.toDraft(), form.jobDescription());
             if ("approve".equals(action)) {
                 review.approve(id, approvedBy);
             }
+            if ("change".equals(action)) {
+                redraft.change(id, instruction);
+            }
             return "redirect:/goals/" + id;
         } catch (InvalidInputException e) {
             form.removeEmptyRows();
+            model.addAttribute("instruction", instruction);
             addCandidates(id, 1, model);
             return render(goal(id), profiles.findLatest(id).orElse(null), form, e.problems(), approvedBy, model);
         }
@@ -265,6 +282,8 @@ class GoalController {
         if (!model.containsAttribute("intakeProblems")) {
             model.addAttribute("intakeProblems", List.of());
         }
+        model.addAttribute("intakeChat", goal.intake() == null ? List.of() : goal.intake().questions());
+        model.addAttribute("intakeMax", com.hireline.core.goal.Intake.MAX_QUESTIONS);
         // The assumptions box is editable exactly when the profile form is (a draft, the AI not busy).
         model.addAttribute("assumptionsEditable", form != null);
         if (!model.containsAttribute("assumptionLines")) {
@@ -388,10 +407,10 @@ class GoalController {
     /** The goal page's "Next:" line, from what the page already shows (docs/ui-declutter-plan.md). */
     private static String next(HiringGoal goal, RoleProfile profile, ProfileForm form, Model model) {
         if (goal.aiDraftStatus() == AiDraftStatus.ASKING) {
-            return "Next: wait while the AI prepares a few questions for you. This page refreshes on its own.";
+            return "Next: wait while the AI thinks of its next question. This page refreshes on its own.";
         }
         if (goal.aiDraftStatus() == AiDraftStatus.QUESTIONS) {
-            return "Next: answer the AI's questions below (or skip them), and it drafts the role profile.";
+            return "Next: answer the AI's question below, skip it, or let it draft now.";
         }
         if (goal.aiDraftStatus() == AiDraftStatus.DRAFTING) {
             return "Next: wait while the AI drafts the role profile. This page refreshes on its own.";

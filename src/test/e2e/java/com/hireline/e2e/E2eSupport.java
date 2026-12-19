@@ -167,9 +167,14 @@ abstract class E2eSupport {
             page.getByTestId("planned-rounds").fill(String.valueOf(rounds));
             page.getByTestId("create-goal").click();
         });
-        step("answer the AI's questions (one answered, the rest skipped)", () -> {
-            page.getByTestId("intake-answer").first().fill("Bengaluru and Pune, inside sales");
-            page.getByTestId("send-answers").click();
+        step("chat with the AI: answer its first question, skip the second, then let it draft", () -> {
+            page.getByTestId("intake-answer").fill("Bengaluru and Pune, inside sales"); // waits for the first question
+            page.getByTestId("send-answer").click();
+            assertThat(page.getByTestId("intake-reply")).containsText("Bengaluru and Pune, inside sales");
+            assertThat(page.getByTestId("intake-question")).hasCount(2); // the next one, after the page refreshes
+            page.getByTestId("skip-question").click();
+            assertThat(page.getByTestId("intake-question")).hasCount(3);
+            page.getByTestId("draft-now").click();
         });
         step("approve the role profile and round plan", () -> {
             assertThat(page.getByTestId("jd-summary")).not().isEmpty(); // the AI's job description, editable

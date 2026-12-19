@@ -127,6 +127,19 @@ class JdbcGoalRepository implements GoalRepository {
                 .update() == 1;
     }
 
+    @Override
+    public boolean answerIntake(long id, int questions, AiDraftStatus to, Intake intake) {
+        return jdbc.sql("""
+                UPDATE hiring_goal SET ai_draft_status = :to, intake = CAST(:intake AS jsonb)
+                WHERE id = :id AND ai_draft_status = 'QUESTIONS' AND jsonb_array_length(intake -> 'questions') = :questions
+                """)
+                .param("id", id)
+                .param("questions", questions)
+                .param("to", to.name())
+                .param("intake", intakeJson(intake), java.sql.Types.VARCHAR)
+                .update() == 1;
+    }
+
     private String intakeJson(Intake intake) {
         try {
             return intake == null ? null : json.writeValueAsString(intake);
