@@ -145,6 +145,25 @@ These are the job list, job page, thank-you page, interview page and "delete my 
 - **"Finish the conversation"** stays secondary.
 - **No "Next:" line on the interview page:** the brief already does that job.
 
+## Added after the recruiter review (19 Dec 2026)
+
+From `docs/recruiter-review.md`, approved. Built with the rest of this plan.
+
+- **Shorter candidate page, one Reason box.** The action box shows one reason box, shared by the chosen move
+  (today the forward move and Reject each have one, stacked, and a recruiter can't tell them apart). The
+  interview verdict comes before the resume score maths.
+- **Plain stage names everywhere,** including the move buttons, the history and the stage board:
+  "Move to Round 2: Deal review", never `ROUND_2`, `RECRUITER · MANUAL` or `scoring DONE`.
+- **Times in IST:** "19 Dec, 12:58", never `2026-12-19T07:28:57Z`. One formatter, Asia/Kolkata by default
+  (a setting, so it can change per company).
+- **No stale "queued":** an invite whose interview the candidate has already started no longer shows as
+  "queued · Cancel". Display: such an email reads "not needed: interview started". Behaviour: starting the
+  interview cancels its unsent invite. This one is a small rule change (CLAUDE.md rule 11 is updated with it).
+  Each email row also names its kind: Invite, Next round, Rejection, Thank you.
+- **A "needs my action" filter** on the goal page's candidate list and board: candidates waiting on the
+  recruiter (to screen, an interview scored and not yet moved, a failed reading or email). It is worked out
+  from data we already have, with no new table. This is the one new feature in this plan, approved on purpose.
+
 ## What the build touches
 
 - **Templates:** the 10 page templates, plus one shared sidebar fragment and the board fragment.

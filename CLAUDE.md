@@ -243,4 +243,6 @@ Also: goal list sorting; history of every assumption round (only the latest is k
 detection; login and spam protection for the public pages; several app instances (the startup job and
 the email sender assume one); calendar scheduling of interviews and panel load balancing; recruiter names on
 stage moves (there is no login, so the audit records the role, not the person).
+India hiring fields (from the recruiter review): city or location, notice period, and current and expected CTC
+as standard candidate fields, read from the resume where it states them and asked on the job page otherwise.
 
