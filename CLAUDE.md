@@ -92,7 +92,7 @@ Rule: core never imports from adapter or Spring. Dependencies point inward.
 
 1. `hiring_goal`: role, target_hires, deadline, raw_text, AI draft status and assumptions, recruiter corrections,
    planned_rounds (asked on the new-goal form, 3 to 7, default 3; the AI drafts exactly that many rounds)
-2. `role_profile`: goal_id, version, criteria (JSON: name, must/nice, weight), approved_by, approved_at.
+2. `role_profile`: goal_id, version, criteria (JSON: name, must/nice/critical, weight), approved_by, approved_at.
    Approved versions never change; editing starts a new version. One draft per goal.
    round_plan (JSON, 3 to 7 rounds: name, owner AI/HUMAN, owner role, what it checks): drafted by the AI with the
    criteria, edited and approved with them. Round 1 is the AI interview and its "what it checks" is written by code
@@ -141,16 +141,20 @@ Forward one step at a time; only allowed moves pass, everything else is refused.
 ## Decision rules
 
 - Resume criteria are only what a CV can show. Communication, spoken or written English, fluency in any
-  language and soft skills (code: NotOnACv, language-aware phrases) are never a resume must-have: ProfileRules
-  refuses one on save and on approve (approve takes only the criteria it checked). If the AI drafts one anyway
-  (e.g. from the correction "Fluent Hindi is a must"), code takes it out, adds it to the interview's
-  communication skill ("Also listens for: …"), repoints skills tied to it, and says so in the assumptions.
-  The interview always has a skill marked interview_only, for communication (prompt draft-role-profile v7).
-- Critical-to-hire (planned, its own PR; replaces "code takes it out" above): a must-have a CV cannot prove
-  (communication, language fluency, soft skills) stays on the role profile, labelled "critical-to-hire".
-  Resume screening shows it as "checked in interview": never "missing", and not counted in the score or rank.
-  The round plan names the round that tests it (the AI interview for communication, else a human round).
-  The UI and docs say "critical-to-hire" for it, never "must-have".
+  language and soft skills (code: NotOnACv, language-aware phrases) are never a resume must-have.
+- Critical-to-hire (Importance.CRITICAL): a must-have a CV cannot prove stays on the role profile with that label.
+  ProfileRules refuses such a must-have on save and on approve ("mark it critical-to-hire"; approve takes only
+  the criteria it checked), and refuses critical-to-hire for anything a CV can show. A profile still needs one
+  real must-have. Screening never asks the AI about it; it shows as "checked in interview", never "missing",
+  and counts in neither the score nor the rank. "Lower the bar" never offers it.
+  Which round checks it (code, CriticalToHire, shown with that round's text, not saved): round 1 if an interview
+  skill comes from it, else the first human round. No automatic reject on it: the recruiter decides, as for any
+  round. The job page lists it under "Checked in the interview". The UI says "critical-to-hire", never "must-have".
+- AI drafts (prompt draft-role-profile v8) are normalized, not failed: a must-have a CV cannot prove becomes
+  critical-to-hire and the interview's communication skill is pointed at it (a must-have skill); critical-to-hire
+  for something a CV can show becomes a must-have; a nice-to-have a CV cannot prove is taken out and added to
+  the communication skill ("Also listens for: …"). Each change is said in the assumptions. The interview always
+  has a communication skill: interview_only, or from a critical-to-hire criterion.
 - Resume: YES earns the criterion's weight, PARTIAL half, NO or an unverified quote nothing.
   Score = points / total weight × 100. A must-have is met only by a verified YES; missing one ranks the
   candidate below everyone who has them all.
@@ -283,7 +287,8 @@ similar to PeopleStrong's Career Hub.
 Also: goal list sorting; history of every assumption round (only the latest is kept); duplicate-candidate
 detection; login and spam protection for the public pages; several app instances (the startup job and
 the email sender assume one); a real calendar behind interview scheduling (step 8 uses seeded slots), and
-candidates rescheduling or cancelling a booking; panel load balancing; recruiter names on
+candidates rescheduling or cancelling a booking; letting the recruiter choose which round checks a
+critical-to-hire item (code picks it now); panel load balancing; recruiter names on
 stage moves (there is no login, so the audit records the role, not the person).
 India hiring fields (from the recruiter review): city or location, notice period, and current and expected CTC
 as standard candidate fields, read from the resume where it states them and asked on the job page otherwise.

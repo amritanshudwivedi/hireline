@@ -4,6 +4,7 @@ import static com.hireline.core.profile.Importance.MUST;
 import static com.hireline.core.profile.Importance.NICE;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 
 import java.time.LocalDate;
 
@@ -15,6 +16,7 @@ import com.hireline.core.interview.InterviewSpec;
 import com.hireline.core.interview.InterviewStage;
 import com.hireline.core.interview.Skill;
 import com.hireline.core.profile.Criterion;
+import com.hireline.core.profile.Importance;
 import com.hireline.core.profile.ProfileDraft;
 import com.hireline.core.profile.Round;
 import com.hireline.core.profile.RoundOwner;
@@ -187,10 +189,11 @@ class ProfileDraftReaderTest {
                 .hasMessageContaining("'Clarity' must name the criterion it comes from, got: Cold calling");
     }
 
-    /** Prompt v7, from the recruiter review: a CV cannot show spoken English, so it is never a resume check. */
+    /** Prompt v8, from the recruiter review: a CV cannot show spoken English, so it is never a resume check. */
     @Test
     void communicationIsAnInterviewSkillNeverAResumeCriterion() throws Exception {
-        // Code takes such a criterion out of an AI draft (must-have or not) and says so; it never fails the draft.
+        // An AI draft is normalized, never failed: a must-have a CV cannot prove becomes critical-to-hire (kept on the
+        // profile), a nice-to-have like that is moved into the interview, and code's line replaces the AI's.
         String english = "\"criteria\": [{\"name\": \"B2B sales\", \"importance\": \"MUST\", \"weight\": 8},"
                 + " {\"name\": \"Clear spoken and written English\", \"importance\": \"MUST\", \"weight\": 7},"
                 + " {\"name\": \"Fluent Hindi\", \"importance\": \"NICE\", \"weight\": 4},"
@@ -198,20 +201,51 @@ class ProfileDraftReaderTest {
                 + " \"assumptions\": [\"Seniority not given, so mid-level.\","
                 + " \"Fluent Hindi is included as a resume criterion because the recruiter asked for it.\"]";
         AiProfileDraft moved = reader.read(json.readTree(withPlan("{\"role\": \"SDR\", \"target_hires\": 1, " + english + "}")));
-        assertThat(moved.profile().criteria()).extracting(Criterion::name).containsExactly("B2B sales");
+        assertThat(moved.profile().criteria()).extracting(Criterion::name, Criterion::importance).containsExactly(
+                tuple("B2B sales", Importance.MUST),
+                tuple("Clear spoken and written English", Importance.CRITICAL),
+                // Not only languages: a generic soft-skill must-have is relabelled the same way.
+                tuple("Excellent communication skills", Importance.CRITICAL));
         assertThat(moved.assumptions()).containsExactly(
                 "Seniority not given, so mid-level.", // the AI's line about Fluent Hindi is replaced by code's
-                "'Clear spoken and written English' is not a resume criterion: a CV cannot show it, so the AI interview's communication skill checks it instead.",
-                "'Fluent Hindi' is not a resume criterion: a CV cannot show it, so the AI interview's communication skill checks it instead.",
-                // Not only languages: a generic soft-skill must-have is moved the same way.
-                "'Excellent communication skills' is not a resume criterion: a CV cannot show it, so the AI interview's communication skill checks it instead.");
-        // ... and the interview really listens for them.
+                "'Clear spoken and written English' is critical-to-hire: a CV cannot prove it, so an interview round checks it and the resume score leaves it out.",
+                "'Excellent communication skills' is critical-to-hire: a CV cannot prove it, so an interview round checks it and the resume score leaves it out.",
+                "'Fluent Hindi' is not a resume criterion: a CV cannot show it, so the AI interview's communication skill checks it instead.");
+        // The interview's communication skill now comes from the first critical-to-hire criterion (round 1 checks
+        // it) and still listens for the nice-to-have that was moved.
         assertThat(moved.profile().interviewSpec().skills()).filteredOn(skill -> skill.name().equals("Communication"))
-                .singleElement().extracting(Skill::description).isEqualTo(
-                        "Listens and speaks clearly. Also listens for: Clear spoken and written English; Fluent Hindi;"
-                                + " Excellent communication skills.");
+                .singleElement().satisfies(skill -> {
+                    assertThat(skill.fromCriterion()).isEqualTo("Clear spoken and written English");
+                    assertThat(skill.importance()).isEqualTo(Importance.MUST);
+                    assertThat(skill.description()).isEqualTo("Listens and speaks clearly. Also listens for: Fluent Hindi.");
+                });
 
-        // Code review: the AI tied a skill to the criterion code removes. It becomes interview-only, not a failure.
+        // Critical-to-hire for something a CV can show is a must-have, and the AI may also write CRITICAL itself.
+        String asked = "\"criteria\": [{\"name\": \"B2B sales\", \"importance\": \"CRITICAL\", \"weight\": 8},"
+                + " {\"name\": \"Fluent Hindi\", \"importance\": \"critical-to-hire\", \"weight\": 5}]";
+        AiProfileDraft written = reader.read(json.readTree(withPlan("{\"role\": \"SDR\", \"target_hires\": 1, " + asked + "}")));
+        assertThat(written.profile().criteria()).extracting(Criterion::importance)
+                .containsExactly(Importance.MUST, Importance.CRITICAL);
+        assertThat(written.assumptions()).containsExactly(
+                "'B2B sales' is a must-have: a CV can show it, so the resume is checked for it.");
+
+        // Code review: a soft skill the prompt names, with no weight (it is not scored), and a skill marked
+        // "critical": the draft is normalized, not failed, and the skill is a must-have skill.
+        String energy = "\"criteria\": [{\"name\": \"B2B sales\", \"importance\": \"MUST\", \"weight\": 8},"
+                + " {\"name\": \"High energy on calls\", \"importance\": \"CRITICAL\"}]";
+        String criticalSkill = SPEC.replace("\"name\": \"Communication\", \"importance\": \"MUST\"",
+                "\"name\": \"Communication\", \"importance\": \"CRITICAL\"");
+        AiProfileDraft soft = reader.read(json.readTree(withPlan("{\"role\": \"SDR\", \"target_hires\": 1, " + energy
+                + ", \"interview_spec\": " + criticalSkill + "}")));
+        assertThat(soft.profile().criteria()).extracting(Criterion::name, Criterion::importance, Criterion::weight)
+                .containsExactly(tuple("B2B sales", Importance.MUST, 8), tuple("High energy on calls", Importance.CRITICAL, 1));
+        assertThat(soft.profile().interviewSpec().skills()).filteredOn(skill -> skill.name().equals("Communication"))
+                .singleElement().satisfies(skill -> {
+                    assertThat(skill.importance()).isEqualTo(Importance.MUST);
+                    assertThat(skill.fromCriterion()).isEqualTo("High energy on calls");
+                });
+
+        // Code review: the AI tied a skill to a nice-to-have code removes. It becomes interview-only, not a failure.
         String tied = SPEC.replace("\"from_criterion\": \"b2b SALES\"", "\"from_criterion\": \"Fluent Hindi\"");
         AiProfileDraft repointed = reader.read(json.readTree(withPlan("{\"role\": \"SDR\", \"target_hires\": 1, "
                 + english + ", \"interview_spec\": " + tied + "}")));

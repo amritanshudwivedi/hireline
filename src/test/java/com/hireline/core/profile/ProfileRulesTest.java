@@ -30,16 +30,28 @@ class ProfileRulesTest {
         Criterion english = new Criterion("Clear spoken and written English", MUST, 7, "");
         assertThat(ProfileRules.check(new ProfileDraft("SDR", 20, null, List.of(B2B, english), DefaultRoundPlan.PLAN)))
                 .singleElement().asString()
-                .startsWith("'Clear spoken and written English' cannot be a resume must-have: a CV cannot show it");
+                .startsWith("'Clear spoken and written English' cannot be a resume must-have: a CV cannot show it")
+                .endsWith("Mark it critical-to-hire: an interview round checks it instead.");
+        // Critical-to-hire is the right place for it, and only for what a CV cannot show.
+        Criterion critical = new Criterion("Clear spoken and written English", Importance.CRITICAL, 7, "");
+        assertThat(ProfileRules.check(new ProfileDraft("SDR", 20, null, List.of(B2B, critical), DefaultRoundPlan.PLAN)))
+                .isEmpty();
+        assertThat(ProfileRules.check(new ProfileDraft("SDR", 20, null,
+                List.of(B2B, new Criterion("CRM tools", Importance.CRITICAL, 4, "")), DefaultRoundPlan.PLAN)))
+                .singleElement().asString().startsWith("'CRM tools' is something a CV can show");
+        // A critical-to-hire item is not a must-have: a profile still needs one real one.
+        assertThat(ProfileRules.check(new ProfileDraft("SDR", 20, null, List.of(critical), DefaultRoundPlan.PLAN)))
+                .containsExactly("At least one criterion must be a must-have.");
         // Code review: real resume criteria that only share a word must pass.
         for (String name : List.of("Energy sector sales", "Unified communications (UC) sales",
-                "Selling to English-speaking markets", "Fluent in SQL and Excel")) {
+                "Selling to English-speaking markets", "Fluent in SQL and Excel", "Energy and utilities sales")) {
             assertThat(ProfileRules.check(new ProfileDraft("SDR", 20, null, List.of(B2B,
                     new Criterion(name, MUST, 5, "")), DefaultRoundPlan.PLAN))).as(name).isEmpty();
         }
         // The common ways of writing it are all caught.
         for (String name : List.of("English", "Excellent English", "Communication", "Proficiency in English",
-                "Bilingual Hindi/English", "Native Hindi speaker", "Good communication skills")) {
+                "Bilingual Hindi/English", "Native Hindi speaker", "Good communication skills",
+                "Confident on the phone", "Positive attitude", "High energy", "Enthusiastic")) {
             assertThat(ProfileRules.check(new ProfileDraft("SDR", 20, null, List.of(B2B,
                     new Criterion(name, MUST, 5, "")), DefaultRoundPlan.PLAN))).as(name).hasSize(1);
         }

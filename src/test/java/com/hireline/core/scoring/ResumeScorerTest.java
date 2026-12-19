@@ -9,6 +9,7 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 import com.hireline.core.profile.Criterion;
+import com.hireline.core.profile.Importance;
 import com.hireline.core.resume.Match;
 import com.hireline.core.resume.ResumeFact;
 
@@ -25,6 +26,21 @@ class ResumeScorerTest {
         assertThat(score.score()).isEqualTo(100.0);
         assertThat(score.mustHavesMet()).isTrue();
         assertThat(score.missingMustHaves()).isEmpty();
+    }
+
+    @Test
+    void criticalToHireIsCheckedInTheInterviewNotTheResume() {
+        Criterion english = new Criterion("Fluent Hindi", Importance.CRITICAL, 7, "");
+        ResumeScore score = ResumeScorer.score(List.of(B2B, english, CRM),
+                List.of(fact("B2B sales", Match.YES), fact("CRM", Match.YES))); // never read for Hindi
+
+        assertThat(score.score()).isEqualTo(100.0); // not in the total weight
+        assertThat(score.mustHavesMet()).isTrue();  // and never "missing"
+        assertThat(score.lines().get(1)).satisfies(line -> {
+            assertThat(line.note()).isEqualTo("Checked in interview");
+            assertThat(line.weight()).isZero();
+            assertThat(line.isMissingMustHave()).isFalse();
+        });
     }
 
     @Test

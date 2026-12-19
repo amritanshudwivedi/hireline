@@ -18,9 +18,13 @@ import com.hireline.core.resume.ResumeFact;
  *   <li>Score = points earned ÷ total weight × 100.</li>
  *   <li>A must-have counts as met only with a trusted YES. Missing any must-have puts the
  *       candidate below everyone who has them all (see the ranking query).</li>
+ *   <li>A critical-to-hire criterion is not a resume check: it is shown as "checked in interview" and
+ *       counts in neither the score nor the must-haves.</li>
  * </ul>
  */
 public final class ResumeScorer {
+
+    public static final String CHECKED_IN_INTERVIEW = "Checked in interview";
 
     private ResumeScorer() {
     }
@@ -33,6 +37,12 @@ public final class ResumeScorer {
         double earned = 0;
         int totalWeight = 0;
         for (Criterion criterion : criteria) {
+            if (!criterion.importance().isResumeCheck()) {
+                // Weight 0: it is not part of the score, so the page's totals add up.
+                lines.add(new ResumeScore.Line(criterion.name(), criterion.importance(), 0, null, 0,
+                        CHECKED_IN_INTERVIEW));
+                continue;
+            }
             ResumeScore.Line line = line(criterion, byCriterion.get(criterion.name()));
             lines.add(line);
             earned += line.points();

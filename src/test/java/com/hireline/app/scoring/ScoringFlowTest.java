@@ -84,6 +84,26 @@ class ScoringFlowTest {
         assertThat(scores.find(candidateId, 1)).contains(v1);
     }
 
+    /** A critical-to-hire item is never read from the resume and never scored; the pages say where it is checked. */
+    @Test
+    void criticalToHireIsCheckedInAnInterviewRoundNotTheResume() throws IOException {
+        long goalId = approvedGoal("Hire 20 SDRs, critical-to-hire " + System.nanoTime());
+        long candidateId = uploadSample(goalId);
+        ResumeScore v1 = awaitScore(candidateId, 1);
+
+        long cacheRowsBefore = cacheRows();
+        approveNewVersion(goalId, criteria -> criteria.add(new Criterion("Fluent Hindi", Importance.CRITICAL, 5, "")));
+        ResumeScore v2 = awaitScore(candidateId, 2);
+
+        assertThat(cacheRows()).isEqualTo(cacheRowsBefore); // the AI was not asked about it
+        assertThat(facts.findByCandidate(candidateId)).hasSize(6);
+        assertThat(v2.score()).isEqualTo(v1.score());
+        assertThat(v2.missingMustHaves()).isEqualTo(v1.missingMustHaves());
+        assertThat(http.getForObject("/candidates/" + candidateId, String.class)).contains("Checked in interview");
+        // The default plan's AI interview has no skill from it, so the first human round checks it.
+        assertThat(http.getForObject("/goals/" + goalId, String.class)).contains("Critical-to-hire: Fluent Hindi");
+    }
+
     @Test
     void rankingPutsMustHavesFirstThenScoreAndPagesInTheDatabase() {
         long goalId = approvedGoal("Hire 4 SDRs for ranking");
