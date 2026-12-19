@@ -420,7 +420,9 @@ Candidate communication (added; built in this order, one step at a time):
      booked time ahead, earliest first, then those not booked yet. Completed: booked times that have passed, newest
      first, with their verdict or "waiting for feedback" (feedback the recruiter typed in counts as in), including
      interviews of an earlier visit to the round (the candidate moved on, or was rejected and came back with a new
-     link): no verdict form and no resume for those. A visit's booking is its newest link for the round. A verdict is sent from either tab while the candidate is in the round. On the
+     link): no verdict form and no resume for those. A visit's booking is its newest link for the round. Without a
+     time, the page says why: the link is open (until when), it expired, or there is none (a candidate moved into the
+     round before step 8's booking links: the recruiter sets the time with them). A verdict is sent from either tab while the candidate is in the round. On the
      Interviewers page the recruiter picks any interviewer from a dropdown and sees the same two tabs, read-only:
      the verdict and notes stay the interviewer's own. Code: InterviewerRounds (forToken, forInterviewer),
      BookingRepository.bookedFor.

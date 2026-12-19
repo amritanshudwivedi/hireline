@@ -51,7 +51,7 @@
 <table th:unless="${items.isEmpty()}">
     <tr><th>When (IST)</th><th>Candidate</th><th>Round</th><th>Interviewer's verdict</th></tr>
     <tr th:each="item : ${items}" data-testid="schedule-row" th:attr="data-candidate=${item.candidate().id()}">
-        <td th:text="${item.when() ?: 'Not booked yet'}">Mon 22 Dec, 10:00</td>
+        <td th:text="${item.when() ?: item.notBooked()}">Mon 22 Dec, 10:00</td>
         <td><a th:href="@{/candidates/{id}(id=${item.candidate().id()})}" th:text="${item.candidate().name()}">Aditya Joshi</a>
             <span class="muted" th:unless="${item.inRound()}">(has moved since)</span></td>
         <td th:text="|${item.stage().roundNumber()}${item.round() != null ? ': ' + item.round().name() : ''}|">2: Manager interview</td>

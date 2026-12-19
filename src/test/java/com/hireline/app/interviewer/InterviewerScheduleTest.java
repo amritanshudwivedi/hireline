@@ -103,6 +103,39 @@ class InterviewerScheduleTest {
                 .satisfies(i -> assertThat(i.inRound()).isFalse()); // the earlier visit's interview, closed
     }
 
+    /**
+     * Found on the demo app: candidates moved into round 2 before booking links existed (step 8) have none, and the
+     * page told the interviewer they "pick a time from their link". Each case now says what is true; a booked time
+     * reads "… IST" once.
+     */
+    @Test
+    void theInterviewerIsToldWhyThereIsNoTimeYet() {
+        Interviewer kavya = interviewer("Kavya Menon");
+        long noLink = inRoundTwo("sched.nolink@example.com", kavya);
+        jdbc.sql("DELETE FROM interview_booking WHERE candidate_id = :id").param("id", noLink).update(); // as before step 8
+        long open = inRoundTwo("sched.open@example.com", kavya);
+        long expired = inRoundTwo("sched.expired@example.com", kavya);
+        jdbc.sql("UPDATE interview_booking SET expires_at = now() - interval '1 hour' WHERE candidate_id = :id")
+                .param("id", expired).update();
+        long booked = inRoundTwo("sched.booked@example.com", kavya);
+        book(booked, false);
+
+        var upcoming = rounds.forToken(kavya.accessToken()).orElseThrow().upcoming();
+        assertThat(notBooked(upcoming, noLink)).startsWith("No booking link");
+        assertThat(notBooked(upcoming, open)).startsWith("Not booked yet: the candidate picks a time from their link (open until");
+        assertThat(notBooked(upcoming, expired)).startsWith("Their booking link expired unused");
+        assertThat(notBooked(upcoming, booked)).isNull();
+        String page = http.getForObject("/interviewer/" + kavya.accessToken(), String.class);
+        assertThat(section(page, booked)).contains("Booked: ").contains(" IST").doesNotContain("IST IST");
+        assertThat(section(page, noLink)).contains("No booking link").doesNotContain("from their link");
+        // Booked ones come first, then those without a time.
+        assertThat(page.indexOf("id=\"c" + booked + "\"")).isLessThan(page.indexOf("id=\"c" + noLink + "\""));
+    }
+
+    private static String notBooked(List<InterviewerRounds.Item> items, long candidateId) {
+        return items.stream().filter(i -> i.candidate().id() == candidateId).findFirst().orElseThrow().notBooked();
+    }
+
     @Test
     void theRecruiterPicksAnInterviewerAndSeesTheirScheduleReadOnly() {
         Interviewer kavya = interviewer("Kavya Menon");

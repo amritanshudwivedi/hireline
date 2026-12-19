@@ -27,6 +27,7 @@ import com.hireline.core.port.StageEventRepository;
 import com.hireline.core.profile.Round;
 import com.hireline.core.profile.RoundPlan;
 import com.hireline.core.scheduling.Booking;
+import com.hireline.core.scheduling.Slot;
 
 /**
  * What an interviewer sees on their own page: the candidates now in a round they run, with the resume (to prepare)
@@ -47,9 +48,10 @@ public class InterviewerRounds {
      * @param feedbackIn any feedback for this visit to the round, theirs or typed in by the recruiter
      * @param inRound   this is the candidate's current visit to the round: only then can a verdict be sent
      * @param bookingId the booking it comes from; null when not booked
+     * @param notBooked why there is no time yet, in plain words (no link, link open, link expired); null when booked
      */
     public record Item(Candidate candidate, String role, Stage stage, Round round, Instant start, String when,
-                       RoundFeedback sent, boolean feedbackIn, boolean inRound, Long bookingId) {
+                       RoundFeedback sent, boolean feedbackIn, boolean inRound, Long bookingId, String notBooked) {
     }
 
     /**
@@ -132,22 +134,40 @@ public class InterviewerRounds {
         Stage stage = candidate.stage();
         // The newest link for the round is this visit's (a move into the round, or an undo back into it, makes a new
         // one); its time counts only if it is booked, and with this interviewer. An older booking is a past visit.
-        Booking booked = bookings.findByCandidate(candidate.id()).stream()
-                .filter(b -> b.forStage() == stage).findFirst()
-                .filter(b -> b.status() == Booking.Status.BOOKED && b.slot() != null && b.interviewerId() == interviewerId)
-                .orElse(null);
+        Booking link = bookings.findByCandidate(candidate.id()).stream()
+                .filter(b -> b.forStage() == stage).findFirst().orElse(null);
+        Booking booked = link != null && link.status() == Booking.Status.BOOKED && link.slot() != null
+                && link.interviewerId() == interviewerId ? link : null;
         Instant entered = events.findByCandidate(candidate.id()).stream()
                 .filter(logged -> logged.event().to() == stage)
                 .reduce((first, second) -> second).map(logged -> logged.at()).orElse(Instant.MIN);
-        return item(candidate, stage, booked, interviewerId, entered, true);
+        return item(candidate, stage, booked, interviewerId, entered, true, booked == null ? notBooked(link) : null);
+    }
+
+    /**
+     * Why a candidate in the round has no time yet. A candidate moved into a round before booking links existed
+     * (step 8) has none at all: telling the interviewer they "pick a time from their link" would be wrong.
+     */
+    private String notBooked(Booking link) {
+        if (link == null) {
+            return "No booking link: they joined this round before booking links. The recruiter sets the time with them.";
+        }
+        return switch (link.state(Instant.now())) {
+            case OPEN -> "Not booked yet: the candidate picks a time from their link (open until "
+                    + Slot.label(link.expiresAt(), settings.zone()) + ").";
+            case EXPIRED -> "Their booking link expired unused. The recruiter will contact them.";
+            case BOOKED -> "Booked with another interviewer.";
+            default -> "No open booking link.";
+        };
     }
 
     /** An interview of an earlier visit to the round: the candidate moved on, or left and came back. */
     private Item past(Candidate candidate, Booking booking, long interviewerId) {
-        return item(candidate, booking.forStage(), booking, interviewerId, booking.createdAt(), false);
+        return item(candidate, booking.forStage(), booking, interviewerId, booking.createdAt(), false, null);
     }
 
-    private Item item(Candidate candidate, Stage stage, Booking booked, long interviewerId, Instant since, boolean inRound) {
+    private Item item(Candidate candidate, Stage stage, Booking booked, long interviewerId, Instant since, boolean inRound,
+                      String notBooked) {
         List<RoundFeedback> forVisit = feedback.findByCandidate(candidate.id()).stream()
                 .filter(f -> f.forStage() == stage && f.createdAt().isAfter(since)).toList();
         RoundFeedback sent = forVisit.stream()
@@ -157,7 +177,7 @@ public class InterviewerRounds {
         Instant start = booked == null ? null : booked.slot().start();
         String when = booked == null ? null : booked.slot().label(settings.zone());
         return new Item(candidate, role, stage, round(candidate, stage), start, when, sent, !forVisit.isEmpty(), inRound,
-                booked == null ? null : booked.id());
+                booked == null ? null : booked.id(), notBooked);
     }
 
     private Round round(Candidate candidate, Stage stage) {
