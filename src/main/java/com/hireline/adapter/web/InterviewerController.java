@@ -1,6 +1,7 @@
 package com.hireline.adapter.web;
 
 import java.util.List;
+import java.util.Locale;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Controller;
@@ -46,17 +47,33 @@ class InterviewerController {
         this.suggest = suggest;
     }
 
+    /**
+     * Everyone, and below, one interviewer's schedule picked from a dropdown. Read-only for the recruiter: the verdict
+     * and notes are the interviewer's own, sent from their page.
+     */
     @GetMapping("/interviewers")
-    String list(Model model) {
+    String list(@RequestParam(required = false) Long interviewer, @RequestParam(required = false) String tab,
+                Model model) {
         var upcoming = suggest.upcoming();
         model.addAttribute("rows", interviewers.findAll().stream()
                 .map(i -> new Row(i, upcoming.getOrDefault(i.id(), 0), links.link(i))).toList());
+        model.addAttribute("selected", interviewer);
+        InterviewerRounds.Page schedule = interviewer == null ? null : rounds.forInterviewer(interviewer)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        model.addAttribute("schedule", schedule);
+        if (schedule != null) {
+            InterviewerRounds.Page.Tab shown = tab(tab);
+            model.addAttribute("tab", shown.name());
+            model.addAttribute("items", shown == InterviewerRounds.Page.Tab.UPCOMING ? schedule.upcoming() : schedule.completed());
+        }
         return "interviewers/list";
     }
 
     @GetMapping("/interviewer/{token}")
-    String page(@PathVariable String token, Model model) {
-        return render(token, null, List.of(), model);
+    String page(@PathVariable String token, @RequestParam(required = false) String tab,
+                @RequestParam(required = false) Long c, @RequestParam(required = false) Long b, Model model) {
+        // A link to one candidate (?c= without a tab, e.g. the demo guide) opens the tab they are on.
+        return render(token, tab == null && c != null ? tabOf(token, c) : tab(tab), c, b, null, List.of(), model);
     }
 
     @PostMapping("/interviewer/{token}/feedback")
@@ -65,15 +82,39 @@ class InterviewerController {
                     @RequestParam(required = false) String transcript, Model model) {
         try {
             send.send(token, candidateId, round, verdict, notes, transcript);
-            return "redirect:/interviewer/" + token + "#c" + candidateId;
+            return "redirect:/interviewer/" + token + "?tab=" + tabOf(token, candidateId).name().toLowerCase(Locale.ROOT)
+                    + "&c=" + candidateId + "#detail";
         } catch (InvalidInputException e) {
-            return render(token, candidateId, e.problems(), model);
+            return render(token, tabOf(token, candidateId), candidateId, null, candidateId, e.problems(), model);
         }
     }
 
-    private String render(String token, Long problemsFor, List<String> problems, Model model) {
+    private InterviewerRounds.Page.Tab tabOf(String token, long candidateId) {
+        return rounds.forToken(token).map(page -> page.tabOf(candidateId)).orElse(InterviewerRounds.Page.Tab.UPCOMING);
+    }
+
+    /** "completed" → COMPLETED; anything else is the default, Upcoming. */
+    private static InterviewerRounds.Page.Tab tab(String tab) {
+        return "completed".equalsIgnoreCase(tab) ? InterviewerRounds.Page.Tab.COMPLETED : InterviewerRounds.Page.Tab.UPCOMING;
+    }
+
+    /**
+     * @param pick        the candidate whose details show (?c=); the first row when null
+     * @param pickBooking which of their interviews (?b=, a booking id): a candidate can have an older, closed one on
+     *                    Completed next to their current one; without it, the current one
+     */
+    private String render(String token, InterviewerRounds.Page.Tab tab, Long pick, Long pickBooking, Long problemsFor,
+                          List<String> problems, Model model) {
         var page = rounds.forToken(token).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        var items = tab == InterviewerRounds.Page.Tab.UPCOMING ? page.upcoming() : page.completed();
         model.addAttribute("page", page);
+        model.addAttribute("tab", tab.name());
+        model.addAttribute("items", items);
+        // The one whose details show: the one picked (on Completed, its current visit before an older one), else the first.
+        model.addAttribute("selected", items.stream().filter(i -> pick != null && i.candidate().id() == pick)
+                .filter(i -> pickBooking == null || pickBooking.equals(i.bookingId()))
+                .min(java.util.Comparator.comparing(i -> !i.inRound()))
+                .orElse(items.isEmpty() ? null : items.getFirst()));
         model.addAttribute("token", token);
         model.addAttribute("verdicts", HireVerdict.values());
         model.addAttribute("problemsFor", problemsFor);

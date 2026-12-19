@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import org.junit.jupiter.api.Test;
 
 import com.microsoft.playwright.Locator;
+import com.microsoft.playwright.options.AriaRole;
 
 /**
  * The interviewer as an actor, in a real browser: the recruiter takes the suggested interviewer, the candidate books,
@@ -22,6 +23,7 @@ class InterviewerE2ETest extends E2eSupport {
 
     @Test
     void theInterviewerSendsTheirVerdictFromTheirOwnPage() {
+        String[] interviewerName = new String[1];
         long goalId = createApprovedGoal(3);
         long id = uploadResume(goalId, "interviewer.e2e@example.com");
         screen(id);
@@ -35,6 +37,8 @@ class InterviewerE2ETest extends E2eSupport {
             assertThat(move.getByTestId("interviewer-suggestion")).containsText("matches the round");
             assertThat(move.getByTestId("interviewer-suggestion")).containsText("in the next 7 days");
             assertThat(move.locator("select[name=interviewerId]")).not().hasValue("");
+            interviewerName[0] = move.locator("select[name=interviewerId] option:checked").textContent().strip()
+                    .split(" · ")[0];
             move.locator("button").click();
             assertThat(page.getByTestId("booking")).hasAttribute("data-state", "OPEN");
         });
@@ -48,12 +52,29 @@ class InterviewerE2ETest extends E2eSupport {
             page.getByTestId("book").click();
             assertThat(page.getByTestId("booked")).containsText("IST");
         });
-        step("the interviewer sees the candidate and the resume, and sends a verdict with the transcript", () -> {
+        step("the interviewer's page opens on Upcoming, with this candidate's booked time", () -> {
             page.navigate(interviewerPage);
+            assertThat(page.getByTestId("tab-upcoming")).hasClass(java.util.regex.Pattern.compile("active"));
+            assertThat(scheduleRow(id)).isVisible();
+            page.getByTestId("tab-completed").click();
+            assertThat(scheduleRow(id)).hasCount(0);
+            page.getByTestId("tab-upcoming").click();
+        });
+        step("the recruiter picks the interviewer from the dropdown and sees the same schedule, read-only", () -> {
+            page.navigate("/interviewers");
+            Locator select = page.getByTestId("interviewer-select");
+            String value = select.locator("option").filter(new Locator.FilterOptions().setHasText(interviewerName[0]))
+                    .getAttribute("value");
+            select.selectOption(value); // submits on change
+            assertThat(page.locator("[data-testid=schedule-row][data-candidate=\"" + id + "\"]")).isVisible();
+            assertThat(page.getByTestId("send-verdict")).hasCount(0);
+        });
+        step("the interviewer clicks the candidate in the list, reads the resume, and sends a verdict with the transcript", () -> {
+            page.navigate(interviewerPage);
+            scheduleRow(id).getByRole(AriaRole.LINK).last().click(); // the candidate's name
             Locator round = page.locator("#c" + id);
             assertThat(round).containsText("Booked: ");
-            round.getByTestId("interviewer-resume").locator("summary").click();
-            assertThat(round.getByTestId("interviewer-resume")).not().isEmpty();
+            assertThat(round.getByTestId("interviewer-resume")).not().isEmpty(); // open by default
             round.getByTestId("verdict-STRONG_HIRE").check();
             round.getByTestId("interviewer-notes").fill("Calm under the price push-back.");
             round.getByTestId("interviewer-transcript").fill(TRANSCRIPT);
@@ -75,5 +96,9 @@ class InterviewerE2ETest extends E2eSupport {
             assertThat(page.getByTestId("round-summary")).containsText("AI-written summary");
             assertThat(page.getByTestId("round-status")).hasAttribute("data-status", "FEEDBACK_IN");
         });
+    }
+
+    private Locator scheduleRow(long candidateId) {
+        return page.locator("[data-testid=schedule-row][data-candidate=\"" + candidateId + "\"]");
     }
 }

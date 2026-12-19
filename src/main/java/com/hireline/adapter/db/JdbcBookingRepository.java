@@ -62,6 +62,15 @@ class JdbcBookingRepository implements BookingRepository {
     }
 
     @Override
+    public List<Booking> bookedFor(long interviewerId) {
+        return jdbc.sql("""
+                SELECT * FROM interview_booking
+                WHERE interviewer_id = :id AND status = 'BOOKED' AND slot_start IS NOT NULL
+                ORDER BY slot_start
+                """).param("id", interviewerId).query(this::map).list();
+    }
+
+    @Override
     public java.util.Map<Long, Booking> latestByGoal(long goalId) {
         java.util.Map<Long, Booking> latest = new java.util.HashMap<>();
         jdbc.sql("""

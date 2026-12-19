@@ -79,11 +79,12 @@ class InterviewerFlowTest {
         assertThat(kavya.email()).isEqualTo("kavya.menon@example.com");
         assertThat(kavya.accessToken()).hasSizeGreaterThanOrEqualTo(32).isNotEqualTo(rohan.accessToken());
 
-        String page = http.getForObject("/interviewer/" + kavya.accessToken(), String.class);
+        String page = http.getForObject("/interviewer/" + kavya.accessToken() + "?c=" + id, String.class);
         assertThat(page).contains("id=\"c" + id + "\"").contains("Interviewer Page Candidate")
                 .contains("Sold software to clinics for three years") // the resume, to prepare
                 .contains("Not booked yet").doesNotContain("Score").doesNotContain("recommend");
-        assertThat(http.getForObject("/interviewer/" + rohan.accessToken(), String.class)).doesNotContain("id=\"c" + id + "\"");
+        assertThat(http.getForObject("/interviewer/" + rohan.accessToken() + "?c=" + id, String.class))
+                .doesNotContain("data-candidate=\"" + id + "\"");
         assertThat(http.getForEntity("/interviewer/not-a-real-token", String.class).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
         // An inactive interviewer's link opens nothing (they may have left).
         String inactive = jdbc.sql("SELECT access_token FROM interviewer WHERE NOT active LIMIT 1").query(String.class).single();
@@ -95,9 +96,10 @@ class InterviewerFlowTest {
         EmailMessage toInterviewer = email(id, EmailKind.INTERVIEWER_BOOKING);
         assertThat(toInterviewer.toAddress()).isEqualTo("kavya.menon@example.com");
         assertThat(toInterviewer.forStage()).isEqualTo(Stage.ROUND_2);
-        assertThat(toInterviewer.body()).contains("Interviewer Page Candidate").contains("/interviewer/" + kavya.accessToken())
+        assertThat(toInterviewer.body()).contains("Interviewer Page Candidate")
+                .contains("/interviewer/" + kavya.accessToken() + "?c=" + id) // opens this candidate's details
                 .doesNotContain("/privacy/");
-        assertThat(http.getForObject("/interviewer/" + kavya.accessToken(), String.class)).contains("Booked: ");
+        assertThat(http.getForObject("/interviewer/" + kavya.accessToken() + "?c=" + id, String.class)).contains("Booked: ");
         assertThat(http.getForObject("/interviewers", String.class)).contains("kavya.menon@example.com")
                 .contains("/interviewer/" + kavya.accessToken());
     }
@@ -134,7 +136,7 @@ class InterviewerFlowTest {
         assertThat(page).contains("data-testid=\"interviewer-verdict\"").contains("Strong hire")
                 .contains("data-testid=\"round-summary\"").contains("Calm under the price push-back.")
                 .contains("data-status=\"FEEDBACK_IN\"").contains("data-testid=\"interviewer-link\"");
-        assertThat(http.getForObject("/interviewer/" + token, String.class)).contains("data-testid=\"feedback-sent\"");
+        assertThat(http.getForObject("/interviewer/" + token + "?c=" + id, String.class)).contains("data-testid=\"feedback-sent\"");
 
         // A recruiter note added afterwards does not hide the interviewer's verdict; the History names who sent what.
         saveFeedback.save(id, Stage.ROUND_2, "Spoke to Kavya, see her notes.");

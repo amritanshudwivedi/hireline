@@ -24,6 +24,9 @@ public interface BookingRepository {
     /** Newest first. */
     List<Booking> findByCandidate(long candidateId);
 
+    /** This interviewer's booked interviews, past and ahead (a move frees a time still ahead; a past one stays). */
+    List<Booking> bookedFor(long interviewerId);
+
     /** For a goal's board: each candidate's newest booking. */
     java.util.Map<Long, Booking> latestByGoal(long goalId);
 

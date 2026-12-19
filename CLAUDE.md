@@ -416,6 +416,19 @@ Candidate communication (added; built in this order, one step at a time):
      cancels it if unsent; "send again" only while the booking stands.
    - The Interviewers page (sidebar) lists everyone with department, team, email, their week and their link; the
      candidate page has "Copy interviewer link" for the round's interviewer.
+   - Schedule (after step 10): the interviewer's page is a compact list (time or why there is none, candidate, round,
+     verdict) in two tabs; clicking a row opens that candidate's details below it (round, time, resume, verdict form),
+     the first row's by default (?c=<id>, and &b=<booking id> for an older, closed interview with the same candidate; a
+     link with ?c= and no tab opens the tab they are on, as the booking email's link does). Upcoming: candidates now in their rounds with a
+     booked time ahead, earliest first, then those not booked yet. Completed: booked times that have passed, newest
+     first, with their verdict or "waiting for feedback" (feedback the recruiter typed in counts as in), including
+     interviews of an earlier visit to the round (the candidate moved on, or was rejected and came back with a new
+     link): no verdict form and no resume for those. A visit's booking is its newest link for the round. Without a
+     time, the page says why: the link is open (until when), it expired, or there is none (a candidate moved into the
+     round before step 8's booking links: the recruiter sets the time with them). A verdict is sent from either tab while the candidate is in the round. On the
+     Interviewers page the recruiter picks any interviewer from a dropdown and sees the same two tabs, read-only:
+     the verdict and notes stay the interviewer's own. Code: InterviewerRounds (forToken, forInterviewer),
+     BookingRepository.bookedFor.
    - Suggestion (code, no AI; core/interviewer InterviewerSuggestion): for a move into a human round, the active
      interviewers ranked by role fit (the round's "run by", same words rule as before), then skill words shared with
      what the round checks, then the fewest booked interviews in the next 7 days; the top one's reason is shown
