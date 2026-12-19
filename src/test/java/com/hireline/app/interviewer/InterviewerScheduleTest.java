@@ -47,6 +47,7 @@ class InterviewerScheduleTest {
     @Autowired BookInterview bookInterview;
     @Autowired BookingRepository bookings;
     @Autowired InterviewerRounds rounds;
+    @Autowired SendRoundFeedback sendFeedback;
     @Autowired com.hireline.app.candidate.SaveRoundFeedback saveFeedback;
     @Autowired TestRestTemplate http;
     @Autowired JdbcClient jdbc;
@@ -92,6 +93,26 @@ class InterviewerScheduleTest {
 
         // Rohan's page shows none of them.
         assertThat(ids(rounds.forToken(interviewer("Rohan Kapoor").accessToken()).orElseThrow().upcoming(), mine)).isEmpty();
+    }
+
+    /** Found on the demo app: a verdict sent before the booked hour left the interview under Upcoming. */
+    @Test
+    void anInterviewIsCompletedOnceTheVerdictIsInEvenBeforeItsBookedHour() {
+        Interviewer kavya = interviewer("Kavya Menon");
+        long early = inRoundTwo("sched.early@example.com", kavya);
+        book(early, false); // ahead
+        assertThat(rounds.forToken(kavya.accessToken()).orElseThrow().tabOf(early)).isEqualTo(InterviewerRounds.Page.Tab.UPCOMING);
+
+        sendFeedback.send(kavya.accessToken(), early, Stage.ROUND_2, com.hireline.core.candidate.HireVerdict.STRONG_HIRE, null, null);
+        var page = rounds.forToken(kavya.accessToken()).orElseThrow();
+        assertThat(page.tabOf(early)).isEqualTo(InterviewerRounds.Page.Tab.COMPLETED);
+        assertThat(page.upcoming()).noneMatch(i -> i.candidate().id() == early);
+        String details = section(http.getForObject("/interviewer/" + kavya.accessToken() + "?c=" + early, String.class), early);
+        assertThat(details).contains("Booked: ").doesNotContain("Held: ") // its hour is still ahead
+                .contains("data-testid=\"feedback-sent\"").contains("send-verdict"); // a newer verdict can still be sent
+        // The recruiter's view splits the same way.
+        assertThat(http.getForObject("/interviewers?interviewer=" + kavya.id() + "&tab=completed", String.class))
+                .contains("data-candidate=\"" + early + "\"");
     }
 
     @Test

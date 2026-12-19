@@ -28,8 +28,7 @@
                 <p class="muted" data-testid="qa-sources" th:text="|From: ${sourcesLine.apply(q)}|">From: team</p>
             </th:block>
             <th:block th:case="'RECRUITER_REPLIED'">
-                <div th:if="${q.answer() != null}" data-testid="qa-recruiter-reply"><b>From the recruiter:</b>
-                    <span th:text="${q.answer()}">reply</span></div>
+                <div th:if="${q.answer() != null}" data-testid="qa-recruiter-reply"><b>From the recruiter:</b> <span th:text="${q.answer()}">reply</span></div>
                 <div th:if="${q.answer() == null}" data-testid="qa-for-recruiter">The recruiter replied to you by email.</div>
             </th:block>
             <div th:case="*" data-testid="qa-for-recruiter">We passed this question to the recruiter, who will reply by email.</div>

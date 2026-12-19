@@ -371,6 +371,10 @@
         candidate. What it cannot answer comes to you, here and by email: type your reply below (we email it to them), or
         reply from your own mail and mark it replied. All candidates' questions: <a href="/questions">Questions</a>.
         <input readonly size="40" data-testid="ask-link" th:value="${askLink}"></p>
+    <div th:if="${replyProblems != null}" class="problems" data-testid="reply-problems">
+        <ul><li th:each="p : ${replyProblems}" th:text="${p}">Already replied</li></ul>
+        <p th:if="${replyText != null and !replyText.isBlank()}">Your text, not sent: <q th:text="${replyText}">text</q></p>
+    </div>
     <p th:if="${questions.isEmpty()}" class="muted">No questions yet.</p>
     <table th:unless="${questions.isEmpty()}">
         <tr th:each="q : ${questions}" data-testid="candidate-question" th:attr="data-status=${q.status().name()}">
@@ -382,12 +386,13 @@
                 <div th:if="${q.status().name() == 'FOR_RECRUITER'}" class="problems"
                      th:text="|For you: ${q.reason()}|">For you: not in the sources</div>
                 <div th:if="${q.status().name() == 'RECRUITER_REPLIED' and q.answer() != null}" data-testid="recruiter-reply">
-                    <span class="badge">Your reply, emailed</span> <span th:text="${q.answer()}">reply</span></div>
+                    <span class="badge" th:text="${candidate.email() != null} ? 'Your reply, emailed'
+                          : 'Your reply, on their Q&A page only (no email address)'">Your reply, emailed</span>
+                    <span th:text="${q.answer()}">reply</span></div>
                 <div th:if="${q.status().name() == 'RECRUITER_REPLIED' and q.answer() == null}" class="muted"
                      th:text="|You replied from your own mail. (${q.reason()})|">You replied</div>
                 <div th:if="${q.status().name() == 'ANSWERING'}" class="muted">The AI is answering…</div></td>
             <td><th:block th:if="${q.status().name() == 'FOR_RECRUITER'}">
-                <ul class="problems" th:if="${replyFor == q.id()}"><li th:each="p : ${replyProblems}" th:text="${p}">problem</li></ul>
                 <form method="post" th:action="@{/candidates/{c}/questions/{q}/reply(c=${candidate.id()},q=${q.id()})}">
                     <textarea name="reply" rows="3" maxlength="2000" data-testid="reply-text"
                               placeholder="Your reply: we email it to them and show it on their Q&amp;A page"

@@ -53,6 +53,11 @@ public class InterviewerRounds {
     public record Item(Candidate candidate, String role, Stage stage, Round round, Instant start, String when,
                        RoundFeedback sent, boolean feedbackIn, boolean inRound, Long bookingId, NotBooked notBooked) {
 
+        /** The booked hour has passed ("Held"), as opposed to still ahead ("Booked"). */
+        public boolean held() {
+            return start != null && !start.isAfter(Instant.now());
+        }
+
         /** For the list: the booked time, or why there is none, in a few words. */
         public String timeOrStatus() {
             return when != null ? when : notBooked != null ? notBooked.label() : "-";
@@ -119,12 +124,14 @@ public class InterviewerRounds {
                 .flatMap(id -> candidates.find(id).stream())
                 .map(c -> current(c, interviewer.id()))
                 .toList();
-        List<Item> upcoming = current.stream().filter(i -> i.start() == null || i.start().isAfter(now))
+        // Done once the verdict is in (theirs, or typed in by the recruiter), even before the booked hour; else once
+        // the booked hour has passed. Everything else is still ahead.
+        java.util.function.Predicate<Item> done = i -> i.feedbackIn() || (i.start() != null && !i.start().isAfter(now));
+        List<Item> upcoming = current.stream().filter(done.negate())
                 .sorted(Comparator.comparing(Item::start, Comparator.nullsLast(Comparator.naturalOrder()))
                         .thenComparing(i -> i.candidate().id()))
                 .toList();
-        List<Item> completed = new ArrayList<>(current.stream()
-                .filter(i -> i.start() != null && !i.start().isAfter(now)).toList());
+        List<Item> completed = new ArrayList<>(current.stream().filter(done).toList());
         // Past interviews of an earlier visit to a round (the candidate moved on, or was rejected and came back with a
         // new link): kept as a record, without a verdict form.
         Set<Long> currentBookings = current.stream().map(Item::bookingId).filter(Objects::nonNull).collect(Collectors.toSet());
@@ -134,7 +141,8 @@ public class InterviewerRounds {
             }
             candidates.find(booking.candidateId()).ifPresent(c -> completed.add(past(c, booking, interviewer.id())));
         }
-        completed.sort(Comparator.comparing(Item::start).reversed().thenComparing(i -> i.candidate().id()));
+        completed.sort(Comparator.comparing(Item::start, Comparator.nullsLast(Comparator.<Instant>reverseOrder()))
+                .thenComparing(i -> i.candidate().id()));
         return new Page(interviewer, upcoming, List.copyOf(completed));
     }
 

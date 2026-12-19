@@ -53,9 +53,11 @@ public class ReplyToQuestion {
         CandidateQuestion question = questions.find(questionId).filter(q -> q.candidateId() == candidateId)
                 .orElseThrow(() -> new InvalidInputException(List.of("That question was not found.")));
         if (!questions.recruiterReplied(candidateId, questionId, reply)) {
-            throw new InvalidInputException(List.of("Already replied: nothing was sent again."));
+            throw new InvalidInputException(List.of("Not sent: this question was already replied to (perhaps from "
+                    + "another tab, or marked replied by email)."));
         }
         Candidate candidate = candidates.find(candidateId).orElseThrow();
+        // No email address (an uploaded CV without one): the reply is still on their Q&A page, and the pages say so.
         queueEmail.queue(candidateId, candidate.email(), EmailKind.RECRUITER_REPLY, null, Map.of(
                 "name", candidate.name(),
                 "role", goals.find(candidate.goalId()).map(g -> g.role()).orElse("this"),

@@ -54,6 +54,7 @@ class CandidateQnaFlowTest {
     @Autowired QaSources sources;
     @Autowired AnswerQuestion answerer;
     @Autowired PassToRecruiter passToRecruiter;
+    @Autowired ReplyToQuestion replyTo;
     @Autowired TestRestTemplate http;
     @Autowired JdbcClient jdbc;
 
@@ -225,8 +226,10 @@ class CandidateQnaFlowTest {
         assertThat(http.getForObject("/candidates/" + candidate.id(), String.class)).contains("data-testid=\"recruiter-reply\"")
                 .doesNotContain("waiting for you");
 
-        // A second send (back button, another tab) sends nothing.
-        reply(candidate.id(), passed.id(), "Sent twice?");
+        // A second send (back button, another tab) sends nothing, and says so (the pages show it at the top, with the
+        // text that was not sent).
+        assertThatThrownBy(() -> replyTo.reply(candidate.id(), passed.id(), "Sent twice?"))
+                .isInstanceOf(com.hireline.app.InvalidInputException.class).hasMessageContaining("already replied");
         assertThat(outbox.findByCandidate(candidate.id())).filteredOn(e -> e.kind() == EmailKind.RECRUITER_REPLY).hasSize(1);
         assertThat(questions.find(passed.id()).orElseThrow().answer()).contains("6 to 8 lakh");
         // Answered by AI lists what the AI answered.
@@ -234,6 +237,24 @@ class CandidateQnaFlowTest {
         CandidateQuestion byAi = awaitDone(candidate.id(), 1);
         assertThat(http.getForObject("/questions?tab=ai", String.class)).contains("data-question=\"" + byAi.id() + "\"")
                 .contains("AI-written answer");
+    }
+
+    /** Found in review: without an email address the reply is only on their Q&A page, and the pages say so. */
+    @Test
+    void aReplyToACandidateWithoutAnEmailAddressIsShownAsNotEmailed() {
+        long goal = createGoal.create("Hire 5 SDRs, Q&A no email " + System.nanoTime()).id();
+        await().atMost(Duration.ofSeconds(10)).until(() -> goals.find(goal).orElseThrow().aiDraftStatus() == AiDraftStatus.DONE);
+        review.approve(goal, "Alex Recruiter");
+        long id = candidates.create(goal, "Qa No Email", null, "f", RESUME).id();
+        events.record(StageEvent.entry(id, Actor.RECRUITER, "Resume uploaded"));
+        CandidateQuestion asked = questions.add(id, "What is the salary for this role?").orElseThrow();
+        questions.forRecruiter(asked.id(), "Not in the sources.", "v1", "fake");
+
+        replyTo.reply(id, asked.id(), "6 to 8 lakh a year.");
+        assertThat(questions.find(asked.id()).orElseThrow().status()).isEqualTo(CandidateQuestion.Status.RECRUITER_REPLIED);
+        assertThat(outbox.findByCandidate(id)).noneMatch(e -> e.kind() == EmailKind.RECRUITER_REPLY);
+        assertThat(http.getForObject("/candidates/" + id, String.class))
+                .contains("on their Q&amp;A page only (no email address)").doesNotContain("Your reply, emailed");
     }
 
     private void reply(long candidateId, long questionId, String text) {

@@ -421,8 +421,8 @@ Candidate communication (added; built in this order, one step at a time):
      verdict) in two tabs; clicking a row opens that candidate's details below it (round, time, resume, verdict form),
      the first row's by default (?c=<id>, and &b=<booking id> for an older, closed interview with the same candidate; a
      link with ?c= and no tab opens the tab they are on, as the booking email's link does). Upcoming: candidates now in their rounds with a
-     booked time ahead, earliest first, then those not booked yet. Completed: booked times that have passed, newest
-     first, with their verdict or "waiting for feedback" (feedback the recruiter typed in counts as in), including
+     booked time ahead, earliest first, then those not booked yet. Completed: a verdict is in (even before the booked
+     hour) or the booked time has passed, newest first, with their verdict or "waiting for feedback" (feedback the recruiter typed in counts as in), including
      interviews of an earlier visit to the round (the candidate moved on, or was rejected and came back with a new
      link): no verdict form and no resume for those. A visit's booking is its newest link for the round. Without a
      time, the page says why: the link is open (until when), it expired, or there is none (a candidate moved into the
@@ -540,4 +540,11 @@ From PeopleStrong's recruitment page: a read-only hiring-manager shortlist page 
 evidence quotes); a talent pool that re-scores earlier goals' rejected candidates against a new goal from their
 saved facts, with no new AI calls (design rule 2); a recruiter co-pilot chat across all screens, and refining a
 draft by chat ("Mumbai only, 2+ years in B2B"; step 9 became the AI intake instead).
+Q&A that learns from the recruiter's replies (from the user, after step 11's in-app reply): for a question the
+approved sources do not answer, the AI drafts a reply from the recruiter's earlier replies (candidate_question rows
+with RECRUITER_REPLIED and an answer, as cited sources) and the recruiter approves, edits or rejects it before it is
+emailed. Per kind of question (e.g. work policy, notice period) the recruiter can let it reply on its own: a rule
+turned on in advance by a named recruiter, off by default, as design rule 3 allows. Open questions: grouping
+questions into kinds without the AI deciding policy; a recruiter's reply going stale when a policy changes (show the
+source reply and its date; replies older than N days are not reused); salary stays with the recruiter.
 

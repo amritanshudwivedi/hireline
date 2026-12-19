@@ -168,7 +168,11 @@ flowchart LR
 - A "Why did the AI decide this?" page per candidate, built from data already stored.
 - Upload company documents as files (they are pasted text today), and team documents per goal.
 - An AI-drafted interview theme, approved and versioned like the profile.
-- Replying to a candidate's passed-on question from the app (the recruiter replies by email today).
+- A Q&A that learns from the recruiter's replies: for a question the sources do not answer, the AI drafts a reply
+  from the recruiter's earlier replies to similar questions and asks the recruiter to approve it before it goes. The
+  recruiter can let it reply on its own for a kind of question (e.g. hybrid policy), named and switched off at any
+  time, as auto-reject is planned (design rule 3); a changed policy means an old reply is wrong, so each learned
+  reply shows its source and date.
 - A per-skill scorecard on the interviewer's page.
 - An LLM provider fallback (a second provider on timeout or bad output).
 - Restore a booking when a reject is undone.
