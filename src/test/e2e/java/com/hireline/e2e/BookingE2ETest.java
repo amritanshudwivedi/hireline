@@ -27,22 +27,33 @@ class BookingE2ETest extends E2eSupport {
             assertThat(page.getByTestId("booking")).hasAttribute("data-state", "OPEN");
         });
         // An absolute link from hireline.public-base-url (maybe a recruiter's own app on 8080): keep only the path.
-        String bookingLink = java.net.URI.create(page.getByTestId("booking-link").getAttribute("href")).getPath();
+        String bookingLink = java.net.URI.create(page.getByTestId("booking-link").inputValue()).getPath();
         assertThat(bookingLink).startsWith("/book/");
 
         step("the candidate picks a time in IST and books it", () -> {
             page.navigate(bookingLink);
             assertThat(page.locator("body")).containsText("Arjun Bhatia");
             assertThat(page.locator("body")).containsText("Indian Standard Time");
-            page.getByTestId("slot").first().check();
+            // The latest time offered, so it stays more than 24 hours away and can still be changed.
+            page.getByTestId("slot").last().check();
             page.getByTestId("book").click();
             assertThat(page.getByTestId("booked")).containsText("IST");
             assertThat(page.getByTestId("booked")).containsText("with Arjun Bhatia");
         });
+        step("the candidate changes the time from the same link", () -> {
+            String before = page.getByTestId("booked").textContent();
+            page.getByTestId("change-time").locator("summary").click();
+            assertThat(page.getByTestId("change-time")).containsText("2 changes left");
+            page.getByTestId("new-slot").first().check();
+            page.getByTestId("change").click();
+            assertThat(page.getByTestId("booked")).not().hasText(before);
+            assertThat(page.getByTestId("change-time")).containsText("one more change left");
+        });
         step("the candidate page shows the booking and the history line", () -> {
             openCandidate(id);
             assertThat(page.getByTestId("booking")).hasAttribute("data-state", "BOOKED");
-            assertThat(page.getByTestId("history-booking")).containsText("Candidate booked Round 2 with Arjun Bhatia");
+            assertThat(page.getByTestId("history-booking").first()).containsText("Candidate booked Round 2 with Arjun Bhatia");
+            assertThat(page.getByTestId("history-booking").last()).containsText("Candidate moved Round 2 with Arjun Bhatia from");
             assertThat(page.getByTestId("round-status")).hasAttribute("data-status", "BOOKED");
             assertThat(page.getByTestId("round-status")).containsText("interview booked for");
         });

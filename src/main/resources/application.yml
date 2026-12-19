@@ -99,6 +99,12 @@ hireline:
     day-start-hour: 10
     day-end-hour: 18
     lunch-hour: 13
+    # Self-service: the candidate can move a booked time from the same link until 24 hours before the
+    # interview, at most twice. A candidate who has not booked is reminded 2 days before the link expires and
+    # on its last day; booking or any move cancels the reminders.
+    changes-close-before: 24h
+    max-changes: 2
+    reminders-before-expiry: 2d, 1d
   # Start of links in emails (e.g. "delete my data"). Set to the public address when deployed.
   public-base-url: ${PUBLIC_BASE_URL:http://localhost:8080}
   # Uploaded resume files (git-ignored).

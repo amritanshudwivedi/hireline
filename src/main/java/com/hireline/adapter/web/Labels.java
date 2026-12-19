@@ -74,6 +74,7 @@ public class Labels {
             case NEXT_ROUND -> "Next round";
             case REJECTION -> "Rejection";
             case BOOKING_CONFIRMED -> "Booking confirmed";
+            case BOOKING_REMINDER -> "Booking reminder";
         };
     }
 

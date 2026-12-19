@@ -134,7 +134,12 @@
             <span th:text="|${l.round()} with ${l.interviewer()}: |">Round 2 with Kavya Menon: </span>
             <th:block th:switch="${l.state().name()}">
                 <span th:case="'OPEN'">link open, not booked yet (until <span th:text="${l.expires()}">date</span>).
-                    <a th:href="${l.link()}" data-testid="booking-link">Booking page</a></span>
+                    The candidate picks and changes the time themselves.<br>
+                    <input type="text" readonly class="copy-link" th:value="${l.link()}" data-testid="booking-link"
+                           aria-label="The candidate's booking link">
+                    <button type="button" class="secondary" data-testid="copy-booking-link"
+                            onclick="navigator.clipboard.writeText(this.previousElementSibling.value).then(() => this.textContent = 'Copied')">Copy booking link</button>
+                    <span class="muted">for the candidate, if they lost the email</span></span>
                 <strong th:case="'BOOKED'" th:text="|booked for ${l.when()}|">booked for Tue 23 Dec 2026, 11:00 IST</strong>
                 <span th:case="'EXPIRED'">the link expired unused.</span>
                 <span th:case="'RELEASED'" th:text="|${l.when()} was booked; the slot was freed when the candidate moved on.|">released</span>

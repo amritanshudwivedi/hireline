@@ -61,6 +61,21 @@ class BookingController {
         }
     }
 
+    /** The candidate moves their booked time (self-service). */
+    @PostMapping("/book/{token}/change")
+    String change(@PathVariable String token, @RequestParam(defaultValue = "") String slot, Model model) {
+        try {
+            bookInterview.reschedule(token, Instant.parse(slot));
+            return "redirect:/book/" + token;
+        } catch (SlotTakenException e) {
+            return render(token, true, List.of(), model);
+        } catch (DateTimeParseException e) {
+            return render(token, false, List.of("Pick a new time first."), model);
+        } catch (InvalidInputException e) {
+            return render(token, false, e.problems(), model);
+        }
+    }
+
     /** One time a candidate can pick: the slot's start as sent back, and its time of day in IST. */
     record Option(String value, String time) {
     }

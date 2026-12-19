@@ -7,7 +7,9 @@ public enum EmailKind {
     NEXT_ROUND,
     REJECTION,
     /** The candidate booked a human round (step 8). For that round: a move cancels it if it has not gone yet. */
-    BOOKING_CONFIRMED;
+    BOOKING_CONFIRMED,
+    /** Book a time: queued with the next-round email, cancelled when the candidate books or moves. */
+    BOOKING_REMINDER;
 
     /** Sent because the candidate entered a stage; only valid while they are still there. */
     public boolean isStageEmail() {

@@ -2,13 +2,13 @@ Subject: Confirmed: round {{roundNumber}} for {{role}}, {{when}}
 
 Hi {{name}},
 
-Your interview is booked.
+{{intro}}
 
 Round {{roundNumber}}: {{roundName}}
 With: {{interviewerName}}, {{interviewerRole}}
 When: {{when}}
 
-If this time no longer works for you, reply to this email and we will help.
+{{changeLine}}
 
 Best regards,
 The hiring team

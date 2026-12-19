@@ -18,6 +18,7 @@ import org.springframework.stereotype.Repository;
 import com.hireline.core.candidate.Stage;
 import com.hireline.core.port.BookingRepository;
 import com.hireline.core.scheduling.Booking;
+import com.hireline.core.scheduling.BookingChange;
 import com.hireline.core.scheduling.Slot;
 import com.hireline.core.scheduling.SlotTakenException;
 
@@ -93,6 +94,52 @@ class JdbcBookingRepository implements BookingRepository {
         } catch (DuplicateKeyException e) {
             throw new SlotTakenException();
         }
+    }
+
+    @Override
+    public boolean reschedule(long bookingId, Slot from, Slot to) {
+        try {
+            boolean moved = jdbc.sql("""
+                    UPDATE interview_booking SET slot_start = :start, slot_end = :end
+                    WHERE id = :id AND status = 'BOOKED' AND slot_start = :from
+                    """)
+                    .param("id", bookingId)
+                    .param("from", utc(from.start()))
+                    .param("start", utc(to.start()))
+                    .param("end", utc(to.end()))
+                    .update() == 1;
+            if (moved) {
+                jdbc.sql("INSERT INTO booking_change (booking_id, from_start, to_start) VALUES (:id, :from, :to)")
+                        .param("id", bookingId).param("from", utc(from.start())).param("to", utc(to.start())).update();
+            }
+            return moved;
+        } catch (DuplicateKeyException e) {
+            throw new SlotTakenException();
+        }
+    }
+
+    @Override
+    public List<BookingChange> changes(long bookingId) {
+        return jdbc.sql("SELECT * FROM booking_change WHERE booking_id = :id ORDER BY changed_at, id")
+                .param("id", bookingId).query(JdbcBookingRepository::change).list();
+    }
+
+    @Override
+    public List<BookingChange> changesForCandidate(long candidateId) {
+        return jdbc.sql("""
+                SELECT ch.* FROM booking_change ch JOIN interview_booking b ON b.id = ch.booking_id
+                WHERE b.candidate_id = :id ORDER BY ch.changed_at, ch.id
+                """).param("id", candidateId).query(JdbcBookingRepository::change).list();
+    }
+
+    private static BookingChange change(java.sql.ResultSet rs, int row) throws java.sql.SQLException {
+        return new BookingChange(rs.getLong("booking_id"), rs.getObject("from_start", OffsetDateTime.class).toInstant(),
+                rs.getObject("to_start", OffsetDateTime.class).toInstant(),
+                rs.getObject("changed_at", OffsetDateTime.class).toInstant());
+    }
+
+    private static OffsetDateTime utc(Instant at) {
+        return OffsetDateTime.ofInstant(at, ZoneOffset.UTC);
     }
 
     @Override
