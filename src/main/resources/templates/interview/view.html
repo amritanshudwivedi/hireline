@@ -56,6 +56,11 @@
             </form>
         </div>
         <form method="post" th:action="@{/interview/{t}/messages(t=${interview.token()})}" id="bottom">
+            <p th:if="${samples}" class="muted" data-testid="sample-answers">Demo only, fill the box with:
+                <a th:href="@{/interview/{t}(t=${interview.token()},sample='good')} + '#bottom'" data-testid="sample-good">Good answer</a> ·
+                <a th:href="@{/interview/{t}(t=${interview.token()},sample='ok')} + '#bottom'" data-testid="sample-ok">OK answer</a> ·
+                <a th:href="@{/interview/{t}(t=${interview.token()},sample='bad')} + '#bottom'" data-testid="sample-bad">Bad answer</a>
+                (you still press Send)</p>
             <textarea name="message" data-testid="interview-message" rows="4" maxlength="2000" required autofocus th:text="${draft}"></textarea>
             <button data-testid="interview-send">Send</button> <span class="muted">Enter to send, Shift+Enter for a new line</span>
         </form>

@@ -260,6 +260,16 @@ class InterviewFlowTest {
 
     // --- helpers ---
 
+    /** The demo's sample answers exist only in the demo profile: here the links are absent and the parameter ignored. */
+    @Test
+    void sampleAnswersAreOffOutsideTheDemoProfile() {
+        Interview interview = invite.invite(candidate("nosample@example.com"));
+        startViaPage(interview.token());
+        String page = http.getForObject("/interview/" + interview.token() + "?sample=good", String.class);
+        assertThat(page).contains("data-testid=\"interview-message\"").doesNotContain("sample-good")
+                .containsPattern("<textarea[^>]*></textarea>");
+    }
+
     private long candidate(String email) {
         long goalId = createGoal.create("Hire 5 SDRs, interview " + email).id();
         await().atMost(Duration.ofSeconds(10)).until(() -> goals.find(goalId).orElseThrow().aiDraftStatus() == AiDraftStatus.DONE);
