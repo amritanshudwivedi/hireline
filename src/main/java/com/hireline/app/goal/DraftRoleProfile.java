@@ -79,8 +79,8 @@ public class DraftRoleProfile {
             HiringGoal goal = goals.find(goalId).orElseThrow();
             Prompt prompt = prompts.load(PROMPT_NAME, PROMPT_VERSION);
             Optional<RoleProfile> before = profiles.findLatest(goalId);
-            String companyJson = company.promptJson();
-            String companyVersions = company.versionsJson(); // read together, so the audit names what the AI saw
+            CompanyContext.Snapshot docs = company.snapshot(); // one read: the audit names exactly what the AI saw
+            String companyJson = docs.promptJson();
             String input = input(LocalDate.now(), goal.rawText(), goal.plannedRounds(), goal.recruiterAssumptions(),
                     answersJson(goal.intake()), before.filter(p -> !p.isApproved()).map(this::currentDraftJson).orElse(null),
                     companyJson);
@@ -109,7 +109,7 @@ public class DraftRoleProfile {
                     profiles.updateJobDescription(profileId, jd);
                 }
                 profiles.setIntake(profileId, goal.intake());
-                profiles.setContextDocs(profileId, companyJson == null ? null : companyVersions);
+                profiles.setContextDocs(profileId, docs.versionsJson());
                 goals.markDraftDone(goalId, draft.role(), draft.targetHires(), draft.deadline(),
                         result.value().assumptions());
             });

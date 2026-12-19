@@ -65,7 +65,7 @@ public class AnswerQuestion {
         }
         try {
             Candidate candidate = candidates.find(question.candidateId()).orElseThrow();
-            List<QaSources.Source> given = sources.forGoal(candidate.goalId());
+            List<QaSources.Source> given = sources.forCandidate(candidate);
             Set<String> ids = given.stream().map(QaSources.Source::id).collect(Collectors.toSet());
             Prompt prompt = prompts.load(PROMPT_NAME, PROMPT_VERSION);
             var result = llm.call(new LlmRequest(prompt.name(), prompt.version(), prompt.text(), input(given, question.question())),

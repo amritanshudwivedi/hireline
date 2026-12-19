@@ -7,6 +7,7 @@ import java.sql.Types;
 import java.util.List;
 import java.util.Optional;
 
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
@@ -29,18 +30,21 @@ class JdbcCandidateQuestionRepository implements CandidateQuestionRepository {
 
     @Override
     public Optional<CandidateQuestion> add(long candidateId, String question) {
-        // Lock the candidate row so two sends at once are checked one after the other.
-        return jdbc.sql("""
-                WITH me AS (SELECT id FROM candidate WHERE id = :candidateId FOR UPDATE)
-                INSERT INTO candidate_question (candidate_id, question, status)
-                SELECT me.id, :question, 'ANSWERING' FROM me
-                WHERE NOT EXISTS (SELECT 1 FROM candidate_question WHERE candidate_id = me.id AND status = 'ANSWERING')
-                  AND (SELECT count(*) FROM candidate_question WHERE candidate_id = me.id) < :max
-                RETURNING *
-                """)
-                .param("candidateId", candidateId).param("question", question)
-                .param("max", CandidateQuestion.MAX_QUESTIONS)
-                .query(this::map).optional();
+        // The partial unique index (one ANSWERING row per candidate) settles two sends at once: the second fails
+        // here, whatever each one's snapshot saw. With one in flight at a time, the count cannot pass the limit.
+        try {
+            return jdbc.sql("""
+                    INSERT INTO candidate_question (candidate_id, question, status)
+                    SELECT :candidateId, :question, 'ANSWERING'
+                    WHERE (SELECT count(*) FROM candidate_question WHERE candidate_id = :candidateId) < :max
+                    RETURNING *
+                    """)
+                    .param("candidateId", candidateId).param("question", question)
+                    .param("max", CandidateQuestion.MAX_QUESTIONS)
+                    .query(this::map).optional();
+        } catch (DuplicateKeyException e) {
+            return Optional.empty();
+        }
     }
 
     @Override

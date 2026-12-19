@@ -43,6 +43,17 @@ class AnswerReaderTest {
         assertThatThrownBy(() -> reader.read(json.readTree(
                 "{\"answer\": \"Your score is high.\", \"sources\": [\"process\"]}")))
                 .isInstanceOf(InvalidLlmOutputException.class);
+        assertThatThrownBy(() -> reader.read(json.readTree(
+                "{\"answer\": \"You have been shortlisted.\", \"sources\": [\"process\"]}")))
+                .isInstanceOf(InvalidLlmOutputException.class);
+        // Describing the process is what the Q&A is for.
+        for (String process : new String[] {
+                "If it goes well, you move on to the next round with the sales manager.",
+                "A person reviews the interview and decides; you hear by email whether you pass the round.",
+                "Round 2 checks your scores in no way: it is a conversation with the sales manager."}) {
+            assertThat(reader.read(json.readTree("{\"answer\": " + json.writeValueAsString(process)
+                    + ", \"sources\": [\"process\"]}")).text()).isEqualTo(process);
+        }
     }
 
     @Test

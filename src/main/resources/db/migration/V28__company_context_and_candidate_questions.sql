@@ -28,3 +28,6 @@ CREATE TABLE candidate_question (
     answered_at    timestamptz
 );
 CREATE INDEX candidate_question_candidate ON candidate_question (candidate_id);
+-- One question being answered per candidate: two sends at once cannot both be saved (and so neither can pass the
+-- limit of 20 together).
+CREATE UNIQUE INDEX candidate_question_one_answering ON candidate_question (candidate_id) WHERE status = 'ANSWERING';

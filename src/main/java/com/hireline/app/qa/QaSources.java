@@ -7,6 +7,8 @@ import java.util.stream.Collectors;
 import org.springframework.stereotype.Component;
 
 import com.hireline.app.company.CompanyContext;
+import com.hireline.app.goal.RoundPlans;
+import com.hireline.core.candidate.Candidate;
 import com.hireline.app.interview.InterviewSettings;
 import com.hireline.app.scheduling.SchedulingSettings;
 import com.hireline.core.company.CompanyDoc;
@@ -37,15 +39,20 @@ class QaSources {
     private final InterviewSettings interview;
     private final SchedulingSettings scheduling;
 
+    private final RoundPlans roundPlans;
+
     QaSources(CompanyContext company, RoleProfileRepository profiles, InterviewSettings interview,
-              SchedulingSettings scheduling) {
+              SchedulingSettings scheduling, RoundPlans roundPlans) {
+        this.roundPlans = roundPlans;
         this.company = company;
         this.profiles = profiles;
         this.interview = interview;
         this.scheduling = scheduling;
     }
 
-    List<Source> forGoal(long goalId) {
+    /** The job as on the job page (latest approved profile), and the process of the plan this candidate follows. */
+    List<Source> forCandidate(Candidate candidate) {
+        long goalId = candidate.goalId();
         List<Source> sources = new ArrayList<>();
         for (CompanyDoc doc : company.current()) {
             sources.add(new Source(doc.kind().sourceId(), doc.title(), doc.body()));
@@ -54,7 +61,10 @@ class QaSources {
         if (profile != null) {
             sources.add(new Source("job", "Job description and requirements", job(profile)));
         }
-        RoundPlan plan = profile == null || profile.roundPlan() == null ? DefaultRoundPlan.PLAN : profile.roundPlan();
+        // Their pinned plan once they entered round 1 (a newer profile may have another number of rounds).
+        RoleProfile planned = candidate.roundPlanVersion() != null
+                ? profiles.find(goalId, candidate.roundPlanVersion()).orElse(profile) : profile;
+        RoundPlan plan = planned == null ? DefaultRoundPlan.PLAN : roundPlans.inUse(planned).plan();
         sources.add(new Source("process", "Interview process", process(plan)));
         return sources;
     }

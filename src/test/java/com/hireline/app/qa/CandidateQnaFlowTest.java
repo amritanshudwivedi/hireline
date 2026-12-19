@@ -56,6 +56,15 @@ class CandidateQnaFlowTest {
     @Autowired TestRestTemplate http;
     @Autowired JdbcClient jdbc;
 
+    @Autowired com.hireline.app.company.CompanyContext company;
+    @Autowired com.hireline.core.port.RoleProfileRepository profiles;
+    @Autowired org.springframework.context.ApplicationContext context;
+
+    @org.junit.jupiter.api.BeforeEach
+    void companyDocuments() {
+        company.loadSamplesIfEmpty(); // tests do not run the demo profile, which loads them on startup
+    }
+
     @Test
     void theCandidateGetsAnswersWithTheirSourcesAndTheRestGoesToTheRecruiter() {
         Candidate candidate = candidate("qa.flow@example.com");
@@ -98,8 +107,9 @@ class CandidateQnaFlowTest {
                 .isInstanceOf(InvalidInputException.class).hasMessageContaining("under 500");
         assertThat(questions.findByCandidate(candidate.id())).isEmpty();
 
-        // One at a time: while one is being answered, the next waits.
+        // One at a time: while one is being answered, the next waits (the database says no as well).
         questions.add(candidate.id(), "Where is the office?").orElseThrow();
+        assertThat(questions.add(candidate.id(), "A second send at once")).isEmpty();
         assertThatThrownBy(() -> qa.ask(token, "And the hours?")).isInstanceOf(InvalidInputException.class)
                 .hasMessageContaining("still being answered");
 
@@ -117,11 +127,44 @@ class CandidateQnaFlowTest {
     @Test
     void theAiIsGivenOnlyApprovedSourcesNeverTheCandidate() {
         Candidate candidate = candidate("qa.sources@example.com");
-        var given = sources.forGoal(candidate.goalId());
+        var given = sources.forCandidate(candidate);
         assertThat(given).extracting(QaSources.Source::id).containsExactly("company", "department", "team", "job", "process");
         String input = answerer.input(given, "What will round 2 check?");
         assertThat(input).contains("Medibook Labs").contains("Round 1:").contains("Must-haves:")
                 .doesNotContain(RESUME).doesNotContain(candidate.name()).doesNotContain(candidate.email());
+    }
+
+    @Test
+    void theProcessIsThePlanTheCandidateIsPinnedTo() {
+        Candidate candidate = candidate("qa.pinned@example.com");
+        int pinned = profiles.findLatestApproved(candidate.goalId()).orElseThrow().version();
+        jdbc.sql("UPDATE candidate SET round_plan_version = :v, round_plan_source = 'PROFILE' WHERE id = :id")
+                .param("v", pinned).param("id", candidate.id()).update();
+        String before = process(candidates.find(candidate.id()).orElseThrow());
+        // A newer approved version with one round fewer: a candidate not yet pinned follows it, this one does not.
+        jdbc.sql("""
+                INSERT INTO role_profile (goal_id, version, criteria, round_plan, interview_spec, prompt_version, model,
+                                          approved_by, approved_at, job_description)
+                SELECT goal_id, version + 1, criteria,
+                       round_plan - (jsonb_array_length(round_plan) - 2),
+                       interview_spec, prompt_version, model, approved_by, now(), job_description
+                FROM role_profile WHERE goal_id = :goal AND version = :v
+                """).param("goal", candidate.goalId()).param("v", pinned).update();
+        assertThat(process(candidates.find(candidate.id()).orElseThrow())).isEqualTo(before);
+        Candidate fresh = candidates.find(candidates.create(candidate.goalId(), "New One", "qa.new@example.com", "f", RESUME)
+                .id()).orElseThrow();
+        assertThat(process(fresh).lines().filter(l -> l.startsWith("Round ")).count())
+                .isEqualTo(before.lines().filter(l -> l.startsWith("Round ")).count() - 1);
+    }
+
+    @Test
+    void theMadeUpDocumentsLoadOnStartupOnlyInTheDemo() {
+        assertThat(context.getBeanNamesForType(com.hireline.app.company.CompanyContext.class)).hasSize(1);
+        assertThat(context.containsBean("demoCompanyDocs")).isFalse(); // tests run without the demo profile
+    }
+
+    private String process(Candidate candidate) {
+        return sources.forCandidate(candidate).stream().filter(s -> s.id().equals("process")).findFirst().orElseThrow().text();
     }
 
     @Test

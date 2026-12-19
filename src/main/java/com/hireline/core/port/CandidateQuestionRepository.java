@@ -9,8 +9,7 @@ public interface CandidateQuestionRepository {
 
     /**
      * Adds a question being answered, unless one is still being answered or the candidate has asked
-     * {@link CandidateQuestion#MAX_QUESTIONS} already (checked in the same statement, so two sends at once cannot
-     * both pass).
+     * {@link CandidateQuestion#MAX_QUESTIONS} already. Two sends at once: only one is saved.
      */
     Optional<CandidateQuestion> add(long candidateId, String question);
 

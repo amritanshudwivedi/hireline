@@ -176,10 +176,12 @@ Rule: core never imports from adapter or Spring. Dependencies point inward.
     (self-service). Add-only; counts toward the limit on changes and shows in the History.
 16. `company_doc` (step 11): kind (COMPANY/DEPARTMENT/TEAM), version, title, body (at most 4000 characters),
     created_at. Global, not per goal. Add-only: replacing one adds a version; the newest of each kind is used.
-    Loaded from made-up samples (resources/company) when empty; the demo seed empties and reloads them.
+    Made-up samples (resources/company) load when empty in the demo profile only (outside it a company starts with
+    none, so made-up facts never reach real candidates); the demo seed empties and reloads them.
 17. `candidate_question` (step 11): candidate_id, question, status (ANSWERING/ANSWERED/FOR_RECRUITER/
     RECRUITER_REPLIED), answer, sources (the ids it cited), reason (why it went to the recruiter), prompt_version,
-    model, created_at, answered_at. At most 20 per candidate, one being answered at a time (checked in the insert).
+    model, created_at, answered_at. At most 20 per candidate; one being answered at a time (a partial unique index,
+    so two sends at once save one).
 
 ## Stages (state machine)
 
@@ -426,7 +428,8 @@ Candidate communication (added; built in this order, one step at a time):
    (InterviewerController).
 11. ✓ Company context and the candidate Q&A (the P1 items below, cut down).
    - Company documents: the company, its sales department and the team the hires join (company_doc; made-up
-     samples for "Medibook Labs", clinic booking software, matching the default role-play). The Company page
+     samples for "Medibook Labs", clinic booking software, matching the default role-play; demo profile only). The
+     Company page
      (sidebar) shows them; "Replace" pastes new text as a new version (plain text, at most 4000 characters,
      refused if it reads like an instruction to an AI). They go as JSON data into intake-turn v2 (do not ask what
      they answer) and draft-role-profile v11 (criteria, the interview scenario and the JD fit the company; a value
@@ -437,10 +440,12 @@ Candidate communication (added; built in this order, one step at a time):
      characters, at most 20. A question that reads like an instruction is refused before any AI call (CandidateInput).
      In the background (rule 5), prompt answer-candidate-question v1 gets the approved sources as JSON data, each with
      an id (company, department, team; job: the approved JD and requirements as on the job page; process: the round
-     plan and code's own limits), and the question as a JSON string. No memory between questions.
+     plan the candidate is pinned to, or the latest approved one before round 1, and code's own limits), and the
+     question as a JSON string. No memory between questions.
    - Nothing about any candidate reaches the AI (no name, resume, stage, score or interview), so it cannot leak them.
-     Code refuses an answer that cites no source or one not given, talks about a result (OutcomeTalk), or runs over
-     1200 characters: retry once, then the question goes to the recruiter. The AI passes salary, benefits, notice
+     Code refuses an answer that cites no source or one not given, states the candidate's own result ("you passed",
+     "you have been shortlisted", "your score is"; narrower than the role-play's OutcomeTalk, since describing the
+     process is the point), or runs over 1200 characters: retry once, then the question goes to the recruiter. The AI passes salary, benefits, notice
      period, joining dates and other policies to the recruiter. Cached on the input (rule 8).
    - The candidate page lists the questions, the passed-on ones first with "N waiting for you" and a line added to
      Next; the recruiter replies by email and presses "I replied by email". A restart while answering answers again.

@@ -4,6 +4,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.hireline.app.llm.InvalidLlmOutputException;
@@ -11,11 +13,10 @@ import com.hireline.app.llm.LenientJson;
 import com.hireline.app.llm.StructuredLlmCall;
 import com.hireline.core.candidate.CandidateQuestion;
 import com.hireline.core.interview.CandidateInput;
-import com.hireline.core.interview.OutcomeTalk;
 
 /**
  * Checks the AI's answer to a candidate's question (design rule 6). An answer must cite at least one of the sources
- * it was given, and only those; it must not talk about anyone's result. Otherwise it is refused (retry once, then
+ * it was given, and only those; it must not state the candidate's own result. Otherwise it is refused (retry once, then
  * the question goes to the recruiter). "Pass to the recruiter" is always a valid answer.
  */
 class AnswerReader implements StructuredLlmCall.OutputReader<AnswerReader.Answer> {
@@ -49,7 +50,7 @@ class AnswerReader implements StructuredLlmCall.OutputReader<AnswerReader.Answer
             throw new InvalidLlmOutputException("The answer is " + text.length() + " characters; at most "
                     + CandidateQuestion.MAX_ANSWER);
         }
-        String found = OutcomeTalk.inReply(text).orElse(null);
+        String found = aboutTheirResult(text);
         if (found != null) {
             throw new InvalidLlmOutputException("The answer talks about a result (\"" + found + "\")");
         }
@@ -63,6 +64,28 @@ class AnswerReader implements StructuredLlmCall.OutputReader<AnswerReader.Answer
             }
         }
         return new Answer(false, text, sources, null);
+    }
+
+    /**
+     * A statement about this candidate's own result. Narrower than the role-play's check (OutcomeTalk): describing
+     * the process ("if it goes well, you move on to the next round") is what the Q&A is for.
+     */
+    static final List<Pattern> RESULT = List.of(
+            Pattern.compile("\\byou('ve| have)? (passed|failed|cleared)\\b"),
+            Pattern.compile("\\b(you('re| are)|you('ve| have) been) (hired|rejected|selected|shortlisted|approved|not selected)\\b"),
+            Pattern.compile("\\byou (scored|got) (a |an )?\\d"),
+            Pattern.compile("\\byour (score|rating|result|results) (is|was|were|are)\\b"),
+            Pattern.compile("\\b(you('re| are)|you('ve| have) been) (moving|moved|going|advanced) (on )?to the next round\\b"));
+
+    static String aboutTheirResult(String text) {
+        String lower = text.toLowerCase(Locale.ROOT);
+        for (Pattern pattern : RESULT) {
+            Matcher m = pattern.matcher(lower);
+            if (m.find()) {
+                return m.group();
+            }
+        }
+        return null;
     }
 
     /** A list of ids, or one id as a string; lower case, no duplicates. */
