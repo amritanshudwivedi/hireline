@@ -6,8 +6,9 @@ Subject: A question for you from {{candidateName}} ({{role}})
 
 Why it came to you (written by the AI): {{reason}}
 
-Please reply to them by email at {{candidateEmail}}, then press "I replied by email" on their page:
+Reply on their page: type it there and we email it to them, and show it on their Q&A page:
 {{candidatePage}}
+(Or reply from your own mail to {{candidateEmail}}, then press "I already replied by email" there.)
 
 This email is internal: do not forward it to the candidate.
 

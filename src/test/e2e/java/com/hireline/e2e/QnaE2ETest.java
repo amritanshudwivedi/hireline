@@ -46,14 +46,28 @@ class QnaE2ETest extends E2eSupport {
             assertThat(page.getByTestId("qa-problems")).containsText("Please ask about the job");
             assertThat(page.getByTestId("qa-question")).hasCount(2);
         });
-        step("the recruiter sees the waiting question and marks it replied", () -> {
+        step("the recruiter sees the waiting question on their page, with a reply box", () -> {
             openCandidate(id);
             assertThat(page.getByTestId("questions-waiting")).containsText("1 waiting for you");
             Locator waiting = page.locator("[data-testid=candidate-question][data-status=FOR_RECRUITER]");
             assertThat(waiting).containsText("salary");
-            waiting.getByTestId("mark-replied").click();
-            assertThat(page.getByTestId("questions-waiting")).hasCount(0);
-            assertThat(page.locator("[data-testid=candidate-question][data-status=RECRUITER_REPLIED]")).hasCount(1);
+            assertThat(waiting.getByTestId("send-reply")).isVisible();
+        });
+        step("on the Questions page the recruiter replies; it moves to Replied", () -> {
+            page.getByTestId("nav-questions").click();
+            assertThat(page.getByTestId("tab-to-reply")).hasClass(java.util.regex.Pattern.compile("active"));
+            Locator row = page.locator("[data-testid=question-row][data-candidate=\"" + id + "\"]");
+            assertThat(row).containsText("salary");
+            row.getByTestId("reply-text").fill("The range is 6 to 8 lakh a year, plus incentives.");
+            row.getByTestId("send-reply").click();
+            assertThat(page.locator("[data-testid=question-row][data-candidate=\"" + id + "\"]")).hasCount(0);
+            page.getByTestId("tab-replied").click();
+            assertThat(page.locator("[data-testid=question-row][data-candidate=\"" + id + "\"]"))
+                    .containsText("6 to 8 lakh");
+        });
+        step("the candidate sees the recruiter's reply on their page", () -> {
+            page.navigate(askLink);
+            assertThat(page.getByTestId("qa-recruiter-reply")).containsText("6 to 8 lakh");
         });
     }
 

@@ -138,7 +138,9 @@ flowchart LR
 8. **Company context and candidate Q&A** (`app/company`, `app/qa`): documents about the company, the sales
    department and the team feed the intake and the profile draft. Candidates ask about the job from a link in their
    emails; the AI answers only from those documents, the job page and the interview process, says which it used,
-   and passes the rest (salary, policies) to the recruiter. It is never given anything about a candidate.
+   and passes the rest (salary, policies) to the recruiter, who is emailed, replies in the app (the Questions page,
+   or the candidate page), and the reply is emailed to the candidate and shown on their page. The AI is never given
+   anything about a candidate.
 
 ## Assumptions
 

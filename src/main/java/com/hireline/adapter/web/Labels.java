@@ -77,6 +77,7 @@ public class Labels {
             case BOOKING_REMINDER -> "Booking reminder";
             case INTERVIEWER_BOOKING -> "To the interviewer: booked";
             case RECRUITER_QUESTION -> "To the recruiter: a question for you";
+            case RECRUITER_REPLY -> "Your reply to their question";
         };
     }
 

@@ -19,11 +19,13 @@ public enum EmailKind {
      * To the recruiter, not the candidate: the AI passed a candidate's question on (step 11). About the candidate, so it
      * sits on their page; not for a stage.
      */
-    RECRUITER_QUESTION;
+    RECRUITER_QUESTION,
+    /** To the candidate: the recruiter's reply, typed in the app, to a question the AI passed on (step 11). */
+    RECRUITER_REPLY;
 
     /** Sent because the candidate entered a stage; only valid while they are still there. */
     public boolean isStageEmail() {
-        return this != THANK_YOU && this != RECRUITER_QUESTION;
+        return this != THANK_YOU && this != RECRUITER_QUESTION && this != RECRUITER_REPLY;
     }
 
     /** Goes to the candidate: only these carry the candidate's private links (Q&A, delete my data). */

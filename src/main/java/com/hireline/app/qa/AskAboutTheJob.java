@@ -35,6 +35,44 @@ public class AskAboutTheJob {
         }
     }
 
+    /** A row of the recruiter's Questions page: the question with who asked it, for which role. */
+    public record Row(CandidateQuestion question, Candidate candidate, String role) {
+    }
+
+    /** The Questions page's tabs, each one status. */
+    public enum Tab {
+        TO_REPLY(CandidateQuestion.Status.FOR_RECRUITER), REPLIED(CandidateQuestion.Status.RECRUITER_REPLIED),
+        AI(CandidateQuestion.Status.ANSWERED);
+
+        public final CandidateQuestion.Status status;
+
+        Tab(CandidateQuestion.Status status) {
+            this.status = status;
+        }
+
+        public String label() {
+            return switch (this) {
+                case TO_REPLY -> "To reply";
+                case REPLIED -> "Replied";
+                case AI -> "Answered by AI";
+            };
+        }
+
+        /** "to-reply", "replied", "ai" in links. */
+        public String key() {
+            return name().toLowerCase(java.util.Locale.ROOT).replace('_', '-');
+        }
+
+        public static Tab of(String param) {
+            for (Tab tab : values()) {
+                if (tab.key().equals(param)) {
+                    return tab;
+                }
+            }
+            return TO_REPLY;
+        }
+    }
+
     /** "From: Team, Interview process" under an answer. */
     public static String sourcesLine(CandidateQuestion question) {
         return question.sources().stream().map(AskAboutTheJob::label).collect(java.util.stream.Collectors.joining(", "));
@@ -98,7 +136,27 @@ public class AskAboutTheJob {
 
     /** The recruiter replied to a passed-on question by email. */
     public boolean markReplied(long candidateId, long questionId) {
-        return questions.recruiterReplied(candidateId, questionId);
+        return questions.recruiterReplied(candidateId, questionId, null);
+    }
+
+    /** Every candidate's questions on one tab, newest first. */
+    public List<Row> rows(Tab tab) {
+        java.util.Map<Long, Candidate> who = new java.util.HashMap<>();
+        java.util.Map<Long, String> roles = new java.util.HashMap<>();
+        return questions.findByStatus(tab.status).stream().flatMap(q -> who
+                .computeIfAbsent(q.candidateId(), id -> candidates.find(id).orElse(null)) instanceof Candidate c
+                ? java.util.stream.Stream.of(new Row(q, c, roles.computeIfAbsent(c.goalId(),
+                        g -> goals.find(g).map(HiringGoal::role).orElse("-"))))
+                : java.util.stream.Stream.empty()).toList();
+    }
+
+    public java.util.Map<Tab, Integer> counts() {
+        var byStatus = questions.countByStatus();
+        var counts = new java.util.EnumMap<Tab, Integer>(Tab.class);
+        for (Tab tab : Tab.values()) {
+            counts.put(tab, byStatus.getOrDefault(tab.status, 0));
+        }
+        return counts;
     }
 
     public List<CandidateQuestion> forCandidate(long candidateId) {

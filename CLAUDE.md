@@ -95,7 +95,7 @@ Rule: core never imports from adapter or Spring. Dependencies point inward.
     cancelled before it goes, and shown on the candidate page. Email text comes from template files we wrote,
     never from the AI. (Two kinds go to someone else: INTERVIEWER_BOOKING to the interviewer, step 10, and
     RECRUITER_QUESTION to the recruiter, step 11; each is about the candidate, so it sits on their page, and has no
-    "delete my data" link.) Locally, Mailpit (Docker Compose) catches every email; nothing reaches a real person
+    "delete my data" link. RECRUITER_REPLY carries the recruiter's own words, typed in the app, inside our template.) Locally, Mailpit (Docker Compose) catches every email; nothing reaches a real person
     unless a real mail provider is configured through environment variables. Every email has a
     "delete my data" link. The outbox is the durable queue: when the mail server is down, the run stops
     and emails wait, retried for about two days (1m … 24h) before FAILED; a refused address fails at once;
@@ -151,7 +151,7 @@ Rule: core never imports from adapter or Spring. Dependencies point inward.
    source (MANUAL; AGENT is kept for an agent action that moves a stage, and none does yet; NULL on older rows)
 8. `llm_cache`: hash of (prompt, version, model, input) → validated answer
 9. `email_message`: candidate_id, kind (THANK_YOU, INTERVIEW_INVITE, NEXT_ROUND, REJECTION, BOOKING_CONFIRMED,
-   BOOKING_REMINDER, INTERVIEWER_BOOKING, RECRUITER_QUESTION), for_stage (the stage
+   BOOKING_REMINDER, INTERVIEWER_BOOKING, RECRUITER_QUESTION, RECRUITER_REPLY), for_stage (the stage
    a stage email was for; NULL for THANK_YOU), to, subject, body, status, send_after, sent_at
 10. `interviewer`: name, role, skills (text), active, email, department, team, access_token (the private link to
     their own page, step 10; unique, from gen_random_uuid). Shared by every goal; seeded with 7 made-up people
@@ -180,7 +180,7 @@ Rule: core never imports from adapter or Spring. Dependencies point inward.
     Made-up samples (resources/company) load when empty in the demo profile only (outside it a company starts with
     none, so made-up facts never reach real candidates); the demo seed empties and reloads them.
 17. `candidate_question` (step 11): candidate_id, question, status (ANSWERING/ANSWERED/FOR_RECRUITER/
-    RECRUITER_REPLIED), answer, sources (the ids it cited), reason (why it went to the recruiter), prompt_version,
+    RECRUITER_REPLIED), answer (the AI's, or the recruiter's reply typed in the app), sources (the ids it cited), reason (why it went to the recruiter), prompt_version,
     model, created_at, answered_at. At most 20 per candidate; one being answered at a time (a partial unique index,
     so two sends at once save one).
 
@@ -462,8 +462,14 @@ Candidate communication (added; built in this order, one step at a time):
      process is the point), or runs over 1200 characters: retry once, then the question goes to the recruiter. The AI passes salary, benefits, notice
      period, joining dates and other policies to the recruiter. Cached on the input (rule 8).
    - The candidate page lists the questions, the passed-on ones first with "N waiting for you" and a line added to
-     Next ("<name> asked something the AI could not answer: reply to them by email, then press …"); the recruiter
-     replies from their own mail and presses "I replied by email". A restart while answering answers again.
+     Next ("<name> asked something the AI could not answer: type your reply under Questions below"). The recruiter
+     types the reply there or on the Questions page (ReplyToQuestion, at most 2000 characters): it is saved on the
+     question (RECRUITER_REPLIED with the answer), shown on the candidate's Q&A page ("From the recruiter") and emailed
+     to them (RECRUITER_REPLY: our template with the recruiter's own words in it, never the AI's; with the Q&A and
+     "delete my data" links), in one transaction, once. Or they reply from their own mail and press "I already replied
+     by email" (no answer saved). A restart while answering answers again.
+   - Questions page (sidebar): every candidate's questions in three tabs: To reply (FOR_RECRUITER, with the reply
+     box), Replied, Answered by AI; each row links to the candidate.
    - A passed-on question also emails the recruiter (RECRUITER_QUESTION, template, outbox, the same redirect rules, so
      it lands where every other email does): the question, the AI's reason (labelled as AI-written), the candidate's
      address and their page. Queued in the same transaction as the move to FOR_RECRUITER, once per question. The
@@ -471,7 +477,7 @@ Candidate communication (added; built in this order, one step at a time):
      account). It sits on the candidate's page, has no "delete my data" or Q&A link, and is not a stage email.
    - Demo seed: the three documents, and two questions from the candidate with an open booking link.
    - Cut: file upload with Tika (paste text), an AI summary of the documents (they are short), per-goal team
-     documents, replying in the app.
+     documents.
    Code: core/company, app/company (CompanyContext), app/qa (AskAboutTheJob, AnswerQuestion, QaSources, AnswerReader),
    adapter/web (CompanyController, QuestionController).
 ✓ UI declutter (after 5c and 6, not a numbered phase): `docs/ui-declutter-plan.md`.
@@ -493,7 +499,7 @@ company context from uploaded docs (done in part in step 11: pasted text, no upl
 restore a booking on undo (step 8): a reject frees the candidate's booked slot, and an undo does not bring it back,
 so after a mistaken reject someone else may take the time the candidate still holds a confirmation for. Undo should
 restore the booking if the slot is still ahead and free, else warn the recruiter to contact the candidate.
-Candidate Q&A bot: done in step 11. Left: the recruiter replying in the app, and per-goal team documents.
+Candidate Q&A bot: done in step 11 (with the recruiter replying in the app). Left: per-goal team documents.
 Interviewer scorecards: a short per-skill scorecard on the interviewer's page (step 10 has the verdict, notes
 and transcript).
 LLM provider fallback: a FallbackLlmClient wraps two LlmClients; on a timeout, an error or invalid JSON after the one

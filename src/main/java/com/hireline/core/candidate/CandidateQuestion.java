@@ -15,6 +15,8 @@ public record CandidateQuestion(long id, long candidateId, String question, Stat
     /** Per candidate: enough for real questions, not a free chatbot. */
     public static final int MAX_QUESTIONS = 20;
     public static final int MAX_ANSWER = 1200;
+    /** The recruiter's own reply, typed on the candidate page or the Questions page. */
+    public static final int MAX_RECRUITER_REPLY = 2000;
 
     public enum Status {
         /** The AI is writing the answer (in the background). */
@@ -22,7 +24,10 @@ public record CandidateQuestion(long id, long candidateId, String question, Stat
         ANSWERED,
         /** The sources do not answer it (salary, policy, …): the recruiter replies by email. */
         FOR_RECRUITER,
-        /** The recruiter marked it as replied to. */
+        /**
+         * The recruiter replied: typed in the app (the answer is saved and emailed to the candidate), or from their own
+         * mail and marked replied (no answer saved).
+         */
         RECRUITER_REPLIED
     }
 

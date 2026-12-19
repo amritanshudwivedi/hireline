@@ -103,7 +103,7 @@ class CandidateQnaFlowTest {
         // The recruiter sees it first, with a Next line, and marks it replied once they have emailed the candidate.
         String page = http.getForObject("/candidates/" + candidate.id(), String.class);
         assertThat(page).contains("data-testid=\"questions-waiting\"").contains("1 waiting for you")
-                .contains(candidate.name() + " asked something the AI could not answer: reply to them by email")
+                .contains(candidate.name() + " asked something the AI could not answer: type your reply")
                 .contains("To the recruiter: a question for you")
                 .contains("/ask/" + token);
         http.postForEntity("/candidates/" + candidate.id() + "/questions/" + passed.id() + "/replied", null, String.class);
@@ -184,6 +184,63 @@ class CandidateQnaFlowTest {
 
     private String process(Candidate candidate) {
         return sources.forCandidate(candidate).stream().filter(s -> s.id().equals("process")).findFirst().orElseThrow().text();
+    }
+
+    /**
+     * The recruiter replies in the app: the candidate gets it by email (with their own links, as every email to them)
+     * and on their Q&A page; the Questions page moves it from To reply to Replied. Sent once.
+     */
+    @Test
+    void theRecruiterRepliesInTheAppAndTheCandidateGetsItByEmailAndOnTheirPage() {
+        Candidate candidate = candidate("qa.reply@example.com");
+        String token = candidate.accessToken();
+        ask(token, "What is the salary for this role?");
+        CandidateQuestion passed = awaitDone(candidate.id(), 0);
+        assertThat(passed.status()).isEqualTo(CandidateQuestion.Status.FOR_RECRUITER);
+
+        String toReply = http.getForObject("/questions", String.class);
+        assertThat(toReply).contains("data-question=\"" + passed.id() + "\"").contains("Why it came to you (AI-written)")
+                .contains("data-testid=\"send-reply\"");
+        assertThat(http.getForObject("/questions?tab=ai", String.class)).doesNotContain("data-question=\"" + passed.id() + "\"");
+
+        // An empty reply is refused and nothing changes.
+        reply(candidate.id(), passed.id(), "   ");
+        assertThat(questions.find(passed.id()).orElseThrow().status()).isEqualTo(CandidateQuestion.Status.FOR_RECRUITER);
+
+        reply(candidate.id(), passed.id(), "The range is 6 to 8 lakh a year,\nplus incentives.");
+        CandidateQuestion replied = questions.find(passed.id()).orElseThrow();
+        assertThat(replied.status()).isEqualTo(CandidateQuestion.Status.RECRUITER_REPLIED);
+        assertThat(replied.answer()).isEqualTo("The range is 6 to 8 lakh a year,\nplus incentives.");
+        assertThat(replied.answeredAt()).isNotNull();
+        assertThat(outbox.findByCandidate(candidate.id())).filteredOn(e -> e.kind() == EmailKind.RECRUITER_REPLY)
+                .singleElement().satisfies(e -> {
+                    assertThat(e.toAddress()).isEqualTo("qa.reply@example.com");
+                    assertThat(e.body()).contains("\"What is the salary for this role?\"").contains("6 to 8 lakh")
+                            .contains("/ask/" + token).contains("/privacy/" + token);
+                });
+        assertThat(http.getForObject("/ask/" + token, String.class)).contains("From the recruiter:").contains("6 to 8 lakh");
+        assertThat(http.getForObject("/questions?tab=replied", String.class)).contains("data-question=\"" + passed.id() + "\"")
+                .contains("Your reply, emailed");
+        assertThat(http.getForObject("/questions", String.class)).doesNotContain("data-question=\"" + passed.id() + "\"");
+        assertThat(http.getForObject("/candidates/" + candidate.id(), String.class)).contains("data-testid=\"recruiter-reply\"")
+                .doesNotContain("waiting for you");
+
+        // A second send (back button, another tab) sends nothing.
+        reply(candidate.id(), passed.id(), "Sent twice?");
+        assertThat(outbox.findByCandidate(candidate.id())).filteredOn(e -> e.kind() == EmailKind.RECRUITER_REPLY).hasSize(1);
+        assertThat(questions.find(passed.id()).orElseThrow().answer()).contains("6 to 8 lakh");
+        // Answered by AI lists what the AI answered.
+        ask(token, "What does a normal day look like in this team?");
+        CandidateQuestion byAi = awaitDone(candidate.id(), 1);
+        assertThat(http.getForObject("/questions?tab=ai", String.class)).contains("data-question=\"" + byAi.id() + "\"")
+                .contains("AI-written answer");
+    }
+
+    private void reply(long candidateId, long questionId, String text) {
+        var form = new LinkedMultiValueMap<String, String>();
+        form.add("reply", text);
+        form.add("back", "questions");
+        http.postForEntity("/candidates/" + candidateId + "/questions/" + questionId + "/reply", form, String.class);
     }
 
     /** Found in review: a failing email must not leave the question "being answered" for good. */

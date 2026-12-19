@@ -86,12 +86,30 @@ class JdbcCandidateQuestionRepository implements CandidateQuestionRepository {
     }
 
     @Override
-    public boolean recruiterReplied(long candidateId, long id) {
+    public boolean recruiterReplied(long candidateId, long id, String answer) {
         return jdbc.sql("""
-                UPDATE candidate_question SET status = 'RECRUITER_REPLIED'
+                UPDATE candidate_question SET status = 'RECRUITER_REPLIED', answer = :answer, answered_at = now()
                 WHERE id = :id AND candidate_id = :candidateId AND status = 'FOR_RECRUITER'
                 """)
-                .param("id", id).param("candidateId", candidateId).update() == 1;
+                .param("id", id).param("candidateId", candidateId).param("answer", answer).update() == 1;
+    }
+
+    @Override
+    public List<CandidateQuestion> findByStatus(CandidateQuestion.Status status) {
+        return jdbc.sql("SELECT * FROM candidate_question WHERE status = :status ORDER BY coalesce(answered_at, created_at) DESC, id DESC LIMIT 200")
+                .param("status", status.name()).query(this::map).list();
+    }
+
+    @Override
+    public java.util.Map<CandidateQuestion.Status, Integer> countByStatus() {
+        var counts = new java.util.EnumMap<CandidateQuestion.Status, Integer>(CandidateQuestion.Status.class);
+        for (CandidateQuestion.Status s : CandidateQuestion.Status.values()) {
+            counts.put(s, 0);
+        }
+        jdbc.sql("SELECT status, count(*) AS n FROM candidate_question GROUP BY status")
+                .query((rs, row) -> counts.put(CandidateQuestion.Status.valueOf(rs.getString("status")), rs.getInt("n")))
+                .list();
+        return counts;
     }
 
     private CandidateQuestion map(ResultSet rs, int row) throws SQLException {
