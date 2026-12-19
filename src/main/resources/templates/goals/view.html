@@ -381,7 +381,9 @@
                     <b th:text="${card.name()}">Name</b>
                     <span class="muted" th:text="${card.score() != null} ? ${#numbers.formatDecimal(card.score(), 1, 1)} : 'not read yet'">78.8</span>
                     <span th:if="${card.score() != null and !card.mustHavesMet()}" class="problems" title="Missing a must-have">✗</span>
-                    <span th:if="${card.verdict() != null}" class="badge"
+                    <span th:if="${card.roundStatus() != null}" class="badge" data-testid="card-round-status"
+                          th:text="${card.roundStatus()}">awaiting feedback</span>
+                    <span th:if="${card.verdict() != null and card.roundStatus() == null}" class="badge"
                           th:classappend="${card.verdict().name() == 'ADVANCE'} ? 'approved' : (${card.verdict().name() == 'REJECT'} ? 'failed' : 'pending')"
                           th:text="${card.verdict()}">ADVANCE</span>
                 </a>

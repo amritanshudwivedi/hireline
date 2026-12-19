@@ -60,6 +60,18 @@ class JdbcBookingRepository implements BookingRepository {
     }
 
     @Override
+    public java.util.Map<Long, Booking> latestByGoal(long goalId) {
+        java.util.Map<Long, Booking> latest = new java.util.HashMap<>();
+        jdbc.sql("""
+                SELECT DISTINCT ON (b.candidate_id) b.* FROM interview_booking b
+                JOIN candidate c ON c.id = b.candidate_id WHERE c.goal_id = :goalId
+                ORDER BY b.candidate_id, b.created_at DESC, b.id DESC
+                """).param("goalId", goalId).query(this::map).list()
+                .forEach(b -> latest.put(b.candidateId(), b));
+        return latest;
+    }
+
+    @Override
     public Set<Instant> bookedStarts(long interviewerId) {
         return new HashSet<>(jdbc.sql("""
                 SELECT slot_start FROM interview_booking WHERE interviewer_id = :id AND status = 'BOOKED'

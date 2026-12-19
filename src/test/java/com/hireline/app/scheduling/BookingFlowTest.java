@@ -22,11 +22,13 @@ import org.springframework.util.LinkedMultiValueMap;
 import com.hireline.HireLineIntegrationTest;
 import com.hireline.app.InvalidInputException;
 import com.hireline.app.candidate.MoveStage;
+import com.hireline.app.candidate.SaveRoundFeedback;
 import com.hireline.app.email.RetryEmail;
 import com.hireline.app.goal.CreateGoal;
 import com.hireline.app.goal.ReviewRoleProfile;
 import com.hireline.app.interview.InviteToInterview;
 import com.hireline.core.candidate.Actor;
+import com.hireline.core.candidate.RoundFeedback;
 import com.hireline.core.candidate.Stage;
 import com.hireline.core.candidate.StageEvent;
 import com.hireline.core.email.EmailKind;
@@ -38,6 +40,7 @@ import com.hireline.core.port.CandidateRepository;
 import com.hireline.core.port.EmailOutbox;
 import com.hireline.core.port.GoalRepository;
 import com.hireline.core.port.InterviewerRepository;
+import com.hireline.core.port.RoundFeedbackRepository;
 import com.hireline.core.port.StageEventRepository;
 import com.hireline.core.scheduling.Booking;
 import com.hireline.core.scheduling.Slot;
@@ -65,6 +68,8 @@ class BookingFlowTest {
     @Autowired RetryEmail retryEmail;
     @Autowired TestRestTemplate http;
     @Autowired JdbcClient jdbc;
+    @Autowired SaveRoundFeedback saveFeedback;
+    @Autowired RoundFeedbackRepository roundFeedback;
 
     @Test
     void theNextRoundEmailHasTheBookingLinkAndBookingSendsAConfirmation() {
@@ -218,6 +223,77 @@ class BookingFlowTest {
 
         assertThatThrownBy(() -> retryEmail.retry(id, nextRound.id()))
                 .isInstanceOf(InvalidInputException.class).hasMessageContaining("booking link is no longer open");
+    }
+
+    /** Sending a time again on a booked link (back button, double click) shows the booking, not an error. */
+    @Test
+    void submittingATimeAgainShowsTheBooking() {
+        long id = inRoundTwo("book.twice@example.com", "Arjun Bhatia");
+        Booking link = latest(id);
+        List<Slot> free = bookInterview.open(link.token()).orElseThrow().free();
+        bookInterview.book(link.token(), free.getFirst().start());
+
+        var form = new LinkedMultiValueMap<String, String>();
+        form.add("slot", free.get(1).start().toString());
+        // The client follows the redirect back to the booking page.
+        assertThat(http.postForObject("/book/" + link.token(), form, String.class))
+                .contains("data-testid=\"booked\"").contains("You're booked").contains("with\n        <span>Arjun Bhatia</span>")
+                .doesNotContain("already booked");
+        assertThat(latest(id).slot()).isEqualTo(free.getFirst());
+    }
+
+    /** Feedback is saved without a move; the status follows it, and a move needs no feedback text. */
+    @Test
+    void feedbackIsSavedOnItsOwnAndTheRoundStatusFollowsIt() {
+        long id = inRoundTwo("feedback.flow@example.com", "Kavya Menon");
+        jdbc.sql("UPDATE candidate SET ai_facts_status = 'DONE' WHERE id = :id").param("id", id).update();
+        assertThat(http.getForObject("/candidates/" + id, String.class))
+                .contains("data-status=\"WAITING_TO_BOOK\"")
+                .contains("Round 2: waiting for the candidate to book a time with Kavya Menon")
+                .contains("Notes on this decision (optional, internal)").doesNotContain("Round notes");
+
+        // The booked hour has passed: waiting for feedback.
+        Slot slot = bookInterview.open(latest(id).token()).orElseThrow().free().getFirst();
+        bookInterview.book(latest(id).token(), slot.start());
+        jdbc.sql("UPDATE interview_booking SET slot_start = now() - interval '3 hours', slot_end = now() - interval '2 hours' WHERE id = :id")
+                .param("id", latest(id).id()).update();
+        assertThat(http.getForObject("/candidates/" + id, String.class))
+                .contains("data-status=\"WAITING_FOR_FEEDBACK\"").contains("Round 2: waiting for feedback from Kavya Menon")
+                .contains("Next: save the feedback from Kavya Menon on Round 2, then decide.");
+
+        assertThatThrownBy(() -> saveFeedback.save(id, Stage.ROUND_2, "  "))
+                .isInstanceOf(InvalidInputException.class).hasMessageContaining("Write the interviewer");
+        assertThatThrownBy(() -> saveFeedback.save(id, Stage.ROUND_3, "Good"))
+                .isInstanceOf(InvalidInputException.class).hasMessageContaining("has moved");
+
+        var form = new LinkedMultiValueMap<String, String>();
+        form.add("round", "ROUND_2");
+        form.add("feedback", "Strong discovery, weak on pricing.");
+        http.postForEntity("/candidates/" + id + "/feedback", form, String.class);
+        RoundFeedback saved = roundFeedback.findByCandidate(id).getFirst();
+        assertThat(saved.forStage()).isEqualTo(Stage.ROUND_2);
+        assertThat(saved.interviewerId()).isEqualTo(interviewer("Kavya Menon"));
+        assertThat(candidates.find(id).orElseThrow().stage()).isEqualTo(Stage.ROUND_2);
+        String page = http.getForObject("/candidates/" + id, String.class);
+        assertThat(page).contains("data-status=\"FEEDBACK_IN\"").contains("Round 2: feedback in, ready to decide")
+                .contains("Strong discovery, weak on pricing.").contains("data-testid=\"history-feedback\"");
+
+        // Feedback is internal: no email carries it.
+        assertThat(outbox.findByCandidate(id)).noneMatch(e -> e.body().contains("weak on pricing"));
+        assertThat(http.getForObject("/goals/" + candidates.find(id).orElseThrow().goalId(), String.class))
+                .contains("data-testid=\"card-round-status\">feedback in<");
+
+        // A reject undone back into the round starts it again: the old visit's feedback does not count.
+        moveStage.move(id, Stage.ROUND_2, Stage.REJECTED, "Not a fit", null);
+        moveStage.move(id, Stage.REJECTED, Stage.ROUND_2, "Rejected by mistake", interviewer("Arjun Bhatia"));
+        assertThat(http.getForObject("/candidates/" + id, String.class))
+                .contains("data-status=\"WAITING_TO_BOOK\"").contains("book a time with Arjun Bhatia")
+                .doesNotContain("data-testid=\"round-feedback\"");
+        assertThat(http.getForObject("/goals/" + candidates.find(id).orElseThrow().goalId(), String.class))
+                .contains("data-testid=\"card-round-status\">to book<");
+
+        moveStage.move(id, Stage.ROUND_2, Stage.ROUND_3, null, interviewer("Rohan Kapoor"));
+        assertThat(http.getForObject("/candidates/" + id, String.class)).contains("data-status=\"WAITING_TO_BOOK\"");
     }
 
     private boolean tryBook(String token, Slot slot) {

@@ -26,8 +26,8 @@
     </ul>
 
     <p th:if="${b.status().name() == 'BOOKED'}" class="ok" data-testid="booked">
-        ✓ Booked for <strong th:text="${booked}">Tue 23 Dec 2026, 11:00 IST</strong>.
-        A confirmation is on its way by email.</p>
+        ✓ You're booked: <strong th:text="${booked}">Tue 23 Dec 2026, 11:00 IST</strong>, with
+        <span th:text="${view.interviewer().name()}">Kavya Menon</span>. A confirmation is on its way by email.</p>
 
     <p th:if="${!view.bookable() and view.why() != null}" data-testid="booking-closed" th:text="${view.why()}">
         This link is no longer active.</p>

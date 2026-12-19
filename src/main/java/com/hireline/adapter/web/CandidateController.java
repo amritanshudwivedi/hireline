@@ -8,6 +8,7 @@ import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Controller;
@@ -22,6 +23,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import com.hireline.app.InvalidInputException;
 import com.hireline.app.candidate.MoveStage;
+import com.hireline.app.candidate.SaveRoundFeedback;
 import com.hireline.app.candidate.RetryScreening;
 import com.hireline.app.candidate.UploadResumes;
 import com.hireline.app.email.RetryEmail;
@@ -31,7 +33,10 @@ import com.hireline.app.scheduling.BookingLinks;
 import com.hireline.core.profile.RoundPlan;
 import com.hireline.core.scoring.ResumeScore;
 import com.hireline.core.port.InterviewRepository;
+import com.hireline.core.port.InterviewerRepository;
+import com.hireline.core.port.RoundFeedbackRepository;
 import com.hireline.core.candidate.Candidate;
+import com.hireline.core.candidate.RoundFeedback;
 import com.hireline.core.candidate.Stage;
 import com.hireline.core.candidate.StageEvent;
 import com.hireline.core.port.CandidateRepository;
@@ -61,14 +66,21 @@ class CandidateController {
     private final MoveStage moveStage;
     private final BookingLinks bookingLinks;
     private final Labels labels;
+    private final SaveRoundFeedback saveFeedback;
+    private final RoundFeedbackRepository roundFeedback;
+    private final InterviewerRepository interviewers;
 
     CandidateController(UploadResumes uploadResumes, GoalRepository goals, CandidateRepository candidates,
                         ResumeFactRepository facts, ResumeScoreRepository scores, RoleProfileRepository profiles,
                         EmailOutbox emails, RetryEmail retryEmail, RetryScreening retryScreening,
                         InviteToInterview inviteToInterview, RetryInterviewScoring retryInterviewScoring,
                         InterviewRepository interviews, MoveStage moveStage, BookingLinks bookingLinks,
-                        Labels labels) {
+                        Labels labels, SaveRoundFeedback saveFeedback, RoundFeedbackRepository roundFeedback,
+                        InterviewerRepository interviewers) {
         this.labels = labels;
+        this.saveFeedback = saveFeedback;
+        this.roundFeedback = roundFeedback;
+        this.interviewers = interviewers;
         this.moveStage = moveStage;
         this.bookingLinks = bookingLinks;
         this.inviteToInterview = inviteToInterview;
@@ -103,6 +115,18 @@ class CandidateController {
                 Model model) {
         try {
             moveStage.move(id, from, to, reason, interviewerId);
+            return "redirect:/candidates/" + id + "#stage";
+        } catch (InvalidInputException e) {
+            return render(id, model, e.problems());
+        }
+    }
+
+    /** The interviewer's feedback on the human round the candidate is in: saved without a move. */
+    @PostMapping("/candidates/{id}/feedback")
+    String saveFeedback(@PathVariable long id, @RequestParam Stage round, @RequestParam(required = false) String feedback,
+                        Model model) {
+        try {
+            saveFeedback.save(id, round, feedback);
             return "redirect:/candidates/" + id + "#stage";
         } catch (InvalidInputException e) {
             return render(id, model, e.problems());
@@ -175,19 +199,26 @@ class CandidateController {
         return render(id, model, List.of());
     }
 
-    /** A line of the History table: a stage move, or a booking (not a move, so not in stage_event). */
-    record HistoryRow(Instant at, StageEvent.Logged move, String booking) {
+    /**
+     * A line of the History table: a stage move, or a booking or interviewer feedback (neither is a move, so not in
+     * stage_event). {@code kind} names the line for tests: history-row, history-booking or history-feedback.
+     */
+    record HistoryRow(Instant at, StageEvent.Logged move, String booking, String kind) {
 
         public LocalDateTime localTime() {
             return LocalDateTime.ofInstant(at, ZoneId.systemDefault());
         }
     }
 
-    /** Moves and bookings in time order. */
-    static List<HistoryRow> history(List<StageEvent.Logged> moves, List<BookingLinks.HistoryEntry> bookings) {
+    /** Moves, bookings and interviewer feedback in time order. */
+    static List<HistoryRow> history(List<StageEvent.Logged> moves, List<BookingLinks.HistoryEntry> bookings,
+                                    List<RoundFeedback> feedback, java.util.function.LongFunction<String> interviewerName) {
         List<HistoryRow> rows = new ArrayList<>();
-        moves.forEach(m -> rows.add(new HistoryRow(m.at(), m, null)));
-        bookings.forEach(b -> rows.add(new HistoryRow(b.at(), null, b.text())));
+        moves.forEach(m -> rows.add(new HistoryRow(m.at(), m, null, "history-row")));
+        bookings.forEach(b -> rows.add(new HistoryRow(b.at(), null, b.text(), "history-booking")));
+        feedback.forEach(f -> rows.add(new HistoryRow(f.createdAt(), null, "Interviewer feedback from Round "
+                + f.forStage().roundNumber() + (f.interviewerId() == null ? "" : " (" + interviewerName.apply(f.interviewerId()) + ")")
+                + ", entered by the recruiter: " + f.feedback(), "history-feedback")));
         rows.sort(Comparator.comparing(HistoryRow::at));
         return rows;
     }
@@ -210,7 +241,31 @@ class CandidateController {
         model.addAttribute("stages", stages);
         var bookings = bookingLinks.forCandidate(id);
         model.addAttribute("bookings", bookings);
-        model.addAttribute("history", history(stages.history(), bookingLinks.history(id)));
+        List<RoundFeedback> feedback = roundFeedback.findByCandidate(id);
+        model.addAttribute("history", history(stages.history(), bookingLinks.history(id), feedback,
+                interviewerId -> interviewers.find(interviewerId).map(i -> i.name()).orElse("interviewer " + interviewerId)));
+        // Feedback for this visit to the round they are in (saved since they last entered it, so an undo back
+        // into the round starts again), newest first; and where they are inside that round.
+        Instant entered = stages.history().stream().filter(logged -> logged.event().to() == candidate.stage())
+                .reduce((first, second) -> second).map(StageEvent.Logged::at).orElse(Instant.MIN);
+        List<RoundFeedback> thisRound = feedback.stream()
+                .filter(f -> f.forStage() == candidate.stage() && f.createdAt().isAfter(entered)).toList();
+        model.addAttribute("roundFeedback", thisRound);
+        String assigned = stages.history().stream()
+                .filter(logged -> logged.event().to() == candidate.stage() && logged.interviewerName() != null)
+                .reduce((first, second) -> second).map(StageEvent.Logged::interviewerName).orElse(null);
+        CandidatePage.InRound inRound = CandidatePage.inRound(candidate.stage(), bookings.isEmpty() ? null : bookings.getFirst(),
+                !thisRound.isEmpty(), assigned, Instant.now());
+        model.addAttribute("inRound", inRound);
+        // Per human round the candidate can move into: an interviewer whose role fits it, picked by default.
+        Map<Stage, Long> suggested = new java.util.EnumMap<>(Stage.class);
+        stages.moves().stream().filter(m -> m.round() != null).forEach(m -> {
+            Long pick = CandidatePage.suggestedInterviewer(m.round(), stages.interviewers());
+            if (pick != null) {
+                suggested.put(m.to(), pick);
+            }
+        });
+        model.addAttribute("suggestedInterviewers", suggested);
         model.addAttribute("stageProblems", stageProblems);
         // Plain words (docs/ui-declutter-plan.md): the plan names the rounds; the Next line and timeline.
         RoundPlan plan = stages.plan() == null ? null : stages.plan().plan();
@@ -218,7 +273,7 @@ class CandidateController {
         model.addAttribute("plan", plan);
         model.addAttribute("next", CandidatePage.next(candidate, score,
                 candidateInterviews.isEmpty() ? null : candidateInterviews.getFirst(), stages,
-                bookings.isEmpty() ? null : bookings.getFirst(), plan, labels));
+                inRound, plan, labels));
         model.addAttribute("timeline", CandidatePage.timeline(candidate.stage(), plan, stages.history(), labels));
         return "candidates/view";
     }

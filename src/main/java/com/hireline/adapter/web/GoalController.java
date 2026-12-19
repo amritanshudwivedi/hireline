@@ -1,6 +1,7 @@
 package com.hireline.adapter.web;
 
 import java.time.LocalDate;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.LinkedHashSet;
@@ -38,10 +39,14 @@ import com.hireline.core.interview.Decision;
 import com.hireline.core.interview.InterviewStage;
 import com.hireline.core.port.CandidateRepository;
 import com.hireline.core.port.GoalRepository;
+import com.hireline.core.port.BookingRepository;
 import com.hireline.core.port.InterviewRepository;
+import com.hireline.core.port.RoundFeedbackRepository;
 import com.hireline.core.port.RoleProfileRepository;
 import com.hireline.core.profile.RoleProfile;
 import com.hireline.core.profile.RoundPlan;
+import com.hireline.core.scheduling.Booking;
+import com.hireline.core.scheduling.RoundStatus;
 import com.hireline.core.scoring.RankedCandidate;
 
 /**
@@ -65,11 +70,16 @@ class GoalController {
     private final CandidateRepository candidates;
     private final Labels labels;
     private final InterviewRepository interviews;
+    private final BookingRepository bookings;
+    private final RoundFeedbackRepository roundFeedback;
 
     GoalController(CreateGoal createGoal, ReviewRoleProfile review, RedraftRoleProfile redraft,
                    ManageApplications applications, RetryDraft retryDraft, GoalRepository goals,
                    RoleProfileRepository profiles, CandidateRepository candidates, RoundPlans roundPlans,
-                   InterviewSpecs specs, Labels labels, InterviewRepository interviews) {
+                   InterviewSpecs specs, Labels labels, InterviewRepository interviews,
+                   BookingRepository bookings, RoundFeedbackRepository roundFeedback) {
+        this.bookings = bookings;
+        this.roundFeedback = roundFeedback;
         this.labels = labels;
         this.interviews = interviews;
         this.specs = specs;
@@ -282,7 +292,7 @@ class GoalController {
     }
 
     /** A card on the candidate board: links to the candidate page; no moves here (they need reasons). */
-    record Card(long id, String name, Double score, boolean mustHavesMet, Decision verdict) {
+    record Card(long id, String name, Double score, boolean mustHavesMet, Decision verdict, String roundStatus) {
     }
 
     /** A board column: one stage along the plan, its label and its cards in ranked order. */
@@ -301,16 +311,25 @@ class GoalController {
             return;
         }
         Map<Long, Decision> verdicts = interviews.latestDecisions(goalId);
+        Map<Long, Booking> latestBookings = bookings.latestByGoal(goalId);
+        Set<Long> withFeedback = roundFeedback.feedbackInCurrentRound(goalId);
+        Instant now = Instant.now();
         Map<Stage, List<Card>> byStage = new EnumMap<>(Stage.class);
         for (RankedCandidate r : candidates.findRanked(goalId, approved.version(), Integer.MAX_VALUE, 0)) {
             Candidate c = r.candidate();
             byStage.computeIfAbsent(c.stage(), stage -> new ArrayList<>()).add(new Card(c.id(), c.name(),
                     r.score() == null ? null : r.score().score(), r.score() != null && r.score().mustHavesMet(),
-                    verdicts.get(c.id())));
+                    verdicts.get(c.id()), roundBadge(c, latestBookings.get(c.id()), withFeedback, now)));
         }
         model.addAttribute("board", counts.stream()
                 .map(count -> new Column(count.stage(), count.label(), byStage.getOrDefault(count.stage(), List.of())))
                 .toList());
+    }
+
+    private static String roundBadge(Candidate c, Booking booking, Set<Long> withFeedback, Instant now) {
+        RoundStatus status = RoundStatus.of(c.stage(), booking,
+                withFeedback.contains(c.id()), now);
+        return status == null ? null : CandidatePage.badge(status);
     }
 
     /** One stage's head count on the goal page: "Round 2: Deal review 3". */

@@ -22,6 +22,9 @@ public interface BookingRepository {
     /** Newest first. */
     List<Booking> findByCandidate(long candidateId);
 
+    /** For a goal's board: each candidate's newest booking. */
+    java.util.Map<Long, Booking> latestByGoal(long goalId);
+
     /** Start times of this interviewer's BOOKED slots. */
     Set<Instant> bookedStarts(long interviewerId);
 
