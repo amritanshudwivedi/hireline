@@ -51,7 +51,7 @@ class RedraftFlowTest {
         assertThat(after.version()).isEqualTo(1);
         assertThat(after.isApproved()).isFalse();
         assertThat(after.criteria()).hasSize(6);         // the fake's answer replaced the recruiter's 2 rows
-        assertThat(after.promptVersion()).isEqualTo("v9");
+        assertThat(after.promptVersion()).isEqualTo("v10");
         assertThat(goals.find(id).orElseThrow().recruiterAssumptions())
                 .containsExactly("Account Executives, not SDRs", "Hindi is a must"); // trimmed, blanks and repeats dropped
         assertThat(goals.find(id).orElseThrow().aiDraftAssumptions()).isNotEmpty();

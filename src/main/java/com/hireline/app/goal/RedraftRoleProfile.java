@@ -52,6 +52,30 @@ public class RedraftRoleProfile {
         drafter.draftInBackground(goalId);
     }
 
+    /**
+     * "Tell the AI what to change": the manager's request goes last, after their earlier corrections, so it wins.
+     * Save the form first: the AI gets the draft as saved, with the manager's edits, and keeps what it does not change.
+     * The AI's unconfirmed assumptions are not sent as corrections: the AI states them again if still needed.
+     */
+    public void change(long goalId, String instruction) {
+        checkInstruction(instruction);
+        HiringGoal goal = goals.find(goalId).orElseThrow(() -> new InvalidInputException("No goal " + goalId));
+        List<String> lines = new ArrayList<>(goal.recruiterAssumptions());
+        lines.remove(instruction.strip());
+        lines.add(instruction.strip());
+        redraft(goalId, lines);
+    }
+
+    /** Before anything is saved, so a bad request changes nothing. */
+    public static void checkInstruction(String instruction) {
+        if (instruction == null || instruction.isBlank()) {
+            throw new InvalidInputException("Write what the AI should change, e.g. \"make it more senior\".");
+        }
+        if (instruction.strip().length() > MAX_LINE_LENGTH) {
+            throw new InvalidInputException("Keep the request under " + MAX_LINE_LENGTH + " characters.");
+        }
+    }
+
     private static void check(List<String> lines) {
         List<String> problems = new ArrayList<>();
         if (lines.isEmpty()) {
