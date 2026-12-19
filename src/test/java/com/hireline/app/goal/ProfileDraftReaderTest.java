@@ -193,7 +193,8 @@ class ProfileDraftReaderTest {
         // Code takes such a criterion out of an AI draft (must-have or not) and says so; it never fails the draft.
         String english = "\"criteria\": [{\"name\": \"B2B sales\", \"importance\": \"MUST\", \"weight\": 8},"
                 + " {\"name\": \"Clear spoken and written English\", \"importance\": \"MUST\", \"weight\": 7},"
-                + " {\"name\": \"Fluent Hindi\", \"importance\": \"NICE\", \"weight\": 4}],"
+                + " {\"name\": \"Fluent Hindi\", \"importance\": \"NICE\", \"weight\": 4},"
+                + " {\"name\": \"Excellent communication skills\", \"importance\": \"MUST\", \"weight\": 6}],"
                 + " \"assumptions\": [\"Seniority not given, so mid-level.\","
                 + " \"Fluent Hindi is included as a resume criterion because the recruiter asked for it.\"]";
         AiProfileDraft moved = reader.read(json.readTree(withPlan("{\"role\": \"SDR\", \"target_hires\": 1, " + english + "}")));
@@ -201,11 +202,14 @@ class ProfileDraftReaderTest {
         assertThat(moved.assumptions()).containsExactly(
                 "Seniority not given, so mid-level.", // the AI's line about Fluent Hindi is replaced by code's
                 "'Clear spoken and written English' is not a resume criterion: a CV cannot show it, so the AI interview's communication skill checks it instead.",
-                "'Fluent Hindi' is not a resume criterion: a CV cannot show it, so the AI interview's communication skill checks it instead.");
+                "'Fluent Hindi' is not a resume criterion: a CV cannot show it, so the AI interview's communication skill checks it instead.",
+                // Not only languages: a generic soft-skill must-have is moved the same way.
+                "'Excellent communication skills' is not a resume criterion: a CV cannot show it, so the AI interview's communication skill checks it instead.");
         // ... and the interview really listens for them.
         assertThat(moved.profile().interviewSpec().skills()).filteredOn(skill -> skill.name().equals("Communication"))
                 .singleElement().extracting(Skill::description).isEqualTo(
-                        "Listens and speaks clearly. Also listens for: Clear spoken and written English; Fluent Hindi.");
+                        "Listens and speaks clearly. Also listens for: Clear spoken and written English; Fluent Hindi;"
+                                + " Excellent communication skills.");
 
         // Code review: the AI tied a skill to the criterion code removes. It becomes interview-only, not a failure.
         String tied = SPEC.replace("\"from_criterion\": \"b2b SALES\"", "\"from_criterion\": \"Fluent Hindi\"");
