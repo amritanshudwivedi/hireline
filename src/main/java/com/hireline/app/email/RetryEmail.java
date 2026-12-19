@@ -78,7 +78,8 @@ public class RetryEmail {
                     .map(state -> state == Booking.State.OPEN).orElse(false)) {
                 throw new InvalidInputException("Not sent again: its booking link is booked, closed or expired.");
             }
-            if (email.kind() == EmailKind.BOOKING_CONFIRMED && !latestBooking(candidateId, stillIn)
+            if ((email.kind() == EmailKind.BOOKING_CONFIRMED || email.kind() == EmailKind.INTERVIEWER_BOOKING)
+                    && !latestBooking(candidateId, stillIn)
                     .map(state -> state == Booking.State.BOOKED).orElse(false)) {
                 throw new InvalidInputException("Not sent again: that booking no longer stands.");
             }

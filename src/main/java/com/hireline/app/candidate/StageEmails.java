@@ -44,7 +44,7 @@ public class StageEmails {
 
     /** Every move cancels these when unsent, the invite included (a re-sent invite must not reach someone rejected). */
     static final List<EmailKind> STAGE_KINDS = List.of(EmailKind.INTERVIEW_INVITE, EmailKind.NEXT_ROUND, EmailKind.REJECTION,
-            EmailKind.BOOKING_CONFIRMED, EmailKind.BOOKING_REMINDER);
+            EmailKind.BOOKING_CONFIRMED, EmailKind.BOOKING_REMINDER, EmailKind.INTERVIEWER_BOOKING);
     private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.ENGLISH);
 
     private final QueueEmail queueEmail;

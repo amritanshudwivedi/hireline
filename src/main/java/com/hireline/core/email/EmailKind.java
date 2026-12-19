@@ -9,7 +9,12 @@ public enum EmailKind {
     /** The candidate booked a human round (step 8). For that round: a move cancels it if it has not gone yet. */
     BOOKING_CONFIRMED,
     /** Book a time: queued with the next-round email, cancelled when the candidate books or moves. */
-    BOOKING_REMINDER;
+    BOOKING_REMINDER,
+    /**
+     * To the interviewer, not the candidate: a candidate booked (or moved) a time with them, with the link to their
+     * own page. For that round, like the confirmation: a move cancels it if it has not gone yet.
+     */
+    INTERVIEWER_BOOKING;
 
     /** Sent because the candidate entered a stage; only valid while they are still there. */
     public boolean isStageEmail() {

@@ -75,6 +75,7 @@ public class Labels {
             case REJECTION -> "Rejection";
             case BOOKING_CONFIRMED -> "Booking confirmed";
             case BOOKING_REMINDER -> "Booking reminder";
+            case INTERVIEWER_BOOKING -> "To the interviewer: booked";
         };
     }
 

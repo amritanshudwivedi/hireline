@@ -231,6 +231,32 @@ final class DemoData {
     /** Moved into the deal review 6 days ago, so the 7-day booking link is still open. */
     static final String OPEN_BOOKING_LINK = "Sameer Chawla";
 
+    /** Sent their verdict from the interviewer's own page, with a transcript the AI summarized (seeded as "seed"). */
+    static final String INTERVIEWER_FEEDBACK = "Tanvi Kulkarni";
+    static final String FEEDBACK_NOTES = "Prepared, calm under the price push-back. Needs a firmer close.";
+    static final String TRANSCRIPT = """
+            Interviewer (as the clinic owner): I have five minutes. What is this about?
+            Tanvi: Thanks for taking the call. Before I explain anything, how do patients book appointments today?
+            Interviewer: Mostly by phone. My front desk spends half the morning on it.
+            Tanvi: That is the time we give back: patients book online and the desk only handles changes.
+            Interviewer: Sounds expensive. We are a small clinic.
+            Tanvi: I understand. Rather than a discount, we could start with a two week pilot on one doctor's calendar.
+            Interviewer: Maybe. Send me something.
+            Tanvi: Sure, I will send you some details today.
+            """;
+    static final com.hireline.core.candidate.RoundSummary SUMMARY = new com.hireline.core.candidate.RoundSummary(
+            "The candidate ran a mock discovery call with a busy clinic owner. They asked about the current booking "
+                    + "process before pitching, and tied the product to the time the front desk loses on calls. When the "
+                    + "owner pushed back on price, they offered a short pilot rather than a discount.",
+            java.util.List.of(
+                    new com.hireline.core.candidate.RoundSummary.Point("Asked about the current process before pitching.",
+                            "how do patients book appointments today", true),
+                    new com.hireline.core.candidate.RoundSummary.Point("Handled the price objection without discounting.",
+                            "start with a two week pilot", true)),
+            java.util.List.of(new com.hireline.core.candidate.RoundSummary.Point("Did not agree a clear next step at the end.",
+                    "I will send you some details", true)),
+            false);
+
     /** Round notes for moves into human rounds and OFFER, and the reason for a hire. */
     static final Map<Stage, String> NOTES = Map.of(
             Stage.ROUND_3, "Deal review: qualified well, held price in the negotiation.",

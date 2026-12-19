@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="utf-8">
+    <title>HireLine · Interviewers</title>
+    <link rel="stylesheet" href="/app.css">
+</head>
+<body class="app">
+<nav th:replace="~{fragments/layout :: sidebar('interviewers')}"></nav>
+<main>
+<h1>Interviewers</h1>
+<p class="next">Each interviewer has a private link to their own page, where they see the candidates in their rounds and
+    send their verdict. They get it by email when a candidate books a time with them; copy it here to send it yourself.</p>
+<table>
+    <tr><th>Name</th><th>Role</th><th>Department · team</th><th>Email</th><th>Next 7 days</th><th>Their page</th></tr>
+    <tr th:each="row : ${rows}" th:with="i=${row.interviewer()}" th:classappend="${!i.active()} ? 'muted'" data-testid="interviewer-row">
+        <td th:text="${i.name()}">Kavya Menon</td>
+        <td th:text="${i.role()}">Sales manager</td>
+        <td th:text="|${i.department() ?: '-'} · ${i.team() ?: '-'}|">Sales · SMB sales</td>
+        <td th:text="${i.email() ?: '-'}">kavya.menon@example.com</td>
+        <td th:text="${i.active()} ? |${row.upcoming()} booked| : 'inactive'">2 booked</td>
+        <td><input readonly size="30" th:value="${row.link()}" data-testid="interviewer-page-link">
+            <button type="button" class="secondary"
+                    onclick="navigator.clipboard.writeText(this.previousElementSibling.value).then(() => this.textContent = 'Copied')">Copy link</button>
+            <a th:href="${row.link()}" target="_blank">Open</a></td>
+    </tr>
+</table>
+</main>
+</body>
+</html>

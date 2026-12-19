@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="utf-8">
+    <title>Your interview rounds</title>
+    <link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<th:block th:with="me=${page.interviewer()}">
+<h1>Your interview rounds</h1>
+<p><b th:text="${me.name()}">Kavya Menon</b>, <span th:text="${me.role()}">Sales manager</span>
+    <span class="muted" th:text="|(${me.department() ?: ''} · ${me.team() ?: ''})|">(Sales · SMB sales)</span></p>
+<p class="muted">The candidates below are in a round you run. Read the resume before the interview. Afterwards, send your
+    verdict, with notes and the transcript if you have one: the AI then writes a short summary for the recruiter.
+    Your verdict is yours; the AI never sets it. This page is private: do not share its link.</p>
+
+<p th:if="${page.items().isEmpty()}" data-testid="no-rounds">No candidates are in your rounds right now.</p>
+
+<section th:each="item : ${page.items()}" class="interviewer-round" th:id="|c${item.candidate().id()}|"
+         data-testid="interviewer-round" th:with="c=${item.candidate()}">
+    <h2><span th:text="${c.name()}">Aditya Joshi</span>
+        <span class="muted" th:text="|· ${item.role() ?: 'Role'}, round ${item.stage().roundNumber()}${item.round() != null ? ': ' + item.round().name() : ''}|">· SDR, round 2</span></h2>
+    <p th:if="${item.round() != null}" class="muted" th:text="|What this round checks: ${item.round().checks()}|">checks</p>
+    <p th:text="${item.when() != null} ? |Booked: ${item.when()} IST| : 'Not booked yet: the candidate picks a time from their link.'">Booked</p>
+    <details class="audit" data-testid="interviewer-resume"><summary>Resume</summary>
+        <pre class="transcript" th:text="${c.resumeText() ?: 'No resume text.'}">resume</pre></details>
+
+    <div th:if="${item.sent() != null}" data-testid="feedback-sent" th:with="f=${item.sent()}">
+        <p><b>Sent</b> <span class="muted" th:text="|(${@labels.time(f.createdAt())})|">(19 Dec)</span>:
+            <span class="badge" th:text="${f.verdict().label()}">Strong hire</span>
+            <span th:if="${f.feedback() != null}" th:text="${f.feedback()}">notes</span></p>
+        <p class="muted" th:if="${f.summaryStatus() != null and f.summaryStatus().name() == 'SUMMARIZING'}">The AI is summarizing your transcript…</p>
+        <div th:if="${f.summary() != null}" data-testid="interviewer-summary">
+            <p><span class="badge">AI-written summary</span> <span th:text="${f.summary().summary()}">summary</span></p>
+        </div>
+    </div>
+
+    <form method="post" th:action="@{/interviewer/{t}/feedback(t=${token})}">
+        <input type="hidden" name="candidateId" th:value="${c.id()}">
+        <input type="hidden" name="round" th:value="${item.stage().name()}">
+        <ul class="problems" th:if="${problemsFor == c.id()}">
+            <li th:each="p : ${problems}" th:text="${p}">problem</li>
+        </ul>
+        <p><b th:text="${item.sent() == null} ? 'Your verdict' : 'Send a newer verdict'">Your verdict</b><br>
+            <label th:each="v : ${verdicts}"><input type="radio" name="verdict" th:value="${v.name()}" required
+                   th:attr="data-testid=|verdict-${v.name()}|"> <span th:text="${v.label()}">Strong hire</span></label></p>
+        <label>Notes (optional)
+            <textarea name="notes" rows="3" maxlength="4000" data-testid="interviewer-notes"></textarea></label>
+        <label>Transcript (optional; the AI summarizes it for the recruiter)
+            <textarea name="transcript" rows="6" maxlength="20000" data-testid="interviewer-transcript"></textarea></label>
+        <button class="primary" data-testid="send-verdict">Send to the recruiter</button>
+    </form>
+</section>
+</th:block>
+</body>
+</html>

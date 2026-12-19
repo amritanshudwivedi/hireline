@@ -22,6 +22,8 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 import org.springframework.web.server.ResponseStatusException;
 
 import com.hireline.app.InvalidInputException;
+import com.hireline.app.interviewer.InterviewerLinks;
+import com.hireline.app.interviewer.SuggestInterviewer;
 import com.hireline.app.candidate.MoveStage;
 import com.hireline.app.candidate.SaveRoundFeedback;
 import com.hireline.app.candidate.RetryScreening;
@@ -71,6 +73,8 @@ class CandidateController {
     private final RoundFeedbackRepository roundFeedback;
     private final InterviewerRepository interviewers;
     private final CancelEmail cancelEmail;
+    private final SuggestInterviewer suggest;
+    private final InterviewerLinks interviewerLinks;
 
     CandidateController(UploadResumes uploadResumes, GoalRepository goals, CandidateRepository candidates,
                         ResumeFactRepository facts, ResumeScoreRepository scores, RoleProfileRepository profiles,
@@ -78,7 +82,10 @@ class CandidateController {
                         InviteToInterview inviteToInterview, RetryInterviewScoring retryInterviewScoring,
                         InterviewRepository interviews, MoveStage moveStage, BookingLinks bookingLinks,
                         Labels labels, SaveRoundFeedback saveFeedback, RoundFeedbackRepository roundFeedback,
-                        InterviewerRepository interviewers, CancelEmail cancelEmail) {
+                        InterviewerRepository interviewers, CancelEmail cancelEmail, SuggestInterviewer suggest,
+                        InterviewerLinks interviewerLinks) {
+        this.suggest = suggest;
+        this.interviewerLinks = interviewerLinks;
         this.cancelEmail = cancelEmail;
         this.labels = labels;
         this.saveFeedback = saveFeedback;
@@ -258,15 +265,30 @@ class CandidateController {
         CandidatePage.InRound inRound = CandidatePage.inRound(candidate.stage(), bookings.isEmpty() ? null : bookings.getFirst(),
                 !thisRound.isEmpty(), assigned, Instant.now());
         model.addAttribute("inRound", inRound);
-        // Per human round the candidate can move into: an interviewer whose role fits it, picked by default.
+        // Per human round the candidate can move into: the interviewers ranked in code (role fit, skills, how busy
+        // their week is), the top one's reason shown, and picked by default only when their role fits.
         Map<Stage, Long> suggested = new java.util.EnumMap<>(Stage.class);
-        stages.moves().stream().filter(m -> m.round() != null).forEach(m -> {
-            Long pick = CandidatePage.suggestedInterviewer(m.round(), stages.interviewers());
+        Map<Stage, String> reasons = new java.util.EnumMap<>(Stage.class);
+        stages.moves().stream().filter(m -> m.round() != null && m.needsInterviewer()).forEach(m -> {
+            var ranked = suggest.rank(m.round());
+            Long pick = CandidatePage.suggestedInterviewer(ranked);
             if (pick != null) {
                 suggested.put(m.to(), pick);
             }
+            if (!ranked.isEmpty()) {
+                reasons.put(m.to(), ranked.getFirst().reason());
+            }
         });
         model.addAttribute("suggestedInterviewers", suggested);
+        model.addAttribute("suggestionReasons", reasons);
+        model.addAttribute("upcoming", suggest.upcoming());
+        // The round's interviewer (picked on the move into it), for "Copy interviewer link".
+        var roundInterviewer = stages.history().stream()
+                .filter(logged -> logged.event().to() == candidate.stage() && logged.event().interviewerId() != null)
+                .reduce((first, second) -> second)
+                .flatMap(logged -> interviewers.find(logged.event().interviewerId())).orElse(null);
+        model.addAttribute("roundInterviewer", inRound == null ? null : roundInterviewer);
+        model.addAttribute("interviewerLink", roundInterviewer == null ? null : interviewerLinks.link(roundInterviewer));
         model.addAttribute("stageProblems", stageProblems);
         // Plain words (docs/ui-declutter-plan.md): the plan names the rounds; the Next line and timeline.
         RoundPlan plan = stages.plan() == null ? null : stages.plan().plan();

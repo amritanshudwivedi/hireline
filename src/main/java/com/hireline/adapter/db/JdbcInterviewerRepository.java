@@ -20,16 +20,42 @@ class JdbcInterviewerRepository implements InterviewerRepository {
 
     @Override
     public List<Interviewer> findActive() {
-        return jdbc.sql("SELECT id, name, role, skills, active FROM interviewer WHERE active ORDER BY name")
+        return jdbc.sql("SELECT * FROM interviewer WHERE active ORDER BY name")
                 .query(Interviewer.class)
                 .list();
     }
 
     @Override
     public Optional<Interviewer> find(long id) {
-        return jdbc.sql("SELECT id, name, role, skills, active FROM interviewer WHERE id = :id")
+        return jdbc.sql("SELECT * FROM interviewer WHERE id = :id")
                 .param("id", id)
                 .query(Interviewer.class)
                 .optional();
+    }
+
+    @Override
+    public List<Interviewer> findAll() {
+        return jdbc.sql("SELECT * FROM interviewer ORDER BY active DESC, name").query(Interviewer.class).list();
+    }
+
+    @Override
+    public Optional<Interviewer> findByToken(String token) {
+        return jdbc.sql("SELECT * FROM interviewer WHERE access_token = :token")
+                .param("token", token)
+                .query(Interviewer.class)
+                .optional();
+    }
+
+    @Override
+    public List<Long> candidatesInTheirRounds(long interviewerId) {
+        // A human round's interviewer is the one picked on the move into it (stage_event.interviewer_id).
+        return jdbc.sql("""
+                SELECT c.id FROM candidate c
+                WHERE c.stage IN ('ROUND_2', 'ROUND_3', 'ROUND_4', 'ROUND_5', 'ROUND_6', 'ROUND_7')
+                  AND (SELECT e.interviewer_id FROM stage_event e
+                       WHERE e.candidate_id = c.id AND e.to_stage = c.stage
+                       ORDER BY e.created_at DESC, e.id DESC LIMIT 1) = :id
+                ORDER BY c.id
+                """).param("id", interviewerId).query(Long.class).list();
     }
 }

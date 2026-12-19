@@ -1,12 +1,13 @@
 <!DOCTYPE html>
 <html xmlns:th="http://www.thymeleaf.org">
 <body>
-<!-- The recruiter pages' left sidebar (docs/ui-declutter-plan.md). active: 'goals' or 'dashboard'. -->
+<!-- The recruiter pages' left sidebar (docs/ui-declutter-plan.md). active: 'goals', 'dashboard' or 'interviewers'. -->
 <nav class="sidebar" th:fragment="sidebar(active)">
     <a class="brand" href="/goals">HireLine</a>
     <p class="tagline">From a hiring goal to hires</p>
     <a href="/goals" th:classappend="${active == 'goals'} ? 'active'" data-testid="nav-goals">Goals</a>
     <a href="/dashboard" th:classappend="${active == 'dashboard'} ? 'active'" data-testid="nav-dashboard">Dashboard</a>
+    <a href="/interviewers" th:classappend="${active == 'interviewers'} ? 'active'" data-testid="nav-interviewers">Interviewers</a>
 </nav>
 </body>
 </html>
