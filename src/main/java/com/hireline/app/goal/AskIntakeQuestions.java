@@ -2,8 +2,6 @@ package com.hireline.app.goal;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.boot.context.event.ApplicationReadyEvent;
-import org.springframework.context.event.EventListener;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 
@@ -20,6 +18,7 @@ import com.hireline.core.port.PromptLibrary;
  * AI intake, step 1: before drafting, the AI asks the hiring manager up to 5 questions (prompt intake-questions,
  * checked by code), in the background (design rule 5). With no questions, or if the AI cannot write valid ones
  * after the retry, drafting starts at once from the goal alone: the intake never blocks the manager.
+ * A restart while the AI was asking: {@link ResumeIntake} asks again.
  */
 @Service
 public class AskIntakeQuestions {
@@ -44,13 +43,6 @@ public class AskIntakeQuestions {
     @Async
     public void askInBackground(long goalId) {
         ask(goalId);
-    }
-
-    /** A restart while the AI was writing its questions: ask again. */
-    @EventListener(ApplicationReadyEvent.class)
-    void resumeAfterRestart() {
-        goals.findAll().stream().filter(goal -> goal.aiDraftStatus() == AiDraftStatus.ASKING)
-                .forEach(goal -> askInBackground(goal.id()));
     }
 
     void ask(long goalId) {

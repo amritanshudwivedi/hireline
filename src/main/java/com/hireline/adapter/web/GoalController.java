@@ -147,8 +147,11 @@ class GoalController {
 
     /** The manager's answers to the AI's questions (action=skip sends none); then the AI drafts. */
     @PostMapping("/goals/{id}/intake")
-    String answerIntake(@PathVariable long id, @RequestParam(name = "answers", required = false) List<String> answers,
+    String answerIntake(@PathVariable long id, jakarta.servlet.http.HttpServletRequest request,
                         @RequestParam(defaultValue = "answer") String action, Model model) {
+        // The raw form values: Spring's binding to a List or an array splits a single value on its commas.
+        String[] values = request.getParameterValues("answers");
+        List<String> answers = values == null ? List.of() : java.util.Arrays.asList(values);
         try {
             answerIntake.submit(id, answers, "skip".equals(action));
             return "redirect:/goals/" + id;

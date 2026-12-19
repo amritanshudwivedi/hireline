@@ -355,7 +355,7 @@ Candidate communication (added; built in this order, one step at a time):
    - Prompt intake-questions v1 writes 0 to 5 questions, each with a short "why". Code checks them
      (IntakeQuestionsReader, Intake.questionProblems: at most 5, length limits, no duplicates, no instruction-like
      text); bad output is retried once. No questions, or still bad after the retry: it drafts from the goal alone
-     at once, so the intake never blocks the manager. A restart while ASKING asks again.
+     at once, so the intake never blocks the manager. A restart while ASKING asks again (ResumeIntake, in the background).
    - One short form on the goal page: a box per question (500 characters); an empty box is skipped; "Skip all and
      draft". Answers are refused if they read like an instruction to the AI, and go to the AI as JSON data.
    - Prompt draft-role-profile v9 gets the answers (null = skipped), lists an assumption for each skipped
