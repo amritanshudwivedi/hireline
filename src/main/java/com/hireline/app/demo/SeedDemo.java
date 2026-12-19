@@ -16,6 +16,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Predicate;
+import java.util.stream.Stream;
 
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
@@ -30,6 +31,7 @@ import com.hireline.app.interview.InterviewSpecs;
 import com.hireline.core.candidate.Actor;
 import com.hireline.core.candidate.Candidate;
 import com.hireline.core.candidate.CandidateSource;
+import com.hireline.core.candidate.HireVerdict;
 import com.hireline.core.candidate.Stage;
 import com.hireline.core.candidate.StageEvent;
 import com.hireline.core.candidate.StageRules;
@@ -54,6 +56,7 @@ import com.hireline.core.port.InterviewerRepository;
 import com.hireline.core.port.ResumeFactRepository;
 import com.hireline.core.port.ResumeScoreRepository;
 import com.hireline.core.port.RoleProfileRepository;
+import com.hireline.core.port.RoundFeedbackRepository;
 import com.hireline.core.port.SlotSource;
 import com.hireline.core.port.StageEventRepository;
 import com.hireline.core.profile.PlanInUse;
@@ -102,12 +105,15 @@ public class SeedDemo {
     private final TransactionTemplate tx;
     private final BookingRepository bookings;
     private final SlotSource slots;
+    private final RoundFeedbackRepository roundFeedback;
 
     public SeedDemo(DemoDatabase db, GoalRepository goals, RoleProfileRepository profiles,
                     CandidateRepository candidates, ResumeFactRepository facts, ResumeScoreRepository scores,
                     InterviewRepository interviews, StageEventRepository events, InterviewerRepository interviewers,
                     InterviewSpecs specs, RoundPlans roundPlans, InterviewSettings interviewSettings,
-                    TransactionTemplate tx, BookingRepository bookings, SlotSource slots) {
+                    TransactionTemplate tx, BookingRepository bookings, SlotSource slots,
+                    RoundFeedbackRepository roundFeedback) {
+        this.roundFeedback = roundFeedback;
         this.bookings = bookings;
         this.slots = slots;
         this.db = db;
@@ -127,7 +133,8 @@ public class SeedDemo {
 
     /** Which candidate to open for each talking point of the demo. */
     public record Guide(long goalId, long lowScoringCommunicator, long advancedOnBorderline, List<Long> expiredInvites,
-                        long hired, List<Long> bookedInterviews, long openBookingLink) {
+                        long hired, List<Long> bookedInterviews, long openBookingLink, long interviewerFeedback,
+                        String interviewerPage) {
 
         public List<String> lines() {
             return List.of(
@@ -142,7 +149,9 @@ public class SeedDemo {
                     "Booked a human-round interview through the booking link: " + String.join(", ",
                             bookedInterviews.stream().map(id -> "/candidates/" + id).toList()),
                     "Booking link sent, no time picked yet (its booking page is linked there): /candidates/"
-                            + openBookingLink);
+                            + openBookingLink,
+                    "Interviewer's verdict, notes and the AI summary of their transcript: /candidates/"
+                            + interviewerFeedback + " (the interviewer's own page: " + interviewerPage + ")");
         }
     }
 
@@ -185,7 +194,37 @@ public class SeedDemo {
                 idOf(ids, r -> r.reached() == Stage.HIRED),
                 ids.entrySet().stream().filter(e -> DemoData.BOOKED.contains(e.getKey().name())).map(Map.Entry::getValue)
                         .toList(),
-                idOf(ids, r -> r.name().equals(DemoData.OPEN_BOOKING_LINK)));
+                idOf(ids, r -> r.name().equals(DemoData.OPEN_BOOKING_LINK)),
+                interviewerFeedback(idOf(ids, r -> r.name().equals(DemoData.INTERVIEWER_FEEDBACK))),
+                "/interviewer/" + interviewerOf(idOf(ids, r -> r.name().equals(DemoData.INTERVIEWER_FEEDBACK))).accessToken());
+    }
+
+    /**
+     * The interviewer's verdict from their own page, with a transcript and its summary. Written as the app does
+     * (the feedback port), checked as it is (every quote must be in the transcript); "seed" as prompt and model.
+     */
+    private long interviewerFeedback(long candidateId) {
+        Candidate candidate = candidates.find(candidateId).orElseThrow();
+        Interviewer interviewer = interviewerOf(candidateId);
+        Stream.concat(DemoData.SUMMARY.strengths().stream(), DemoData.SUMMARY.concerns().stream()).forEach(p -> {
+            if (!QuoteCheck.isInResume(p.quote(), DemoData.TRANSCRIPT)) {
+                throw new IllegalStateException("Seed: summary quote not in the transcript: " + p.quote());
+            }
+        });
+        var saved = roundFeedback.addFromInterviewer(candidateId, candidate.stage(), interviewer.id(), HireVerdict.STRONG_HIRE,
+                DemoData.FEEDBACK_NOTES, DemoData.TRANSCRIPT);
+        require(roundFeedback.saveSummary(saved.id(), DemoData.SUMMARY, SEED, SEED), "summarize the seeded transcript");
+        return candidateId;
+    }
+
+    /** The interviewer picked on the move into the round the candidate is in. */
+    private Interviewer interviewerOf(long candidateId) {
+        Candidate candidate = candidates.find(candidateId).orElseThrow();
+        return events.findByCandidate(candidateId).stream().map(logged -> logged.event())
+                .filter(e -> e.to() == candidate.stage() && e.interviewerId() != null)
+                .reduce((first, second) -> second)
+                .flatMap(e -> interviewers.find(e.interviewerId()))
+                .orElseThrow(() -> new IllegalStateException("Seed: no interviewer for " + candidate.name()));
     }
 
     private record Context(long goalId, RoundPlan plan, InterviewSpec spec, Map<Stage, Long> interviewers) {

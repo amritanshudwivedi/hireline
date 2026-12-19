@@ -42,6 +42,7 @@ class SeedDemoTest {
     @Autowired TestRestTemplate http;
     @Autowired JdbcClient jdbc;
     @Autowired BookingRepository bookings;
+    @Autowired com.hireline.core.port.RoundFeedbackRepository roundFeedback;
 
     @Test
     void resetLoadsTheSameDemoEveryTime() {
@@ -112,6 +113,15 @@ class SeedDemoTest {
             assertThat(invite.startedAt()).isNull();
         });
         assertThat(candidates.find(guide.hired()).orElseThrow().stage()).isEqualTo(Stage.HIRED);
+
+        // The interviewer's verdict from their own page, with a transcript and a seeded summary whose quotes are in it.
+        var sent = roundFeedback.findByCandidate(guide.interviewerFeedback()).getFirst();
+        assertThat(sent.verdict()).isEqualTo(com.hireline.core.candidate.HireVerdict.STRONG_HIRE);
+        assertThat(sent.summaryStatus()).isEqualTo(com.hireline.core.candidate.RoundFeedback.SummaryStatus.DONE);
+        assertThat(sent.model()).isEqualTo("seed");
+        assertThat(http.getForObject("/candidates/" + guide.interviewerFeedback(), String.class))
+                .contains("data-testid=\"round-summary\"").contains("data-status=\"FEEDBACK_IN\"");
+        assertThat(http.getForObject(guide.interviewerPage(), String.class)).contains("data-testid=\"feedback-sent\"");
 
         // Step 8: two booked human rounds still ahead, and one link still open.
         assertThat(guide.bookedInterviews()).hasSize(2).allSatisfy(id -> {

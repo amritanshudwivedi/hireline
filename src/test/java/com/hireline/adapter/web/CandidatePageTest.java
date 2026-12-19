@@ -46,18 +46,6 @@ class CandidatePageTest {
     }
 
     @Test
-    void anInterviewerIsPickedOnlyWhenTheirRoleFitsTheRound() {
-        List<Interviewer> people = List.of(new Interviewer(1, "Kavya Menon", "Sales manager", "s", true),
-                new Interviewer(4, "Rohan Kapoor", "Regional head of sales", "s", true),
-                new Interviewer(7, "Ishaan Malhotra", "Senior SDR", "s", true));
-        assertThat(CandidatePage.suggestedInterviewer(round("Senior SDR"), people)).isEqualTo(7L);
-        assertThat(CandidatePage.suggestedInterviewer(round("sales manager"), people)).isEqualTo(1L);
-        assertThat(CandidatePage.suggestedInterviewer(round("Head of sales"), people)).isEqualTo(4L);
-        assertThat(CandidatePage.suggestedInterviewer(round("Finance partner"), people)).isNull();
-        assertThat(CandidatePage.suggestedInterviewer(round(null), people)).isNull();
-    }
-
-    @Test
     void theRoundStatusSaysWhoAndWhen() {
         Instant now = Instant.now();
         Booking open = new Booking(1, 1, Stage.ROUND_2, 1, "t", Booking.Status.OPEN, now.plus(Duration.ofDays(5)),

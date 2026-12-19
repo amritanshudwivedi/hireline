@@ -93,7 +93,8 @@ Rule: core never imports from adapter or Spring. Dependencies point inward.
 
 11. **Candidate emails go through an outbox table** and a background sender, so every email can be delayed,
     cancelled before it goes, and shown on the candidate page. Email text comes from template files we wrote,
-    never from the AI. Locally, Mailpit (Docker Compose) catches every email; nothing reaches a real person
+    never from the AI. (One kind goes to the interviewer, not the candidate: INTERVIEWER_BOOKING, step 10; it is
+    about the candidate, so it sits on their page, and it has no "delete my data" link.) Locally, Mailpit (Docker Compose) catches every email; nothing reaches a real person
     unless a real mail provider is configured through environment variables. Every email has a
     "delete my data" link. The outbox is the durable queue: when the mail server is down, the run stops
     and emails wait, retried for about two days (1m … 24h) before FAILED; a refused address fails at once;
@@ -148,10 +149,12 @@ Rule: core never imports from adapter or Spring. Dependencies point inward.
    source (MANUAL; AGENT is kept for an agent action that moves a stage, and none does yet; NULL on older rows)
 8. `llm_cache`: hash of (prompt, version, model, input) → validated answer
 9. `email_message`: candidate_id, kind (THANK_YOU, INTERVIEW_INVITE, NEXT_ROUND, REJECTION, BOOKING_CONFIRMED,
-   BOOKING_REMINDER), for_stage (the stage
+   BOOKING_REMINDER, INTERVIEWER_BOOKING), for_stage (the stage
    a stage email was for; NULL for THANK_YOU), to, subject, body, status, send_after, sent_at
-10. `interviewer`: name, role, skills (text), active. Shared by every goal; seeded with 7 made-up people
-    (the 7th, a Senior SDR, added later by V23 so a round run by a Senior SDR has someone to pick).
+10. `interviewer`: name, role, skills (text), active, email, department, team, access_token (the private link to
+    their own page, step 10; unique, from gen_random_uuid). Shared by every goal; seeded with 7 made-up people
+    (the 7th, a Senior SDR, added later by V23 so a round run by a Senior SDR has someone to pick; V27 gave them
+    example.com emails, departments and teams).
 11. `interview_booking` (step 8): candidate_id, for_stage (the human round), interviewer_id, token, status
     (OPEN/BOOKED/CLOSED; an OPEN link past expires_at reads as expired), expires_at, slot_start, slot_end, booked_at,
     closed_at. Unique (interviewer_id, slot_start) among BOOKED rows: no double booking. One OPEN link per candidate.
@@ -162,8 +165,12 @@ Rule: core never imports from adapter or Spring. Dependencies point inward.
     what (code-written), why (AI-written), status (PROPOSED/APPROVED/DISMISSED/STALE), result, decided_at.
     The same proposal is never PROPOSED twice on a goal (unique index).
 14. `round_feedback`: candidate_id, for_stage (a human round), interviewer_id (the one picked for the round),
-    feedback, created_at. The interviewer's feedback, typed in by the recruiter; internal, never shown to the
-    candidate or emailed. Add-only: the newest for a round is the current one. Saved without a move.
+    feedback (notes; optional from the interviewer), created_at, source (RECRUITER typed it / INTERVIEWER sent it
+    from their page, step 10), verdict (STRONG_HIRE/WEAK_HIRE/NO_HIRE, the interviewer's; NULL when the recruiter
+    typed it), transcript (optional), summary_status (SUMMARIZING/DONE/FAILED; NULL without a transcript), summary
+    (JSON: the AI's summary, strengths and concerns, each quote checked against the transcript, and a flag for
+    instruction-like text), summary_error, prompt_version, model. Internal, never shown to the candidate or emailed.
+    Add-only: the newest for a round is the current one. Saved without a move.
 15. `booking_change`: booking_id, from_start, to_start, changed_at. Each time a candidate moved their booked time
     (self-service). Add-only; counts toward the limit on changes and shows in the History.
 
@@ -381,6 +388,35 @@ Candidate communication (added; built in this order, one step at a time):
    - The public job page shows the approved JD above the requirements. The demo seed writes its JD in code.
    Code: core/goal (Intake), core/profile (JobDescription), app/goal (AskIntakeQuestions, AnswerIntake,
    IntakeTurnReader, RedraftRoleProfile.change).
+10. ✓ Interviewers as an actor, and the interviewer suggestion.
+   - Each interviewer has a private link (no login) to their page /interviewer/{token}: the candidates now in a
+     round they run (the interviewer picked on the move into it), with the round's name and what it checks, the
+     booked time and the resume (to prepare). Never the AI's scores, the AI interview's results or any
+     recommendation: those would anchor their judgement. For each: their verdict (Strong hire / Weak hire / Do not
+     hire, required), notes and the transcript (both optional). That is the round's feedback (round_feedback,
+     source INTERVIEWER): the candidate page shows it and "feedback in". The recruiter's own box stays as a fallback;
+     a recruiter note never hides the interviewer's verdict (the page shows the newest of each). An inactive
+     interviewer's link opens nothing.
+   - With a transcript, the AI summarizes it in the background (prompt summarize-round v1; the transcript as data;
+     cached). Code checks each quote against the transcript (shown as unverified if not found) and refuses a
+     summary that gives a verdict or a recommendation (retry once, then FAILED: the verdict and notes stand).
+     Instruction-like text in the transcript is flagged to the recruiter, never refused (it may be the candidate's).
+     The AI never sets or suggests the verdict. A restart while summarizing summarizes again (ResumeSummaries).
+   - When a candidate books or moves a time, the interviewer gets INTERVIEWER_BOOKING (template, outbox, the same
+     redirect rules) with the candidate, the round, the time and their link. A stage email for the round: a move
+     cancels it if unsent; "send again" only while the booking stands.
+   - The Interviewers page (sidebar) lists everyone with department, team, email, their week and their link; the
+     candidate page has "Copy interviewer link" for the round's interviewer.
+   - Suggestion (code, no AI; core/interviewer InterviewerSuggestion): for a move into a human round, the active
+     interviewers ranked by role fit (the round's "run by", same words rule as before), then skill words shared with
+     what the round checks, then the fewest booked interviews in the next 7 days; the top one's reason is shown
+     ("Kavya Menon: Sales manager, matches the round; skills: deal, review; 2 interviews in the next 7 days") and
+     each option shows its week. Picked by default only when its role fits; the recruiter can pick anyone.
+   - Demo seed: Tanvi Kulkarni's round-3 interviewer sent a Strong hire with a transcript and a seeded summary.
+   - Cut: a per-skill scorecard; editing interviewers in the app.
+   Code: core/interviewer (Interviewer, InterviewerSuggestion), core/candidate (HireVerdict, RoundSummary),
+   app/interviewer (InterviewerRounds, SendRoundFeedback, SummarizeRound, SuggestInterviewer), adapter/web
+   (InterviewerController).
 ✓ UI declutter (after 5c and 6, not a numbered phase): `docs/ui-declutter-plan.md`.
    Dark left sidebar (Goals, Dashboard) on the recruiter pages; plain stage names and IST times (adapter/web Labels);
    a "Next:" line on each recruiter page; audit data in Details. The goal page shows a read-only stage board
@@ -391,12 +427,11 @@ Candidate communication (added; built in this order, one step at a time):
    cover it), starting an interview cancelling its unsent invite (a rule change, its own PR), and the
    candidate-facing pages (already lean).
 
-P1 (only if 1 to 6 are done): budget-aware resume unlocking; AI notes from a pasted interview transcript;
+P1 (only if 1 to 6 are done): budget-aware resume unlocking; AI notes from a pasted interview transcript (done in step 10, on the interviewer's page);
 a "Why did the AI decide this?" page per candidate (each AI step with its evidence quotes, prompt_version,
 model, and who approved it; built from data we already store, no new AI calls);
 an AI-drafted interview theme approved by the recruiter (see below);
-the AI suggests the panel for a human round by matching the round's "what it checks" to interviewer skills
-and current load, and the recruiter confirms;
+(done in step 10, in code: the interviewer suggestion by round fit and load);
 company context from uploaded docs (see below);
 restore a booking on undo (step 8): a reject frees the candidate's booked slot, and an undo does not bring it back,
 so after a mistaken reject someone else may take the time the candidate still holds a confirmation for. Undo should
@@ -405,8 +440,8 @@ Candidate Q&A bot: a link in candidate emails opens a chat where the candidate c
 interview. Answers only from approved sources (job page, role profile, interview format, company context docs). Never
 discusses the candidate's own evaluation or other candidates. When unsure (e.g. salary, policy), says it will pass the
 question to the recruiter instead of guessing. Same injection guard as the AI interview.
-Interviewer scorecards: after a human round, send the interviewer a feedback link with a short per-skill
-scorecard, instead of the recruiter typing it in.
+Interviewer scorecards: a short per-skill scorecard on the interviewer's page (step 10 has the verdict, notes
+and transcript).
 LLM provider fallback: a FallbackLlmClient wraps two LlmClients; on a timeout, an error or invalid JSON after the one
 retry (rule 6), the same call goes to a second provider. Results already record the model used, so the audit stays
 honest; FakeLlmClient stays the last safety net.

@@ -1,0 +1,10 @@
+{
+  "summary": "The candidate ran a mock discovery call with a busy clinic owner. They asked about the current booking process before pitching, and tied the product to the time the front desk loses on calls. When the owner pushed back on price, they offered a short pilot rather than a discount.",
+  "strengths": [
+    { "point": "Asked about the current process before pitching.", "quote": "how do patients book appointments today" },
+    { "point": "Handled the price objection without discounting.", "quote": "start with a two week pilot" }
+  ],
+  "concerns": [
+    { "point": "Did not agree a clear next step at the end.", "quote": "I will send you some details" }
+  ]
+}

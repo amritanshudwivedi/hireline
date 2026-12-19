@@ -11,7 +11,7 @@ import com.hireline.core.candidate.Candidate;
 import com.hireline.core.candidate.Stage;
 import com.hireline.core.candidate.StageEvent;
 import com.hireline.core.interview.Interview;
-import com.hireline.core.interviewer.Interviewer;
+import com.hireline.core.interviewer.InterviewerSuggestion;
 import com.hireline.core.profile.Round;
 import com.hireline.core.profile.RoundPlan;
 import com.hireline.core.scheduling.RoundStatus;
@@ -72,23 +72,9 @@ final class CandidatePage {
         };
     }
 
-    /**
-     * An active interviewer whose role fits the round's "run by" (same words, or one contains the other, case
-     * ignored), to pick by default; null when none fits, so the recruiter chooses.
-     */
-    static Long suggestedInterviewer(Round round, List<Interviewer> interviewers) {
-        if (round == null || round.ownerRole() == null || round.ownerRole().isBlank()) {
-            return null;
-        }
-        String wanted = round.ownerRole().strip().toLowerCase(Locale.ROOT);
-        return interviewers.stream()
-                .filter(i -> {
-                    String role = i.role().strip().toLowerCase(Locale.ROOT);
-                    return role.equals(wanted) || role.contains(wanted) || wanted.contains(role);
-                })
-                .map(Interviewer::id)
-                .findFirst()
-                .orElse(null);
+    /** The interviewer to pick by default: the top of the ranking, only when their role fits the round. */
+    static Long suggestedInterviewer(List<InterviewerSuggestion.Ranked> ranked) {
+        return ranked.isEmpty() || !ranked.getFirst().roleFits() ? null : ranked.getFirst().interviewer().id();
     }
 
     static String next(Candidate candidate, ResumeScore score, Interview latest, MoveStage.Options stages,

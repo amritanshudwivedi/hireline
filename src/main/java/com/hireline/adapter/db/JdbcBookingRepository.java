@@ -8,6 +8,7 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
@@ -70,6 +71,19 @@ class JdbcBookingRepository implements BookingRepository {
                 """).param("goalId", goalId).query(this::map).list()
                 .forEach(b -> latest.put(b.candidateId(), b));
         return latest;
+    }
+
+    @Override
+    public Map<Long, Integer> bookedCounts(Instant from, Instant to) {
+        Map<Long, Integer> counts = new java.util.HashMap<>();
+        jdbc.sql("""
+                SELECT interviewer_id, count(*) AS n FROM interview_booking
+                WHERE status = 'BOOKED' AND slot_start >= :from AND slot_start < :to
+                GROUP BY interviewer_id
+                """)
+                .param("from", java.sql.Timestamp.from(from)).param("to", java.sql.Timestamp.from(to))
+                .query((rs, row) -> counts.put(rs.getLong("interviewer_id"), rs.getInt("n"))).list();
+        return counts;
     }
 
     @Override

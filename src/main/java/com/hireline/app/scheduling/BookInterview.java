@@ -163,7 +163,7 @@ public class BookInterview {
                 throw new InvalidInputException("This booking changed meanwhile. Reload the page.");
             }
             // The earlier confirmation, if it has not gone yet, names the old time.
-            outbox.cancelQueued(candidate.id(), List.of(EmailKind.BOOKING_CONFIRMED));
+            outbox.cancelQueued(candidate.id(), List.of(EmailKind.BOOKING_CONFIRMED, EmailKind.INTERVIEWER_BOOKING));
             confirm(candidate, booking, round, interviewer, slot,
                     "Your interview has moved to a new time (was " + booking.slot().label(settings.zone()) + ").",
                     changes + 1);
@@ -186,6 +186,19 @@ public class BookInterview {
                 "when", slot.label(settings.zone()),
                 "changeLine", changeLine,
                 "deleteLink", publicBaseUrl + "/privacy/" + candidate.accessToken()), Duration.ZERO);
+        // The interviewer hears too, with the link to their page (the candidate's resume and the feedback form).
+        if (interviewer.email() != null && !interviewer.email().isBlank()) {
+            queueEmail.queue(candidate.id(), interviewer.email(), EmailKind.INTERVIEWER_BOOKING, booking.forStage(), Map.of(
+                    "interviewerName", interviewer.name(),
+                    "candidateName", candidate.name(),
+                    "role", goals.find(candidate.goalId()).map(g -> g.role()).orElse("this role"),
+                    "roundNumber", String.valueOf(booking.forStage().roundNumber()),
+                    "roundName", round == null ? "Interview" : round.name(),
+                    "checks", round == null || round.checks() == null ? "-" : round.checks(),
+                    "when", slot.label(settings.zone()),
+                    "moved", changesSoFar == 0 ? "A candidate booked a time with you." : "A candidate moved their interview with you. " + intro,
+                    "pageLink", publicBaseUrl + "/interviewer/" + interviewer.accessToken()), Duration.ZERO);
+        }
     }
 
     /**

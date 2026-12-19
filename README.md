@@ -122,9 +122,11 @@ flowchart LR
    The AI pulls one fact per criterion, with a quote, and code scores and ranks.
 3. **Round 1, the AI interview** (`app/interview`): a private link opens a sales role-play chat with code-enforced
    limits. The AI scores each skill with quotes, and code decides advance, borderline or reject.
-4. **Human rounds** (`app/scheduling`): moving a candidate into a round picks an interviewer and emails a booking
-   link. The candidate books, or changes the time (up to twice, until 24 h before), and gets reminders. The recruiter
-   records the interviewer's feedback, then decides.
+4. **Human rounds** (`app/scheduling`, `app/interviewer`): moving a candidate into a round suggests an interviewer
+   (ranked in code by role, skills and how busy their week is) and emails a booking link. The candidate books, or
+   changes the time (up to twice, until 24 h before), and gets reminders; the interviewer gets an email with a
+   private link to their page. There they read the resume and send their verdict (Strong hire / Weak hire / Do not
+   hire), notes and an optional transcript, which the AI summarizes with checked quotes. The recruiter then decides.
 5. **Stage moves** (`core/candidate/StageRules`): one step at a time; a reason for every reject, undo and override
    of the AI's recommendation. The candidate page shows the full history.
 6. **Dashboard** (`app/pipeline`): hires against the goal, the funnel with measured or assumed pass rates, a gap
@@ -156,12 +158,11 @@ flowchart LR
 - A "Why did the AI decide this?" page per candidate, built from data already stored.
 - Company context from uploaded documents, fed into the profile and interview prompts (no RAG).
 - An AI-drafted interview theme, approved and versioned like the profile.
-- The AI suggests the interview panel from the round and interviewer skills; the recruiter confirms.
 - A candidate Q&A bot linked from the emails, answering only from approved sources.
-- Interviewer scorecards sent as a link after a human round.
+- A per-skill scorecard on the interviewer's page.
 - An LLM provider fallback (a second provider on timeout or bad output).
 - Restore a booking when a reject is undone.
-- Budget-aware resume unlocking, and AI notes from a pasted interview transcript.
+- Budget-aware resume unlocking.
 
 ## More detail
 

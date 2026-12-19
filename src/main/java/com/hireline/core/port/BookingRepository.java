@@ -3,6 +3,7 @@ package com.hireline.core.port;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
@@ -28,6 +29,9 @@ public interface BookingRepository {
 
     /** Start times of this interviewer's BOOKED slots. */
     Set<Instant> bookedStarts(long interviewerId);
+
+    /** Per interviewer: their BOOKED interviews starting in [from, to) (how busy they are, for the suggestion). */
+    Map<Long, Integer> bookedCounts(Instant from, Instant to);
 
     /**
      * OPEN and not expired → BOOKED with this slot. False if the link was not open any more (used, closed by a
