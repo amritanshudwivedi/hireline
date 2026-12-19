@@ -96,7 +96,8 @@ class InterviewerFlowTest {
         EmailMessage toInterviewer = email(id, EmailKind.INTERVIEWER_BOOKING);
         assertThat(toInterviewer.toAddress()).isEqualTo("kavya.menon@example.com");
         assertThat(toInterviewer.forStage()).isEqualTo(Stage.ROUND_2);
-        assertThat(toInterviewer.body()).contains("Interviewer Page Candidate").contains("/interviewer/" + kavya.accessToken())
+        assertThat(toInterviewer.body()).contains("Interviewer Page Candidate")
+                .contains("/interviewer/" + kavya.accessToken() + "?c=" + id) // opens this candidate's details
                 .doesNotContain("/privacy/");
         assertThat(http.getForObject("/interviewer/" + kavya.accessToken() + "?c=" + id, String.class)).contains("Booked: ");
         assertThat(http.getForObject("/interviewers", String.class)).contains("kavya.menon@example.com")

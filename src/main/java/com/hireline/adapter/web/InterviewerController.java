@@ -71,9 +71,9 @@ class InterviewerController {
 
     @GetMapping("/interviewer/{token}")
     String page(@PathVariable String token, @RequestParam(required = false) String tab,
-                @RequestParam(required = false) Long c, Model model) {
+                @RequestParam(required = false) Long c, @RequestParam(required = false) Long b, Model model) {
         // A link to one candidate (?c= without a tab, e.g. the demo guide) opens the tab they are on.
-        return render(token, tab == null && c != null ? tabOf(token, c) : tab(tab), c, null, List.of(), model);
+        return render(token, tab == null && c != null ? tabOf(token, c) : tab(tab), c, b, null, List.of(), model);
     }
 
     @PostMapping("/interviewer/{token}/feedback")
@@ -85,7 +85,7 @@ class InterviewerController {
             return "redirect:/interviewer/" + token + "?tab=" + tabOf(token, candidateId).name().toLowerCase(Locale.ROOT)
                     + "&c=" + candidateId + "#detail";
         } catch (InvalidInputException e) {
-            return render(token, tabOf(token, candidateId), candidateId, candidateId, e.problems(), model);
+            return render(token, tabOf(token, candidateId), candidateId, null, candidateId, e.problems(), model);
         }
     }
 
@@ -98,8 +98,13 @@ class InterviewerController {
         return "completed".equalsIgnoreCase(tab) ? InterviewerRounds.Page.Tab.COMPLETED : InterviewerRounds.Page.Tab.UPCOMING;
     }
 
-    private String render(String token, InterviewerRounds.Page.Tab tab, Long pick, Long problemsFor, List<String> problems,
-                          Model model) {
+    /**
+     * @param pick        the candidate whose details show (?c=); the first row when null
+     * @param pickBooking which of their interviews (?b=, a booking id): a candidate can have an older, closed one on
+     *                    Completed next to their current one; without it, the current one
+     */
+    private String render(String token, InterviewerRounds.Page.Tab tab, Long pick, Long pickBooking, Long problemsFor,
+                          List<String> problems, Model model) {
         var page = rounds.forToken(token).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
         var items = tab == InterviewerRounds.Page.Tab.UPCOMING ? page.upcoming() : page.completed();
         model.addAttribute("page", page);
@@ -107,6 +112,7 @@ class InterviewerController {
         model.addAttribute("items", items);
         // The one whose details show: the one picked (on Completed, its current visit before an older one), else the first.
         model.addAttribute("selected", items.stream().filter(i -> pick != null && i.candidate().id() == pick)
+                .filter(i -> pickBooking == null || pickBooking.equals(i.bookingId()))
                 .min(java.util.Comparator.comparing(i -> !i.inRound()))
                 .orElse(items.isEmpty() ? null : items.getFirst()));
         model.addAttribute("token", token);

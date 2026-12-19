@@ -107,6 +107,20 @@ class InterviewerScheduleTest {
                 .satisfies(i -> assertThat(i.start()).isNull()); // the new link is not booked yet
         assertThat(page.completed()).filteredOn(i -> i.candidate().id() == back).singleElement()
                 .satisfies(i -> assertThat(i.inRound()).isFalse()); // the earlier visit's interview, closed
+
+        // The new visit is booked and held too: Completed has both, and each row opens its own interview.
+        book(back, false);
+        jdbc.sql("UPDATE interview_booking SET slot_start = slot_start - interval '30 days', slot_end = slot_end - interval '30 days'"
+                + " WHERE candidate_id = :id AND status = 'BOOKED' AND slot_start > now()").param("id", back).update();
+        var both = rounds.forToken(kavya.accessToken()).orElseThrow().completed().stream()
+                .filter(i -> i.candidate().id() == back).toList();
+        assertThat(both).extracting(InterviewerRounds.Item::inRound).containsExactlyInAnyOrder(true, false);
+        long older = both.stream().filter(i -> !i.inRound()).findFirst().orElseThrow().bookingId();
+        String path = "/interviewer/" + kavya.accessToken() + "?tab=completed&c=" + back;
+        assertThat(section(http.getForObject(path, String.class), back)).contains("send-verdict"); // the current one
+        assertThat(section(http.getForObject(path + "&b=" + older, String.class), back))
+                .contains("data-testid=\"moved-on\"").doesNotContain("send-verdict");
+        assertThat(http.getForObject(path, String.class).split("class=\"selected\"", -1)).hasSize(2); // one row picked
     }
 
     /**

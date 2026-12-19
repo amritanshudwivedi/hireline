@@ -29,10 +29,10 @@
     <tr><th>When</th><th>Candidate</th><th>Round</th><th>Your verdict</th></tr>
     <tr th:each="item : ${items}" data-testid="schedule-row"
         th:attr="data-candidate=${item.candidate().id()}"
-        th:classappend="${selected != null and selected.candidate().id() == item.candidate().id() and selected.stage() == item.stage()} ? 'selected'">
-        <td><a th:href="@{/interviewer/{t}(t=${token},tab=${#strings.toLowerCase(tab)},c=${item.candidate().id()})} + '#detail'"
+        th:classappend="${item.equals(selected)} ? 'selected'">
+        <td><a th:href="@{/interviewer/{t}(t=${token},tab=${#strings.toLowerCase(tab)},c=${item.candidate().id()},b=${item.inRound() ? null : item.bookingId()})} + '#detail'"
                th:text="${item.timeOrStatus()}">Mon 22 Dec, 10:00 IST</a></td>
-        <td><a th:href="@{/interviewer/{t}(t=${token},tab=${#strings.toLowerCase(tab)},c=${item.candidate().id()})} + '#detail'"
+        <td><a th:href="@{/interviewer/{t}(t=${token},tab=${#strings.toLowerCase(tab)},c=${item.candidate().id()},b=${item.inRound() ? null : item.bookingId()})} + '#detail'"
                th:text="${item.candidate().name()}">Aditya Joshi</a></td>
         <td th:text="|${item.stage().roundNumber()}${item.round() != null ? ': ' + item.round().name() : ''}|">2: Deal review</td>
         <td th:text="${item.sent() != null} ? |Sent: ${item.sent().verdict().label()}|

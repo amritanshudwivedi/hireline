@@ -197,7 +197,9 @@ public class BookInterview {
                     "checks", round == null || round.checks() == null ? "-" : round.checks(),
                     "when", slot.label(settings.zone()),
                     "moved", changesSoFar == 0 ? "A candidate booked a time with you." : "A candidate moved their interview with you. " + intro,
-                    "pageLink", publicBaseUrl + "/interviewer/" + interviewer.accessToken()), Duration.ZERO);
+                    // Opens this candidate's details: the page shows one candidate at a time.
+                    "pageLink", publicBaseUrl + "/interviewer/" + interviewer.accessToken() + "?c=" + candidate.id()),
+                    Duration.ZERO);
         }
     }
 
