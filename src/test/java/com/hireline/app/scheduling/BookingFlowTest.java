@@ -322,6 +322,13 @@ class BookingFlowTest {
         assertThatThrownBy(() -> retryEmail.retry(id, reminders.getFirst().id()))
                 .isInstanceOf(InvalidInputException.class).hasMessageContaining("booked, closed or expired");
 
+        // Cancelling the unsent next-round email on the candidate page cancels its reminders too.
+        long cancelled = inRoundTwo("book.remind.cancelled@example.com", "Leela Iyer");
+        http.postForEntity("/candidates/" + cancelled + "/emails/" + email(cancelled, EmailKind.NEXT_ROUND).id() + "/cancel",
+                null, String.class);
+        assertThat(email(cancelled, EmailKind.NEXT_ROUND).status()).isEqualTo(EmailStatus.CANCELLED);
+        assertThat(emails(cancelled, EmailKind.BOOKING_REMINDER)).hasSize(2).allMatch(e -> e.status() == EmailStatus.CANCELLED);
+
         // Any move cancels them too.
         long other = inRoundTwo("book.remind.moved@example.com", "Leela Iyer");
         moveStage.move(other, Stage.ROUND_2, Stage.REJECTED, "Not a fit", null);

@@ -336,7 +336,8 @@ Candidate communication (added; built in this order, one step at a time):
        confirmation says how to change and how many changes are left, or that it can no longer be changed online.
      - Reminders to book (BOOKING_REMINDER, a stage email for the round): queued in the outbox with the next-round
        email, sent 2 days before the link expires and on its last day (reminders-before-expiry; one that would go
-       before the next-round email is left out). Booking or any move cancels them; "send again" only while the
+       before the next-round email is left out). Booking, any move, or cancelling the unsent next-round email
+       cancels them; "send again" only while the
        link in it is still open. Undoing a reject into a human round queues none (it sends no email).
      - After expiry the page says the time to book has passed and to reply to reach the recruiter.
    - No cancelling by the candidate (future work). Known limit: undoing a reject does not restore

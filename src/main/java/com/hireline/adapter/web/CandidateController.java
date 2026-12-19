@@ -26,6 +26,7 @@ import com.hireline.app.candidate.MoveStage;
 import com.hireline.app.candidate.SaveRoundFeedback;
 import com.hireline.app.candidate.RetryScreening;
 import com.hireline.app.candidate.UploadResumes;
+import com.hireline.app.email.CancelEmail;
 import com.hireline.app.email.RetryEmail;
 import com.hireline.app.interview.InviteToInterview;
 import com.hireline.app.interview.RetryInterviewScoring;
@@ -69,6 +70,7 @@ class CandidateController {
     private final SaveRoundFeedback saveFeedback;
     private final RoundFeedbackRepository roundFeedback;
     private final InterviewerRepository interviewers;
+    private final CancelEmail cancelEmail;
 
     CandidateController(UploadResumes uploadResumes, GoalRepository goals, CandidateRepository candidates,
                         ResumeFactRepository facts, ResumeScoreRepository scores, RoleProfileRepository profiles,
@@ -76,7 +78,8 @@ class CandidateController {
                         InviteToInterview inviteToInterview, RetryInterviewScoring retryInterviewScoring,
                         InterviewRepository interviews, MoveStage moveStage, BookingLinks bookingLinks,
                         Labels labels, SaveRoundFeedback saveFeedback, RoundFeedbackRepository roundFeedback,
-                        InterviewerRepository interviewers) {
+                        InterviewerRepository interviewers, CancelEmail cancelEmail) {
+        this.cancelEmail = cancelEmail;
         this.labels = labels;
         this.saveFeedback = saveFeedback;
         this.roundFeedback = roundFeedback;
@@ -159,9 +162,7 @@ class CandidateController {
     /** Stops an email that has not gone yet. Only this candidate's own emails. */
     @PostMapping("/candidates/{id}/emails/{emailId}/cancel")
     String cancelEmail(@PathVariable long id, @PathVariable long emailId) {
-        if (emails.findByCandidate(id).stream().anyMatch(e -> e.id() == emailId)) {
-            emails.cancel(emailId); // false if it went meanwhile: the page shows the current status
-        }
+        cancelEmail.cancel(id, emailId);
         return "redirect:/candidates/" + id + "#emails";
     }
 
