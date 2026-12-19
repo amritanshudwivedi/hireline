@@ -158,7 +158,7 @@ From `docs/recruiter-review.md`, approved. Built with the rest of this plan.
   (a setting, so it can change per company).
 - **No stale "queued":** an invite whose interview the candidate has already started no longer shows as
   "queued · Cancel". Display: such an email reads "not needed: interview started". Behaviour: starting the
-  interview cancels its unsent invite. This one is a small rule change (CLAUDE.md rule 11 is updated with it).
+  interview cancels its unsent invite. This one is a small rule change; CLAUDE.md rule 11 gets it when it is built.
   Each email row also names its kind: Invite, Next round, Rejection, Thank you.
 - **A "needs my action" filter** on the goal page's candidate list and board: candidates waiting on the
   recruiter (to screen, an interview scored and not yet moved, a failed reading or email). It is worked out
