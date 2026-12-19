@@ -112,7 +112,10 @@ Rule: core never imports from adapter or Spring. Dependencies point inward.
 ## Tables
 
 1. `hiring_goal`: role, target_hires, deadline, raw_text, AI draft status and assumptions, recruiter corrections,
-   planned_rounds (asked on the new-goal form, 3 to 7, default 3; the AI drafts exactly that many rounds)
+   planned_rounds (asked on the new-goal form, 3 to 7, default 3; the AI drafts exactly that many rounds),
+   intake (JSON, step 9: the AI's questions, each with its "why" and the manager's answer or null = skipped, plus
+   prompt_version and model; NULL when the AI asked none). Draft status: ASKING (the AI writes its questions),
+   QUESTIONS (waiting for the answers), DRAFTING, DONE, FAILED.
 2. `role_profile`: goal_id, version, criteria (JSON: name, must/nice/critical, weight), approved_by, approved_at.
    Approved versions never change; editing starts a new version. One draft per goal.
    round_plan (JSON, 3 to 7 rounds: name, owner AI/HUMAN, owner role, what it checks): drafted by the AI with the
@@ -124,6 +127,10 @@ Rule: core never imports from adapter or Spring. Dependencies point inward.
    Drafted by the AI with the criteria, text edited and approved with them; skills change only by a redraft,
    except that relaxing a must-have from the dashboard also makes the skills from that criterion nice-to-have.
    NULL on versions from before 5c: code uses the built-in default spec (sales-role-play.v3).
+   job_description (JSON, step 9: summary, responsibilities, looking_for): on the public job page; drafted by the
+   AI with the profile, edited by the manager in the same form, approved with it (NULL on older versions: the job
+   page shows the criteria only). intake: the goal's questions and answers this version was drafted from.
+   A new version copies both.
 3. `candidate`: goal_id, name, email, resume_file, resume_text, stage, AI reading status,
    source (UPLOAD/APPLIED), access_token (the private "delete my data" link),
    round_plan_version and round_plan_source (PROFILE/DEFAULT): the plan they follow, pinned when they enter round 1
@@ -343,10 +350,24 @@ Candidate communication (added; built in this order, one step at a time):
    - No cancelling by the candidate (future work). Known limit: undoing a reject does not restore
      the booking it freed (P1). Code: core/scheduling, app/scheduling
      (BookingLinks, BookInterview), adapter/scheduling (SeededSlotSource), adapter/web (BookingController).
-9. Refine with chat (only if time allows): a "Refine with chat" box on the role-profile draft. The recruiter types
-   a change in plain words (e.g. "Mumbai only, 2+ years in B2B"); the AI produces a new draft version through the
-   existing redraft path; code validation and the critical-to-hire rule apply as usual; the recruiter still
-   approves. No chat on other screens.
+9. ✓ AI intake with the hiring manager (replaced "Refine with chat"): before drafting, the AI asks what it needs.
+   - The new-goal form has "Let the AI ask me up to 5 questions first" (ticked by default; unticked = today's flow).
+   - Prompt intake-questions v1 writes 0 to 5 questions, each with a short "why". Code checks them
+     (IntakeQuestionsReader, Intake.questionProblems: at most 5, length limits, no duplicates, no instruction-like
+     text); bad output is retried once. No questions, or still bad after the retry: it drafts from the goal alone
+     at once, so the intake never blocks the manager. A restart while ASKING asks again (ResumeIntake, in the background).
+   - One short form on the goal page: a box per question (500 characters); an empty box is skipped; "Skip all and
+     draft". Answers are refused if they read like an instruction to the AI, and go to the AI as JSON data.
+   - Prompt draft-role-profile v9 gets the answers (null = skipped), lists an assumption for each skipped
+     question, and writes a job description (JobDescription: summary up to 800 characters, 2 to 8 lines each for
+     "what you will do" and "what we look for", 200 each, no instruction-like text). A slip in it never fails the
+     draft: lists are cut to 8 lines, and a JD that still fails the checks is dropped with an assumption saying so.
+     The manager edits it in the draft form; it is checked with the rest of the form and approved with it. A redraft
+     sends the current JD to the AI, which keeps its wording and changes only what the corrections require.
+   - The questions and answers are copied onto the profile version and shown on the draft ("What the AI asked").
+   - The public job page shows the approved JD above the requirements. The demo seed writes its JD in code.
+   Code: core/goal (Intake), core/profile (JobDescription), app/goal (AskIntakeQuestions, AnswerIntake,
+   IntakeQuestionsReader).
 ✓ UI declutter (after 5c and 6, not a numbered phase): `docs/ui-declutter-plan.md`.
    Dark left sidebar (Goals, Dashboard) on the recruiter pages; plain stage names and IST times (adapter/web Labels);
    a "Next:" line on each recruiter page; audit data in Details. The goal page shows a read-only stage board
@@ -409,6 +430,6 @@ India hiring fields (from the recruiter review): city or location, notice period
 as standard candidate fields, read from the resume where it states them and asked on the job page otherwise.
 From PeopleStrong's recruitment page: a read-only hiring-manager shortlist page (top candidates, verdicts,
 evidence quotes); a talent pool that re-scores earlier goals' rejected candidates against a new goal from their
-saved facts, with no new AI calls (design rule 2); a recruiter co-pilot chat across all screens (step 9 is
-the role-profile draft only).
+saved facts, with no new AI calls (design rule 2); a recruiter co-pilot chat across all screens, and refining a
+draft by chat ("Mumbai only, 2+ years in B2B"; step 9 became the AI intake instead).
 

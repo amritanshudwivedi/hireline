@@ -163,7 +163,9 @@ public class SeedDemo {
         if (!CriticalToHire.byRound(CRITERIA, spec, plan).getOrDefault(1, List.of()).contains(DemoData.COMMUNICATION)) {
             throw new IllegalStateException("Seed: the AI interview must check '" + DemoData.COMMUNICATION + "'.");
         }
+        check(DemoData.JOB_DESCRIPTION.problems(), "job description");
         RoleProfile draft = profiles.insert(goalId, 1, CRITERIA, plan, spec, SEED, SEED);
+        profiles.updateJobDescription(draft.id(), DemoData.JOB_DESCRIPTION);
         require(profiles.approve(draft.id(), DemoData.RECRUITER, CRITERIA), "approve the profile");
         db.backdateGoal(goalId, days(DemoData.GOAL_DAYS_AGO));
         RoleProfile profile = profiles.find(goalId, 1).orElseThrow();

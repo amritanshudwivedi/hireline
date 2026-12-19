@@ -3,6 +3,7 @@ package com.hireline.core.profile;
 import java.time.Instant;
 import java.util.List;
 
+import com.hireline.core.goal.Intake;
 import com.hireline.core.interview.InterviewSpec;
 
 /**
@@ -15,6 +16,8 @@ import com.hireline.core.interview.InterviewSpec;
  *                      (code then uses {@link DefaultRoundPlan}, see {@link PlanInUse})
  * @param interviewSpec the AI interview for round 1; null for versions from before step 5c
  *                      (code then uses the built-in default spec)
+ * @param jobDescription for the public job page; null on versions from before the AI intake
+ * @param intake        the questions and answers this version was drafted from; null if none
  */
 public record RoleProfile(
         long id,
@@ -26,7 +29,9 @@ public record RoleProfile(
         String promptVersion,
         String model,
         String approvedBy,
-        Instant approvedAt) {
+        Instant approvedAt,
+        JobDescription jobDescription,
+        Intake intake) {
 
     public RoleProfile {
         criteria = List.copyOf(criteria);

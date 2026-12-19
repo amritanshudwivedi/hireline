@@ -5,7 +5,9 @@ import java.util.Map;
 import java.util.Optional;
 
 import com.hireline.core.interview.InterviewSpec;
+import com.hireline.core.goal.Intake;
 import com.hireline.core.profile.Criterion;
+import com.hireline.core.profile.JobDescription;
 import com.hireline.core.profile.RoleProfile;
 import com.hireline.core.profile.RoundPlan;
 
@@ -38,4 +40,10 @@ public interface RoleProfileRepository {
      * rules were checked makes this return false, and nothing is approved.
      */
     boolean approve(long profileId, String approvedBy, List<Criterion> asChecked);
+
+    /** On a draft only (an approved version never changes). */
+    void updateJobDescription(long profileId, JobDescription jobDescription);
+
+    /** On a draft only: the questions and answers it was drafted from. */
+    void setIntake(long profileId, Intake intake);
 }

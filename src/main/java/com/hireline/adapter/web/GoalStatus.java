@@ -13,6 +13,8 @@ record GoalStatus(String label, String css) {
 
     static GoalStatus of(HiringGoal goal, RoleProfile latestProfile) {
         return switch (goal.aiDraftStatus()) {
+            case ASKING -> new GoalStatus("AI preparing questions…", "");
+            case QUESTIONS -> new GoalStatus("Questions for you", "pending");
             case DRAFTING -> new GoalStatus("AI drafting…", "");
             case FAILED -> new GoalStatus("Draft failed", "failed");
             case DONE -> latestProfile.isApproved()

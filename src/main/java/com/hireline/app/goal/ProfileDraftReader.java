@@ -20,6 +20,7 @@ import com.hireline.core.interview.Skill;
 import com.hireline.core.profile.Criterion;
 import com.hireline.core.profile.Importance;
 import com.hireline.core.profile.NotOnACv;
+import com.hireline.core.profile.JobDescription;
 import com.hireline.core.profile.ProfileDraft;
 import com.hireline.core.profile.ProfileRules;
 import com.hireline.core.profile.Round;
@@ -127,7 +128,43 @@ class ProfileDraftReader implements OutputReader<AiProfileDraft> {
         assumptions.addAll(notes);
         moved.forEach(c -> assumptions.add("'" + c.name() + "' is not a resume criterion: a CV cannot show it, so"
                 + " the AI interview's communication skill checks it instead."));
-        return new AiProfileDraft(draft, assumptions);
+        JobDescription jd = jobDescription(root.get("job_description", "jd", "job"));
+        if (jd != null && !jd.problems().isEmpty()) {
+            assumptions.add("The AI's job description did not pass the checks (" + String.join(" ", jd.problems())
+                    + "), so the draft has none: write one in the draft form before approving.");
+            jd = null;
+        }
+        return new AiProfileDraft(draft, assumptions, jd);
+    }
+
+    /**
+     * Optional: the profile is what matters, so a job description never fails the draft. Small slips are
+     * normalized (a plain string is the summary; lists are cut to the most lines allowed); what still fails the
+     * checks is dropped by the caller, with an assumption saying so.
+     */
+    static JobDescription jobDescription(JsonNode node) {
+        if (node == null || node.isNull() || (node.isObject() && node.isEmpty())) {
+            return null;
+        }
+        if (node.isTextual()) {
+            return new JobDescription(node.asText(), List.of(), List.of());
+        }
+        LenientJson jd = LenientJson.of(node);
+        return new JobDescription(jd.text("summary", "about"),
+                lines(jd.get("responsibilities", "what_you_will_do")), lines(jd.get("looking_for", "requirements")));
+    }
+
+    private static List<String> lines(JsonNode list) {
+        if (list == null || !list.isArray()) {
+            return List.of();
+        }
+        List<String> lines = new ArrayList<>();
+        list.forEach(item -> {
+            if (lines.size() < JobDescription.MAX_LINES && !item.asText().isBlank()) {
+                lines.add(item.asText());
+            }
+        });
+        return lines;
     }
 
     /** Required. Round 1's "checks" may be blank: code writes it from the interview rubric. */

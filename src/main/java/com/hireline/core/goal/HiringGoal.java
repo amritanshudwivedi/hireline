@@ -11,6 +11,7 @@ import java.util.List;
  * @param aiDraftAssumptions    gaps the AI filled in its latest draft, shown to the recruiter
  * @param recruiterAssumptions the recruiter's corrections, sent to the AI on a redraft; empty if none
  * @param applications         whether the job page takes applications
+ * @param intake               the AI's questions and the manager's answers; null when the AI asked none
  */
 public record HiringGoal(
         long id,
@@ -24,7 +25,8 @@ public record HiringGoal(
         List<String> recruiterAssumptions,
         Applications applications,
         int plannedRounds,
-        Instant createdAt) {
+        Instant createdAt,
+        Intake intake) {
 
     public HiringGoal {
         aiDraftAssumptions = aiDraftAssumptions == null ? List.of() : List.copyOf(aiDraftAssumptions);

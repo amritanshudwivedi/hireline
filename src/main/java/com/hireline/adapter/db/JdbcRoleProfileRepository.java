@@ -18,7 +18,9 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.hireline.core.interview.InterviewSpec;
 import com.hireline.core.port.RoleProfileRepository;
+import com.hireline.core.goal.Intake;
 import com.hireline.core.profile.Criterion;
+import com.hireline.core.profile.JobDescription;
 import com.hireline.core.profile.RoleProfile;
 import com.hireline.core.profile.Round;
 import com.hireline.core.profile.RoundPlan;
@@ -146,6 +148,26 @@ class JdbcRoleProfileRepository implements RoleProfileRepository {
                 .update() == 1;
     }
 
+    @Override
+    public void updateJobDescription(long profileId, JobDescription jobDescription) {
+        requireOneRow(jdbc.sql("UPDATE role_profile SET job_description = CAST(:jd AS jsonb) WHERE id = :id AND approved_at IS NULL")
+                .param("id", profileId).param("jd", write(jobDescription), Types.VARCHAR).update(), profileId);
+    }
+
+    @Override
+    public void setIntake(long profileId, Intake intake) {
+        requireOneRow(jdbc.sql("UPDATE role_profile SET intake = CAST(:intake AS jsonb) WHERE id = :id AND approved_at IS NULL")
+                .param("id", profileId).param("intake", write(intake), Types.VARCHAR).update(), profileId);
+    }
+
+    private String write(Object value) {
+        try {
+            return value == null ? null : json.writeValueAsString(value);
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("Could not serialize " + value.getClass().getSimpleName(), e);
+        }
+    }
+
     /** The "approved_at IS NULL" guard makes approved versions immutable even under a race. */
     private static void requireOneRow(int updated, long profileId) {
         if (updated != 1) {
@@ -199,7 +221,10 @@ class JdbcRoleProfileRepository implements RoleProfileRepository {
                     rs.getString("prompt_version"),
                     rs.getString("model"),
                     rs.getString("approved_by"),
-                    approvedAt == null ? null : approvedAt.toInstant());
+                    approvedAt == null ? null : approvedAt.toInstant(),
+                    rs.getString("job_description") == null ? null
+                            : json.readValue(rs.getString("job_description"), JobDescription.class),
+                    rs.getString("intake") == null ? null : json.readValue(rs.getString("intake"), Intake.class));
         } catch (JsonProcessingException e) {
             throw new IllegalStateException("Bad criteria JSON in role_profile " + rs.getLong("id"), e);
         }

@@ -25,6 +25,11 @@
                    th:value="${plannedRounds != null ? plannedRounds : 3}"></label>
         <span class="muted">3 to 7.</span>
     </p>
+    <p>
+        <label class="inline"><input type="checkbox" name="askFirst" value="true" checked data-testid="ask-first">
+            Let the AI ask me up to 5 questions first</label>
+        <span class="muted">(territory, deal size, languages…; your answers shape the profile and the job description)</span>
+    </p>
     <details class="audit"><summary>How rounds work</summary>
         <p class="muted">Round 1 is the AI interview; the rest are run by people. You can change the plan later.</p></details>
     <p><button class="primary" data-testid="create-goal">Create goal</button></p>

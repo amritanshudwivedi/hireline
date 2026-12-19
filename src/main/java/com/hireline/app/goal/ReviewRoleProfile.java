@@ -15,6 +15,7 @@ import com.hireline.core.pipeline.MustHaveRelaxation;
 import com.hireline.core.port.CandidateRepository;
 import com.hireline.core.port.GoalRepository;
 import com.hireline.core.port.RoleProfileRepository;
+import com.hireline.core.profile.JobDescription;
 import com.hireline.core.profile.ProfileDraft;
 import com.hireline.core.profile.ProfileRules;
 import com.hireline.core.profile.RoleProfile;
@@ -51,16 +52,30 @@ public class ReviewRoleProfile {
      * (they change only by a redraft), so they are always taken from the draft as saved.
      */
     public void saveDraft(long goalId, ProfileDraft edited) {
+        saveDraft(goalId, edited, null);
+    }
+
+    /**
+     * Also saves the job description the manager edited, checked with the rest: nothing is saved unless all of
+     * it passes. Null leaves the draft's job description as it is.
+     */
+    public void saveDraft(long goalId, ProfileDraft edited, JobDescription jobDescription) {
         RoleProfile draft = currentDraft(goalId);
         InterviewSpec spec = spec(draft, edited.interviewSpec());
         ProfileDraft checked = edited.withInterviewSpec(spec);
-        List<String> problems = ProfileRules.check(checked);
+        List<String> problems = new java.util.ArrayList<>(ProfileRules.check(checked));
+        if (jobDescription != null) {
+            problems.addAll(jobDescription.problems());
+        }
         if (!problems.isEmpty()) {
             throw new InvalidInputException(problems);
         }
         tx.executeWithoutResult(status -> {
             goals.updateDetails(goalId, edited.role(), edited.targetHires(), edited.deadline());
             profiles.updateDraft(draft.id(), edited.criteria(), roundPlans.prepare(edited.roundPlan(), spec), spec);
+            if (jobDescription != null) {
+                profiles.updateJobDescription(draft.id(), jobDescription);
+            }
         });
     }
 
@@ -100,9 +115,16 @@ public class ReviewRoleProfile {
             return latest;
         }
         // A version without its own plan or spec (approved before them) starts the new one from the defaults.
-        return profiles.insert(goalId, latest.version() + 1, latest.criteria(), roundPlans.inUse(latest).plan(),
+        RoleProfile next = profiles.insert(goalId, latest.version() + 1, latest.criteria(), roundPlans.inUse(latest).plan(),
                 specs.forProfile(latest).withVersion(null), latest.promptVersion(), latest.model());
+        if (latest.jobDescription() != null || latest.intake() != null) {
+            profiles.updateJobDescription(next.id(), latest.jobDescription());
+            profiles.setIntake(next.id(), latest.intake());
+            return profiles.find(goalId, next.version()).orElseThrow();
+        }
+        return next;
     }
+
 
     /**
      * "Lower the bar" from the dashboard: a draft (new, or the existing one) with {@code criterion} as a

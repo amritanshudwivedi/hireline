@@ -12,7 +12,15 @@
 <p th:unless="${open}" class="muted">This job is not accepting applications right now.</p>
 
 <th:block th:if="${open}">
-    <h2>What we look for</h2>
+    <th:block th:if="${profile.jobDescription() != null}" th:with="jd=${profile.jobDescription()}">
+        <p data-testid="jd-summary" th:text="${jd.summary()}">Join our sales team…</p>
+        <h2>What you will do</h2>
+        <ul><li th:each="line : ${jd.responsibilities()}" th:text="${line}">x</li></ul>
+        <h2>What we look for</h2>
+        <ul><li th:each="line : ${jd.lookingFor()}" th:text="${line}">x</li></ul>
+        <h2>Requirements</h2>
+    </th:block>
+    <h2 th:if="${profile.jobDescription() == null}">What we look for</h2>
     <p><b>Must have</b></p>
     <ul><li th:each="c : ${profile.criteria()}" th:if="${c.importance().name() == 'MUST'}" th:text="${c.name()}">x</li></ul>
     <p><b>Nice to have</b></p>
