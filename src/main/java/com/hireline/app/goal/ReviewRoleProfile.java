@@ -9,7 +9,9 @@ import com.hireline.app.InvalidInputException;
 import com.hireline.app.candidate.ScreenCandidate;
 import com.hireline.app.interview.InterviewSpecs;
 import com.hireline.core.goal.AiDraftStatus;
+import com.hireline.core.goal.HiringGoal;
 import com.hireline.core.interview.InterviewSpec;
+import com.hireline.core.pipeline.MustHaveRelaxation;
 import com.hireline.core.port.CandidateRepository;
 import com.hireline.core.port.GoalRepository;
 import com.hireline.core.port.RoleProfileRepository;
@@ -92,11 +94,39 @@ public class ReviewRoleProfile {
                 specs.forProfile(latest).withVersion(null), latest.promptVersion(), latest.model());
     }
 
-    private RoleProfile currentDraft(long goalId) {
+    /**
+     * "Lower the bar" from the dashboard: a draft (new, or the existing one) with {@code criterion} as a
+     * nice-to-have, and the interview skills from it too. Same guards as an edit: not while the AI redrafts,
+     * and the result must pass the profile rules. Never approves; the recruiter does that on the goal page.
+     */
+    public RoleProfile relaxMustHave(long goalId, String criterion) {
+        refuseWhileRedrafting(goalId);
+        return tx.execute(status -> {
+            RoleProfile draft = startNewVersion(goalId);
+            MustHaveRelaxation.Relaxed relaxed = MustHaveRelaxation.relax(draft.criteria(), draft.interviewSpec(), criterion)
+                    .orElseThrow(() -> new InvalidInputException("'" + criterion + "' cannot be relaxed in the current"
+                            + " draft: it is not a must-have there, it is the last one, or the AI interview would be"
+                            + " left without a must-have skill."));
+            HiringGoal goal = goals.find(goalId).orElseThrow();
+            List<String> problems = ProfileRules.check(new ProfileDraft(goal.role(), goal.targetHires(), goal.deadline(),
+                    relaxed.criteria(), draft.roundPlan(), relaxed.spec()));
+            if (!problems.isEmpty()) {
+                throw new InvalidInputException(problems);
+            }
+            profiles.updateDraft(draft.id(), relaxed.criteria(), draft.roundPlan(), relaxed.spec());
+            return profiles.find(goalId, draft.version()).orElseThrow();
+        });
+    }
+
+    private void refuseWhileRedrafting(long goalId) {
         if (goals.find(goalId).map(goal -> goal.aiDraftStatus() == AiDraftStatus.DRAFTING).orElse(false)) {
             // A redraft is about to replace this draft; an edit or approval now would be overwritten or race it.
             throw new InvalidInputException("The AI is redrafting this profile. Wait for it to finish.");
         }
+    }
+
+    private RoleProfile currentDraft(long goalId) {
+        refuseWhileRedrafting(goalId);
         RoleProfile latest = latest(goalId);
         if (latest.isApproved()) {
             throw new InvalidInputException("Version " + latest.version()

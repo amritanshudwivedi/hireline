@@ -41,5 +41,17 @@ class DemoPathE2ETest extends E2eSupport {
             assertThat(lastHistoryRow()).containsText("Kavya Menon");
             assertThat(lastHistoryRow()).not().containsText("override");
         });
+        step("the dashboard shows hires, the gap and the hours estimate", () -> {
+            page.navigate("/goals");
+            page.getByTestId("nav-dashboard").click();
+            assertThat(page.getByTestId("next")).isVisible();
+            page.navigate("/dashboard?goal=" + goalId);
+            assertThat(page.getByTestId("hired")).hasText("0");
+            assertThat(page.getByTestId("target")).hasText("20");
+            assertThat(page.getByTestId("gap-alert")).isVisible();
+            assertThat(page.getByTestId("next")).containsText("short by about");
+            assertThat(page.locator("[data-testid=funnel] tr[data-stage=ROUND_2] td").nth(1)).hasText("1");
+            assertThat(page.getByTestId("hours-saved")).containsText("hours (estimate)");
+        });
     }
 }

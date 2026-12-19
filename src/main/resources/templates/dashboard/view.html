@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="utf-8">
+    <title>HireLine · Dashboard</title>
+    <link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<p><a href="/goals">Goals</a> · <strong>Dashboard</strong></p>
+<h1>Dashboard</h1>
+
+<form method="get" action="/dashboard" th:if="${goals.size() > 1}">
+    <label class="inline">Goal
+        <select name="goal" onchange="this.form.submit()" data-testid="dashboard-goal">
+            <option th:each="g : ${goals}" th:value="${g.id()}" th:selected="${g.id() == goalId}"
+                    th:text="${g.role() != null ? g.role() + ' (goal ' + g.id() + ')' : g.rawText()}">Goal</option>
+        </select>
+    </label>
+    <noscript><button class="secondary">Show</button></noscript>
+</form>
+
+<p class="next" th:text="${next}" data-testid="next">Next: …</p>
+<p class="problems" th:if="${problem}" th:text="${problem}" data-testid="dashboard-problem">problem</p>
+
+<th:block th:if="${f != null}" th:with="fc=${f.forecast()}">
+    <h2 th:text="${f.goal().role()}">Sales Development Representative</h2>
+
+    <section class="progress-box">
+        <p class="big"><span data-testid="hired" th:text="${fc.hired()}">3</span> of
+            <span data-testid="target" th:text="${fc.target()}">20</span> hired</p>
+        <div class="progress"><div th:style="'width:' + ${T(java.lang.Math).min(100, fc.hired() * 100 / fc.target())} + '%'"></div></div>
+        <p class="muted">
+            Expected from today's pipeline: about
+            <span data-testid="expected" th:text="${#numbers.formatDecimal(fc.expectedHires(), 1, 1)}">8.4</span>
+            hires<th:block th:if="${deadline}"> by <span th:text="${deadline}">31 Mar 2027</span>
+            <span th:text="${daysLeft >= 0 ? '(' + daysLeft + ' days left)' : '(deadline passed)'}">(103 days left)</span></th:block>.
+        </p>
+    </section>
+
+    <section class="alert" th:if="${fc.isShort()}" data-testid="gap-alert">
+        <strong>Short by about <span data-testid="short-by" th:text="${fc.shortBy()}">12</span>
+            <span th:text="${fc.shortBy() == 1 ? 'hire' : 'hires'}">hires</span>.</strong>
+        <th:block th:if="${fc.blockedAt().isEmpty()}">
+        At today's pass rates that is about <span th:text="${fc.neededAt().get(T(com.hireline.core.candidate.Stage).APPLIED)}">150</span>
+        more applicants, or about <span th:text="${fc.neededAt().get(T(com.hireline.core.candidate.Stage).SCREENED)}">60</span>
+        more screened candidates.
+        </th:block>
+        <th:block th:unless="${fc.blockedAt().isEmpty()}" th:with="b=${fc.blockedAt().get()}">
+        Nobody has passed <span th:text="${f.label(b.from())} + ' → ' + ${f.label(b.to())}">Offer → Hired</span>
+        yet, so more candidates alone will not close the gap.
+        </th:block>
+        <th:block th:unless="${suggestions.isEmpty()}">
+            <p>Or lower the bar. Each change starts a new profile draft that you review and approve:</p>
+            <ul class="suggestions">
+                <li th:each="s, it : ${suggestions}" th:if="${it.index < 3}" data-testid="suggestion">
+                    Make <q th:text="${s.criterion()}">Cold calling</q> a nice-to-have:
+                    <strong th:text="'+' + ${s.addedPeople()} + (${s.addedPeople() == 1} ? ' candidate' : ' candidates')">+7 candidates</strong>
+                    <span th:if="${s.fromRejected() > 0}" class="muted"
+                          th:text="'(' + ${s.fromRejected()} + ' rejected at screening; undo to reconsider)'">(2 rejected)</span>,
+                    about <span th:text="'+' + ${#numbers.formatDecimal(s.addedHires(), 1, 1)}">+1.4</span> hires.
+                    <form class="inline" method="post" action="/dashboard/relax">
+                        <input type="hidden" name="goal" th:value="${f.goal().id()}">
+                        <input type="hidden" name="criterion" th:value="${s.criterion()}">
+                        <button th:classappend="${it.index == 0} ? 'primary' : 'secondary'" data-testid="relax">Draft this change</button>
+                    </form>
+                </li>
+            </ul>
+        </th:block>
+    </section>
+
+    <h2>Pipeline</h2>
+    <table data-testid="funnel">
+        <tr><th>Stage</th><th>People</th><th>Pass rate to hire</th><th>Expected hires</th></tr>
+        <tr th:each="row : ${fc.rows()}" th:attr="data-stage=${row.stage()}">
+            <td th:text="${f.label(row.stage())}">Round 2: Deal review</td>
+            <td th:text="${row.count()}">5</td>
+            <td th:text="${#numbers.formatDecimal(row.rateToHire() * 100, 1, 1)} + '%'">21.6%</td>
+            <td th:text="${#numbers.formatDecimal(row.expectedHires(), 1, 1)}">1.1</td>
+        </tr>
+        <tfoot><tr><td>Hired</td><td th:text="${fc.hired()}">3</td><td></td><td th:text="${fc.hired()}">3</td></tr></tfoot>
+    </table>
+    <details>
+        <summary th:with="assumed=${fc.steps().?[!measured()].size()}"
+                 th:text="'How these are worked out: ' + ${assumed} + ' of ' + ${fc.steps().size()} + ' step rates are assumed'">How these are worked out</summary>
+        <p class="muted">A step's rate is measured (passed ÷ decided) once it has enough decisions; until then a
+            rate from the settings is assumed. A stage's rate to hire multiplies the rates of every step after it.
+            The stages follow the round plan of profile v<span th:text="${f.profile().version()}">1</span>.</p>
+        <table>
+            <tr><th>Step</th><th>Passed</th><th>Rejected</th><th>Rate</th></tr>
+            <tr th:each="s : ${fc.steps()}">
+                <td th:text="${f.label(s.from())} + ' → ' + ${f.label(s.to())}">Applied → Screened</td>
+                <td th:text="${s.passed()}">4</td>
+                <td th:text="${s.failed()}">2</td>
+                <td th:text="${#numbers.formatDecimal(s.rate() * 100, 1, 0)} + '% ' + (${s.measured()} ? 'measured' : 'assumed')">50% assumed</td>
+            </tr>
+        </table>
+    </details>
+</th:block>
+
+<th:block th:if="${hours != null}">
+    <h2>Time saved</h2>
+    <p class="big" data-testid="hours-saved">AI saved the recruiter about
+        <span th:text="${#numbers.formatDecimal(hours.hours(), 1, 1)}">4.5</span> hours (estimate)</p>
+    <details>
+        <summary>How the estimate is worked out</summary>
+        <p class="muted">
+            <span th:text="${hours.resumesRead()}">30</span> resumes read × <span th:text="${hours.minutesPerResume()}">6</span> min
+            + <span th:text="${hours.interviewsScored()}">5</span> first-round interviews run and scored ×
+            <span th:text="${hours.minutesPerInterview()}">30</span> min.
+            The minutes are fixed settings, not measured time.
+        </p>
+    </details>
+</th:block>
+</body>
+</html>
