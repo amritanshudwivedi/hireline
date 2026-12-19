@@ -66,12 +66,30 @@
         </form>
     </div>
 
-    <details th:unless="${stages.history().isEmpty()}" open>
+    <th:block th:unless="${bookings.isEmpty()}" th:with="l=${bookings[0]}">
+        <h3>Interview booking</h3>
+        <p data-testid="booking" th:attr="data-state=${l.state()}">
+            <span th:text="|${l.round()} with ${l.interviewer()}: |">Round 2 with Kavya Menon: </span>
+            <th:block th:switch="${l.state().name()}">
+                <span th:case="'OPEN'">link open, not booked yet (until <span th:text="${l.expires()}">date</span>).
+                    <a th:href="${l.link()}" data-testid="booking-link">Booking page</a></span>
+                <strong th:case="'BOOKED'" th:text="|booked for ${l.when()}|">booked for Tue 23 Dec 2026, 11:00 IST</strong>
+                <span th:case="'EXPIRED'">the link expired unused.</span>
+                <span th:case="'RELEASED'" th:text="|${l.when()} was booked; the slot was freed when the candidate moved on.|">released</span>
+                <span th:case="*">the link was closed by a later move.</span>
+            </th:block>
+        </p>
+    </th:block>
+
+    <details th:unless="${history.isEmpty()}" open>
         <summary>History</summary>
         <table>
             <tr><th>When</th><th>Move</th><th>Who</th><th>Interviewer</th><th>Reason or notes</th></tr>
-            <tr th:each="h : ${stages.history()}" data-testid="history-row">
-                <td class="muted" th:text="${#temporals.format(h.localTime(), 'd MMM yyyy HH:mm')}">time</td>
+            <tr th:each="row : ${history}" th:with="h=${row.move()}"
+                th:attr="data-testid=${h != null} ? 'history-row' : 'history-booking'">
+                <td class="muted" th:text="${#temporals.format(row.localTime(), 'd MMM yyyy HH:mm')}">time</td>
+                <td th:if="${h == null}" colspan="4" th:text="${row.booking()}">Candidate booked Round 2 with …</td>
+                <th:block th:if="${h != null}">
                 <td>
                     <span th:text="${h.event().from() != null} ? |${h.event().from()} → ${h.event().to()}| : ${h.event().to()}">A → B</span>
                     <span th:if="${h.event().overridesRecommendation()}" class="badge"
@@ -80,6 +98,7 @@
                 <td th:text="${h.event().actor()} + (${h.event().source() != null} ? ' · ' + ${h.event().source()} : '')">RECRUITER</td>
                 <td th:text="${h.interviewerName() != null} ? |${h.interviewerName()} (${h.interviewerRole()})| : ''">name</td>
                 <td th:text="${h.event().reason()}">reason</td>
+                </th:block>
             </tr>
         </table>
     </details>

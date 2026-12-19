@@ -1,0 +1,38 @@
+package com.hireline.core.port;
+
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+
+import com.hireline.core.candidate.Stage;
+import com.hireline.core.scheduling.Booking;
+import com.hireline.core.scheduling.Slot;
+import com.hireline.core.scheduling.SlotTakenException;
+
+/** Booking links and booked slots. Expiry and "still ahead" use the database clock. */
+public interface BookingRepository {
+
+    /** A new OPEN link, valid for {@code validFor} from now. */
+    Booking createLink(long candidateId, Stage forStage, long interviewerId, String token, Duration validFor);
+
+    Optional<Booking> findByToken(String token);
+
+    /** Newest first. */
+    List<Booking> findByCandidate(long candidateId);
+
+    /** Start times of this interviewer's BOOKED slots. */
+    Set<Instant> bookedStarts(long interviewerId);
+
+    /**
+     * OPEN and not expired → BOOKED with this slot. False if the link was not open any more (used, closed by a
+     * move, or expired).
+     *
+     * @throws SlotTakenException if the interviewer is already booked at that time
+     */
+    boolean book(long bookingId, Slot slot);
+
+    /** For a stage move ({@link Booking#closesOnMove}): closes the candidate's open link and frees a booked slot still ahead. */
+    int closeForMove(long candidateId);
+}

@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="utf-8">
+    <title>Book your interview</title>
+    <link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<h1>Book your interview</h1>
+
+<p th:if="${view == null}" data-testid="booking-invalid">This link is not valid.</p>
+
+<th:block th:if="${view != null}" th:with="b=${view.booking()}">
+    <p>
+        <span th:text="${view.role()}">Sales Development Representative</span>,
+        round <span th:text="${b.forStage().roundNumber()}">2</span><th:block th:if="${view.round() != null}">:
+        <span th:text="${view.round().name()}">Deal review</span></th:block>,
+        with <strong th:text="${view.interviewer().name()}">Kavya Menon</strong>
+        (<span th:text="${view.interviewer().role()}">Sales manager</span>).
+    </p>
+
+    <p class="problems" th:if="${taken}" data-testid="slot-taken">
+        Just booked by someone else. Pick another time.</p>
+    <ul class="problems" th:unless="${problems.isEmpty()}">
+        <li th:each="p : ${problems}" th:text="${p}">problem</li>
+    </ul>
+
+    <p th:if="${b.status().name() == 'BOOKED'}" class="ok" data-testid="booked">
+        ✓ Booked for <strong th:text="${booked}">Tue 23 Dec 2026, 11:00 IST</strong>.
+        A confirmation is on its way by email.</p>
+
+    <p th:if="${!view.bookable() and view.why() != null}" data-testid="booking-closed" th:text="${view.why()}">
+        This link is no longer active.</p>
+
+    <form th:if="${view.bookable()}" method="post" th:action="@{/book/{t}(t=${b.token()})}">
+        <p>Pick a time. Times are in Indian Standard Time (IST); each interview takes up to an hour.</p>
+        <p th:if="${days.isEmpty()}">There are no free times in the next two weeks. Reply to the email you got,
+            and we will find one with you.</p>
+        <fieldset th:each="day : ${days}">
+            <legend th:text="${day.key}">Tue 23 Dec</legend>
+            <label class="inline" th:each="o : ${day.value}">
+                <input type="radio" name="slot" th:value="${o.value()}" required data-testid="slot">
+                <span th:text="${o.time()}">10:00</span>
+            </label>
+        </fieldset>
+        <button class="primary" th:unless="${days.isEmpty()}" data-testid="book">Book this time</button>
+    </form>
+</th:block>
+</body>
+</html>

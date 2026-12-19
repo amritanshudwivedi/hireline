@@ -14,6 +14,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Predicate;
 
 import org.springframework.context.annotation.Profile;
@@ -44,6 +45,7 @@ import com.hireline.core.interview.SkillScore;
 import com.hireline.core.interview.TranscriptTurn;
 import com.hireline.core.interviewer.Interviewer;
 import com.hireline.core.pipeline.Funnel;
+import com.hireline.core.port.BookingRepository;
 import com.hireline.core.port.CandidateRepository;
 import com.hireline.core.port.DemoDatabase;
 import com.hireline.core.port.GoalRepository;
@@ -52,6 +54,7 @@ import com.hireline.core.port.InterviewerRepository;
 import com.hireline.core.port.ResumeFactRepository;
 import com.hireline.core.port.ResumeScoreRepository;
 import com.hireline.core.port.RoleProfileRepository;
+import com.hireline.core.port.SlotSource;
 import com.hireline.core.port.StageEventRepository;
 import com.hireline.core.profile.PlanInUse;
 import com.hireline.core.profile.ProfileDraft;
@@ -61,6 +64,8 @@ import com.hireline.core.profile.RoundPlan;
 import com.hireline.core.resume.Match;
 import com.hireline.core.resume.QuoteCheck;
 import com.hireline.core.resume.ResumeFact;
+import com.hireline.core.scheduling.Booking;
+import com.hireline.core.scheduling.Slot;
 import com.hireline.core.scoring.ResumeScorer;
 
 /**
@@ -95,12 +100,16 @@ public class SeedDemo {
     private final RoundPlans roundPlans;
     private final InterviewSettings interviewSettings;
     private final TransactionTemplate tx;
+    private final BookingRepository bookings;
+    private final SlotSource slots;
 
     public SeedDemo(DemoDatabase db, GoalRepository goals, RoleProfileRepository profiles,
                     CandidateRepository candidates, ResumeFactRepository facts, ResumeScoreRepository scores,
                     InterviewRepository interviews, StageEventRepository events, InterviewerRepository interviewers,
                     InterviewSpecs specs, RoundPlans roundPlans, InterviewSettings interviewSettings,
-                    TransactionTemplate tx) {
+                    TransactionTemplate tx, BookingRepository bookings, SlotSource slots) {
+        this.bookings = bookings;
+        this.slots = slots;
         this.db = db;
         this.goals = goals;
         this.profiles = profiles;
@@ -118,7 +127,7 @@ public class SeedDemo {
 
     /** Which candidate to open for each talking point of the demo. */
     public record Guide(long goalId, long lowScoringCommunicator, long advancedOnBorderline, List<Long> expiredInvites,
-                        long hired) {
+                        long hired, List<Long> bookedInterviews, long openBookingLink) {
 
         public List<String> lines() {
             return List.of(
@@ -129,7 +138,11 @@ public class SeedDemo {
                             + advancedOnBorderline,
                     "Interview invites that expired unopened (for the Phase 7 agent): " + String.join(", ",
                             expiredInvites.stream().map(id -> "/candidates/" + id).toList()),
-                    "Hired: /candidates/" + hired);
+                    "Hired: /candidates/" + hired,
+                    "Booked a human-round interview through the booking link: " + String.join(", ",
+                            bookedInterviews.stream().map(id -> "/candidates/" + id).toList()),
+                    "Booking link sent, no time picked yet (its booking page is linked there): /candidates/"
+                            + openBookingLink);
         }
     }
 
@@ -167,7 +180,10 @@ public class SeedDemo {
                 idOf(ids, r -> r.style() == Style.LOW_COMMS && r.communicator()),
                 idOf(ids, r -> r.style() == Style.MIXED && r.reached().ordinal() > Stage.ROUND_1.ordinal()),
                 ids.entrySet().stream().filter(e -> e.getKey().style() == Style.EXPIRED).map(Map.Entry::getValue).toList(),
-                idOf(ids, r -> r.reached() == Stage.HIRED));
+                idOf(ids, r -> r.reached() == Stage.HIRED),
+                ids.entrySet().stream().filter(e -> DemoData.BOOKED.contains(e.getKey().name())).map(Map.Entry::getValue)
+                        .toList(),
+                idOf(ids, r -> r.name().equals(DemoData.OPEN_BOOKING_LINK)));
     }
 
     private record Context(long goalId, RoundPlan plan, InterviewSpec spec, Map<Stage, Long> interviewers) {
@@ -233,6 +249,27 @@ public class SeedDemo {
         events.record(new StageEvent(id, from, to, Actor.RECRUITER, reason, rec, check.override(), interviewerId,
                 StageEvent.Source.MANUAL));
         db.backdateLatestStageEvent(id, when);
+        if (interviewerId != null && to == row.reached() && !row.rejected()) {
+            bookingLink(row, id, to, interviewerId, when);
+        }
+    }
+
+    /**
+     * The link a move into a human round makes, as in the app. Only for candidates still in that round: no emails
+     * are seeded, and closed links on everyone who moved on would only be noise. Two candidates booked the first
+     * free slot a day after the move; the others' links are open or expired, by how long ago they moved.
+     */
+    private void bookingLink(Row row, long candidateId, Stage round, long interviewerId, Duration when) {
+        Duration validFor = interviewSettings.linkValidFor();
+        Booking link = bookings.createLink(candidateId, round, interviewerId, token(), validFor);
+        if (DemoData.BOOKED.contains(row.name())) {
+            Set<Instant> taken = bookings.bookedStarts(interviewerId);
+            Slot slot = slots.freeSlots(interviewerId, Instant.now()).stream()
+                    .filter(s -> !taken.contains(s.start())).findFirst()
+                    .orElseThrow(() -> new IllegalStateException("Seed: no free slot for " + row.name()));
+            require(bookings.book(link.id(), slot), "book a slot for " + row.name());
+        }
+        db.backdateBooking(link.id(), when, validFor);
     }
 
     /**

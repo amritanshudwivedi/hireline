@@ -1,0 +1,47 @@
+package com.hireline.e2e;
+
+import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThat;
+
+import org.junit.jupiter.api.Test;
+
+import com.microsoft.playwright.Locator;
+
+/** Step 8 in a real browser: a move into round 2 opens a booking link; the candidate books a time. */
+class BookingE2ETest extends E2eSupport {
+
+    @Test
+    void theCandidateBooksTheirRoundTwoInterview() {
+        long goalId = createApprovedGoal(3);
+        long id = uploadResume(goalId, "book.e2e@example.com");
+        screen(id);
+        String link = invite(id);
+        takeInterview(link, GOOD_CALL);
+        assertThat(awaitInterviewDecision(id)).isEqualTo("ADVANCE");
+
+        step("moving into round 2 with an interviewer opens a booking link", () -> {
+            openCandidate(id);
+            Locator move = moveBox("ROUND_2");
+            chooseInterviewer(move, "Arjun Bhatia");
+            move.locator("button").click();
+            assertThat(page.getByTestId("booking")).hasAttribute("data-state", "OPEN");
+        });
+        // An absolute link from hireline.public-base-url (maybe a recruiter's own app on 8080): keep only the path.
+        String bookingLink = java.net.URI.create(page.getByTestId("booking-link").getAttribute("href")).getPath();
+        assertThat(bookingLink).startsWith("/book/");
+
+        step("the candidate picks a time in IST and books it", () -> {
+            page.navigate(bookingLink);
+            assertThat(page.locator("body")).containsText("Arjun Bhatia");
+            assertThat(page.locator("body")).containsText("Indian Standard Time");
+            page.getByTestId("slot").first().check();
+            page.getByTestId("book").click();
+            assertThat(page.getByTestId("booked")).containsText("IST");
+        });
+        step("the candidate page shows the booking and the history line", () -> {
+            openCandidate(id);
+            assertThat(page.getByTestId("booking")).hasAttribute("data-state", "BOOKED");
+            assertThat(page.getByTestId("history-booking")).containsText("Candidate booked Round 2 with Arjun Bhatia");
+        });
+    }
+}

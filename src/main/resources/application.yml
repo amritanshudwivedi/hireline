@@ -90,6 +90,15 @@ hireline:
     minutes-per-interview: 30
     # "Lower the bar" suggestions worth fewer expected hires than this are not offered (dashboard and agent).
     min-suggestion-hires: 0.5
+  # Interview scheduling (step 8): interviewers' working time, from seeded availability (SeededSlotSource).
+  # One-hour slots on weekdays, from the next working day up to days-ahead days out. The booking link lasts
+  # as long as the interview invite (hireline.interview.link-valid-for).
+  scheduling:
+    zone: Asia/Kolkata
+    days-ahead: 14
+    day-start-hour: 10
+    day-end-hour: 18
+    lunch-hour: 13
   # Start of links in emails (e.g. "delete my data"). Set to the public address when deployed.
   public-base-url: ${PUBLIC_BASE_URL:http://localhost:8080}
   # Uploaded resume files (git-ignored).

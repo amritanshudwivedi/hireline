@@ -74,7 +74,8 @@ Rule: core never imports from adapter or Spring. Dependencies point inward.
     on new ones). Written through the app's ports and checked with its
     own rules (ProfileRules, StageRules, quote checks, InterviewDecision); SQL only empties and backdates.
     No AI calls, no emails: seeded AI results record prompt version and model "seed". The log ends with a demo
-    guide (which candidate to open for each talking point). Code: app/demo (SeedDemo, DemoData).
+    guide (which candidate to open for each talking point). Step 8: candidates still in a human round have a
+    booking link (two booked an upcoming slot, one link still open, the rest expired). Code: app/demo (SeedDemo, DemoData).
 
 11. **Candidate emails go through an outbox table** and a background sender, so every email can be delayed,
     cancelled before it goes, and shown on the candidate page. Email text comes from template files we wrote,
@@ -124,9 +125,12 @@ Rule: core never imports from adapter or Spring. Dependencies point inward.
    recommendation (the AI interview's, when it applied), overrides_recommendation, interviewer_id,
    source (MANUAL now, AGENT in Phase 7; NULL on older rows)
 8. `llm_cache`: hash of (prompt, version, model, input) → validated answer
-9. `email_message`: candidate_id, kind (THANK_YOU, INTERVIEW_INVITE, NEXT_ROUND, REJECTION), for_stage (the stage
+9. `email_message`: candidate_id, kind (THANK_YOU, INTERVIEW_INVITE, NEXT_ROUND, REJECTION, BOOKING_CONFIRMED), for_stage (the stage
    a stage email was for; NULL for THANK_YOU), to, subject, body, status, send_after, sent_at
 10. `interviewer`: name, role, skills (text), active. Shared by every goal; seeded with 6 made-up people.
+11. `interview_booking` (step 8): candidate_id, for_stage (the human round), interviewer_id, token, status
+    (OPEN/BOOKED/CLOSED; an OPEN link past expires_at reads as expired), expires_at, slot_start, slot_end, booked_at,
+    closed_at. Unique (interviewer_id, slot_start) among BOOKED rows: no double booking. One OPEN link per candidate.
 
 ## Stages (state machine)
 
@@ -245,15 +249,25 @@ Candidate communication (added; built in this order, one step at a time):
    Expired invites: an interview invite that expired without the interview being started leads to a drafted
    reminder through a draft-outreach tool (built in this phase). The email text comes from a template we wrote,
    never the AI (rule 11); the agent only picks who gets one. The recruiter approves before it is sent.
-8. Interview scheduling with mocked availability (built in a separate session, in parallel). No AI in this step.
-   - New port SlotSource with a SeededSlotSource adapter: free slots for the 6 seeded interviewers over the next
-     2 weeks, in IST, working hours only. A real calendar adapter is future work.
-   - When a candidate moves into a human round with an interviewer picked, the next-round email includes a
-     booking link (a token, same rules as the interview invite).
-   - Candidate booking page: that interviewer's free slots in IST; pick one, confirm. A unique constraint stops
-     double booking; a slot taken in the meantime shows "Just booked by someone else, pick another".
-   - A confirmation email goes through the outbox; the booking shows on the candidate page and in stage history.
-   - No reschedule or cancel by the candidate yet (future work).
+8. ✓ Interview scheduling with mocked availability. No AI in this step.
+   - Port SlotSource with a SeededSlotSource adapter: made-up free slots for the 6 seeded interviewers, the same on
+     every run: one hour, weekdays 10:00–18:00 IST without a lunch hour (hireline.scheduling), from the next working
+     day up to 14 days ahead, about a third "busy". A real calendar adapter is future work.
+   - A move into a human round (it takes an interviewer) makes a booking link in the same transaction (token, same
+     rules as the interview invite: 128 random bits, valid hireline.interview.link-valid-for); the next-round email
+     carries it. Undoing a reject into a human round makes a new link too, but sends no email: the recruiter shares
+     it from the candidate page.
+   - Booking page /book/{token}: that interviewer's free slots in IST (seeded minus booked in HireLine); pick one,
+     confirm. The unique index stops double booking; whoever is second sees "Just booked by someone else. Pick
+     another time." Only while the link is open and the candidate is still in that round.
+   - Every stage move closes the candidate's open link and frees a booked slot still ahead (the round is over for
+     them); a booking whose time has passed stays. BOOKING_CONFIRMED is a stage email for the round: sent at once
+     through the outbox, cancelled by a move if unsent; "send again" only while the booking stands (and a next-round
+     email only while its link is open or booked).
+   - The booking shows on the candidate page (Interview booking) and in its History, from interview_booking (a
+     booking is not a stage move, so it is not in stage_event).
+   - No reschedule or cancel by the candidate yet (future work). Code: core/scheduling, app/scheduling
+     (BookingLinks, BookInterview), adapter/scheduling (SeededSlotSource), adapter/web (BookingController).
 9. Refine with chat (only if time allows): a "Refine with chat" box on the role-profile draft. The recruiter types
    a change in plain words (e.g. "Mumbai only, 2+ years in B2B"); the AI produces a new draft version through the
    existing redraft path; code validation and the critical-to-hire rule apply as usual; the recruiter still

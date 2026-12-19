@@ -2,6 +2,7 @@ package com.hireline.app.demo;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.time.Instant;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
@@ -16,10 +17,12 @@ import com.hireline.app.pipeline.PipelineForecast;
 import com.hireline.core.candidate.Stage;
 import com.hireline.core.interview.Interview;
 import com.hireline.core.interview.InterviewStatus;
+import com.hireline.core.port.BookingRepository;
 import com.hireline.core.port.CandidateRepository;
 import com.hireline.core.port.InterviewRepository;
 import com.hireline.core.port.ResumeScoreRepository;
 import com.hireline.core.pipeline.Funnel;
+import com.hireline.core.scheduling.Booking;
 import com.hireline.core.scoring.ResumeScorer;
 
 /**
@@ -38,6 +41,7 @@ class SeedDemoTest {
     @Autowired ResumeScoreRepository scores;
     @Autowired TestRestTemplate http;
     @Autowired JdbcClient jdbc;
+    @Autowired BookingRepository bookings;
 
     @Test
     void resetLoadsTheSameDemoEveryTime() {
@@ -108,6 +112,18 @@ class SeedDemoTest {
             assertThat(invite.startedAt()).isNull();
         });
         assertThat(candidates.find(guide.hired()).orElseThrow().stage()).isEqualTo(Stage.HIRED);
+
+        // Step 8: two booked human rounds still ahead, and one link still open.
+        assertThat(guide.bookedInterviews()).hasSize(2).allSatisfy(id -> {
+            Booking booked = bookings.findByCandidate(id).getFirst();
+            assertThat(booked.status()).isEqualTo(Booking.Status.BOOKED);
+            assertThat(booked.slot().start()).isAfter(Instant.now());
+            assertThat(booked.forStage()).isEqualTo(candidates.find(id).orElseThrow().stage());
+        });
+        assertThat(bookings.findByCandidate(guide.openBookingLink()).getFirst().state(Instant.now()))
+                .isEqualTo(Booking.State.OPEN);
+        assertThat(http.getForObject("/candidates/" + guide.bookedInterviews().getFirst(), String.class))
+                .contains("data-state=\"BOOKED\"").contains("data-testid=\"history-booking\"");
 
         // Everyone who left round 1 has a scored AI interview from the seed.
         assertThat(jdbc.sql("""

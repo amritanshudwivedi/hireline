@@ -1,7 +1,9 @@
 package com.hireline.app.email;
 
+import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Optional;
 
 import org.springframework.stereotype.Service;
 
@@ -13,8 +15,10 @@ import com.hireline.core.email.EmailMessage;
 import com.hireline.core.interview.Interview;
 import com.hireline.core.interview.InterviewStatus;
 import com.hireline.core.email.EmailStatus;
+import com.hireline.core.port.BookingRepository;
 import com.hireline.core.port.CandidateRepository;
 import com.hireline.core.port.EmailOutbox;
+import com.hireline.core.scheduling.Booking;
 import com.hireline.core.port.InterviewRepository;
 
 /**
@@ -23,7 +27,9 @@ import com.hireline.core.port.InterviewRepository;
  * <ul>
  *   <li>the candidate is still in the stage it was for (no "next round" for someone rejected since);</li>
  *   <li>it is the newest email of its kind for them (no second rejection after a reject, undo and reject);</li>
- *   <li>an invite only while the candidate's latest interview is still open (no dead link).</li>
+ *   <li>an invite only while the candidate's latest interview is still open (no dead link);</li>
+ *   <li>a "next round" email only while its booking link is open or booked, and a booking confirmation only
+ *       while that booking stands (step 8).</li>
  * </ul>
  */
 @Service
@@ -32,8 +38,11 @@ public class RetryEmail {
     private final EmailOutbox outbox;
     private final CandidateRepository candidates;
     private final InterviewRepository interviews;
+    private final BookingRepository bookings;
 
-    public RetryEmail(EmailOutbox outbox, CandidateRepository candidates, InterviewRepository interviews) {
+    public RetryEmail(EmailOutbox outbox, CandidateRepository candidates, InterviewRepository interviews,
+                      BookingRepository bookings) {
+        this.bookings = bookings;
         this.outbox = outbox;
         this.candidates = candidates;
         this.interviews = interviews;
@@ -59,6 +68,15 @@ public class RetryEmail {
                 throw new InvalidInputException("Not sent again: this invite's interview is no longer open. "
                         + "Invite the candidate again instead.");
             }
+            // A "next round" email from before step 8 has no booking link, so nothing to check for it.
+            if (email.kind() == EmailKind.NEXT_ROUND && !latestBooking(candidateId, stillIn)
+                    .map(state -> state == Booking.State.OPEN || state == Booking.State.BOOKED).orElse(true)) {
+                throw new InvalidInputException("Not sent again: its booking link is no longer open.");
+            }
+            if (email.kind() == EmailKind.BOOKING_CONFIRMED && !latestBooking(candidateId, stillIn)
+                    .map(state -> state == Booking.State.BOOKED).orElse(false)) {
+                throw new InvalidInputException("Not sent again: that booking no longer stands.");
+            }
         }
         if (!outbox.requeueFailed(candidateId, emailId, stillIn)) { // moved or re-queued meanwhile
             throw new InvalidInputException("Not sent again: the candidate or the email changed meanwhile. "
@@ -70,6 +88,13 @@ public class RetryEmail {
         return interviews.findByCandidate(candidateId).stream().max(Comparator.comparingLong(Interview::id))
                 .map(i -> i.status() == InterviewStatus.PENDING || i.status() == InterviewStatus.IN_PROGRESS)
                 .orElse(false);
+    }
+
+    /** The state of the candidate's newest booking link for this round, if there is one. */
+    private Optional<Booking.State> latestBooking(long candidateId, Stage round) {
+        Instant now = Instant.now();
+        return bookings.findByCandidate(candidateId).stream().filter(b -> b.forStage() == round).findFirst()
+                .map(b -> b.state(now));
     }
 
     static String notSentAgain(Stage emailFor, Stage now) {

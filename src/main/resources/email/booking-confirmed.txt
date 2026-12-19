@@ -1,0 +1,17 @@
+Subject: Confirmed: round {{roundNumber}} for {{role}}, {{when}}
+
+Hi {{name}},
+
+Your interview is booked.
+
+Round {{roundNumber}}: {{roundName}}
+With: {{interviewerName}}, {{interviewerRole}}
+When: {{when}}
+
+If this time no longer works for you, reply to this email and we will help.
+
+Best regards,
+The hiring team
+
+--
+Changed your mind? Withdraw and delete your data: {{deleteLink}}
