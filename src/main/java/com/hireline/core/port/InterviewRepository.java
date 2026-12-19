@@ -34,6 +34,16 @@ public interface InterviewRepository {
      */
     Map<Long, Decision> latestDecisions(long goalId);
 
+    /** A Round 1 candidate whose latest invite expired before they opened it. */
+    record ExpiredInvite(long candidateId, java.time.Instant expiredAt) {
+    }
+
+    /**
+     * For the pipeline agent: candidates of this goal still in ROUND_1 whose latest interview was never started
+     * and whose link has expired (swept to EXPIRED, or PENDING past its time). Oldest expiry first.
+     */
+    List<ExpiredInvite> expiredUnopened(long goalId);
+
     /** PENDING → IN_PROGRESS with the buyer's opening line, if the link has not expired. */
     boolean start(long id, TranscriptTurn opening);
 

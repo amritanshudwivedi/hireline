@@ -11,12 +11,15 @@ import java.util.Optional;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 import com.hireline.app.InvalidInputException;
 import com.hireline.app.goal.ReviewRoleProfile;
+import com.hireline.app.agent.AskAgent;
+import com.hireline.app.agent.DecideAgentAction;
 import com.hireline.app.pipeline.BarRelaxation;
 import com.hireline.app.pipeline.BarRelaxation.Suggestion;
 import com.hireline.app.pipeline.HoursSaved;
@@ -24,6 +27,8 @@ import com.hireline.app.pipeline.PipelineForecast;
 import com.hireline.app.pipeline.PipelineForecast.GoalForecast;
 import com.hireline.core.candidate.Stage;
 import com.hireline.core.goal.HiringGoal;
+import com.hireline.core.agent.AgentAction;
+import com.hireline.core.port.AgentRepository;
 import com.hireline.core.port.GoalRepository;
 import com.hireline.core.port.RoleProfileRepository;
 
@@ -43,9 +48,16 @@ public class DashboardController {
     private final BarRelaxation barRelaxation;
     private final HoursSaved hoursSaved;
     private final ReviewRoleProfile review;
+    private final AgentRepository agent;
+    private final AskAgent askAgent;
+    private final DecideAgentAction decide;
 
     public DashboardController(GoalRepository goals, RoleProfileRepository profiles, PipelineForecast pipeline,
-                               BarRelaxation barRelaxation, HoursSaved hoursSaved, ReviewRoleProfile review) {
+                               BarRelaxation barRelaxation, HoursSaved hoursSaved, ReviewRoleProfile review,
+                               AgentRepository agent, AskAgent askAgent, DecideAgentAction decide) {
+        this.agent = agent;
+        this.askAgent = askAgent;
+        this.decide = decide;
         this.goals = goals;
         this.profiles = profiles;
         this.pipeline = pipeline;
@@ -69,12 +81,51 @@ public class DashboardController {
         model.addAttribute("f", forecast.orElse(null));
         model.addAttribute("suggestions", suggestions);
         model.addAttribute("hours", goalId == null ? null : hoursSaved.estimate(goalId));
-        model.addAttribute("next", next(goalId, forecast, suggestions));
+        List<AgentAction> actions = goalId == null ? List.of() : agent.recentActions(goalId, 10);
+        long waiting = actions.stream().filter(a -> a.status() == AgentAction.Status.PROPOSED).count();
+        model.addAttribute("agentRun", goalId == null ? null : agent.latestRun(goalId).orElse(null));
+        model.addAttribute("agentActions", actions);
+        model.addAttribute("agentWaiting", waiting);
+        model.addAttribute("next", waiting > 0
+                ? "Next: review the agent's " + (waiting == 1 ? "suggestion" : waiting + " suggestions")
+                        + " below. Nothing happens until you approve."
+                : next(goalId, forecast, suggestions));
         forecast.map(f -> f.goal().deadline()).ifPresent(deadline -> {
             model.addAttribute("deadline", DAY.format(deadline));
             model.addAttribute("daysLeft", ChronoUnit.DAYS.between(LocalDate.now(), deadline));
         });
         return "dashboard/view";
+    }
+
+    /** Phase 7: the agent looks at the goal in the background and proposes actions. */
+    @PostMapping("/dashboard/agent")
+    String askAgent(@RequestParam long goal, RedirectAttributes redirect) {
+        try {
+            askAgent.ask(goal);
+        } catch (InvalidInputException e) {
+            redirect.addFlashAttribute("problem", e.getMessage());
+        }
+        return "redirect:/dashboard?goal=" + goal + "#agent";
+    }
+
+    /** Runs the proposal through the same use case a recruiter would use by hand, if it still holds. */
+    @PostMapping("/dashboard/agent/actions/{id}/approve")
+    String approve(@PathVariable long id, @RequestParam long goal, RedirectAttributes redirect) {
+        return decide(goal, redirect, () -> decide.approve(id));
+    }
+
+    @PostMapping("/dashboard/agent/actions/{id}/dismiss")
+    String dismiss(@PathVariable long id, @RequestParam long goal, RedirectAttributes redirect) {
+        return decide(goal, redirect, () -> decide.dismiss(id));
+    }
+
+    private String decide(long goal, RedirectAttributes redirect, Runnable action) {
+        try {
+            action.run();
+        } catch (InvalidInputException e) {
+            redirect.addFlashAttribute("problem", e.getMessage());
+        }
+        return "redirect:/dashboard?goal=" + goal + "#agent";
     }
 
     /** Starts a profile draft with the must-have relaxed; the recruiter reviews and approves it on the goal page. */
