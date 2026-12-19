@@ -81,7 +81,9 @@ Rule: core never imports from adapter or Spring. Dependencies point inward.
     good, an OK and a bad reply to the AI's latest line, in the background as soon as the page shows that line
     (rule 5), from what a candidate sees: the candidate brief and the chat as JSON data, never the buyer's scenario.
     Each reply passes the typed-message checks (length, manipulation phrases), else the call fails (retry once).
-    Kept in memory, one set per interview. When it is not ready, failed, or the fake AI is on, the link fills the
+    It runs on its own thread with a short queue (never Spring's shared pool, so it cannot hold up buyer replies
+    or screening); a line that went stale while waiting is skipped, and a failed line is retried on a later page
+    view after 30 s. Kept in memory, one set per interview. When it is not ready, failed, or the fake AI is on, the link fills the
     fixed answer for that part of the call (src/main/resources/demo/sample-answers.json, generic sales answers,
     checked at startup); the page says which. They only fill the box: the candidate still presses Send, so the AI's
     reply and the scoring stay real. Shown only for a sales role-play (the spec's title, scenario or brief says

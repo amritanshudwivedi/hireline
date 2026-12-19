@@ -64,9 +64,57 @@ class CandidateSimulatorTest {
         assertThat(flagged.ready(interview)).isEmpty();
         assertThat(calls).hasSize(2); // first try plus one retry, then give up
 
-        CandidateSimulator down = simulator("openai", request -> { throw new LlmException("provider down"); });
+        calls.clear();
+        boolean[] up = {false};
+        CandidateSimulator down = simulator("openai", request -> {
+            if (!up[0]) {
+                throw new LlmException("provider down");
+            }
+            return THREE;
+        });
         down.prepare(interview, "brief");
         assertThat(down.ready(interview)).isEmpty();
+        // Code review: a failed line is tried again on a later view, but not straight away.
+        up[0] = true;
+        down.prepare(interview, "brief");
+        assertThat(calls).hasSize(2);
+        down.backdateFailure(interview.id(), CandidateSimulator.RETRY_AFTER.plusSeconds(1));
+        down.prepare(interview, "brief");
+        assertThat(down.ready(interview)).isPresent();
+    }
+
+    /** Code review: a task that waited while a newer AI line came is skipped, not paid for. */
+    @Test
+    void aLineThatWentStaleWhileWaitingIsNotWritten() {
+        List<Runnable> queued = new ArrayList<>();
+        ObjectMapper json = new ObjectMapper();
+        LlmClient client = new LlmClient() {
+            public String model() {
+                return "stub";
+            }
+
+            public LlmResponse complete(LlmRequest request) {
+                calls.add(request);
+                return new LlmResponse(THREE, "stub", request.promptVersion());
+            }
+        };
+        LlmCache noCache = new LlmCache() {
+            public Optional<LlmResponse> find(String key) {
+                return Optional.empty();
+            }
+
+            public void save(String key, String promptName, LlmResponse response) {
+            }
+        };
+        CandidateSimulator simulator = new CandidateSimulator((name, version) -> new Prompt(name, version, "rules"),
+                new StructuredLlmCall(client, noCache, json), json, "openai", queued::add);
+        Interview first = interview(5, buyer("Hello."));
+        Interview second = interview(5, buyer("Hello."), candidate("Hi"), buyer("Too expensive."));
+        simulator.prepare(first, "brief");
+        simulator.prepare(second, "brief");
+        queued.forEach(Runnable::run);
+        assertThat(calls).hasSize(1);
+        assertThat(simulator.ready(second)).isPresent();
     }
 
     @Test
@@ -101,7 +149,7 @@ class CandidateSimulatorTest {
         };
         ObjectMapper json = new ObjectMapper();
         return new CandidateSimulator((name, version) -> new Prompt(name, version, "rules"),
-                new StructuredLlmCall(client, cache, json), json, provider);
+                new StructuredLlmCall(client, cache, json), json, provider, Runnable::run); // runs at once
     }
 
     private static TranscriptTurn buyer(String text) {
