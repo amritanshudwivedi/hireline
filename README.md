@@ -1,33 +1,170 @@
 # HireLine
 
-Draws a line from a hiring goal ("Hire 20 people in Sales") to 20 hires, and warns early when the pipeline falls short.
-Design rules and phases: see [CLAUDE.md](CLAUDE.md).
+> **Demo video:** _link to come_
 
-## Run locally
+HireLine takes one hiring goal, such as "Hire 20 people in Sales", and draws a line from it to 20 hires.
+The AI does the reading and drafting: it asks the hiring manager what it needs, drafts the role profile and job
+description, reads resumes, runs a first-round role-play interview and proposes fixes to the pipeline.
+Code turns what the AI read into scores and decisions with fixed, visible rules, and a recruiter approves every
+step that matters. The dashboard warns early when the pipeline will not reach the goal and offers ready-to-approve fixes.
 
-Requires Java 21, Maven, Docker.
+Detailed rules, tables and phases live in [CLAUDE.md](CLAUDE.md); this page is the overview.
+
+## Run it
+
+Prerequisites: Java 21, Maven, Docker.
 
 ```bash
-docker compose up -d          # Postgres 16 on localhost:5432
-mvn spring-boot:run           # Flyway migrates on startup
-curl localhost:8080/actuator/health
+cp .env.example .env              # optional: the defaults work as they are
+docker compose up -d              # Postgres 16 on :5432, Mailpit on :8025 (catches every email)
+mvn spring-boot:run               # Flyway migrates the database on startup
+open http://localhost:8080        # Mailpit inbox: http://localhost:8025
 ```
 
-Config comes from environment variables (see `.env.example`). Defaults work out of the box for local dev.
-`LLM_PROVIDER=fake` (default) uses canned responses from `src/main/resources/fake-llm/`, with no network and no cost.
+**AI provider.** Settings come from environment variables only (see [.env.example](.env.example)); no key is in the repo.
 
-## Demo data
+| Variable | Default | Meaning |
+|---|---|---|
+| `LLM_PROVIDER` | `fake` | `fake`: canned answers from `src/main/resources/fake-llm/`, offline and free. Tests always use it. `openai-compatible`: a real model. |
+| `LLM_BASE_URL` | `https://api.deepseek.com` | Any OpenAI-format API. |
+| `LLM_MODEL` | `deepseek-flash` | The model name sent to that API. |
+| `LLM_API_KEY` | (empty) | Needed only with `openai-compatible`. |
+
+**Email.** By default every email goes to Mailpit and reaches no one. `MAIL_REDIRECT_TO` sends every email to one
+address instead (with a `+tag` per candidate). The demo profile never sends to a real candidate address.
+
+**Demo data.**
 
 ```bash
 SPRING_PROFILES_ACTIVE=demo mvn spring-boot:run -Dspring-boot.run.arguments=--seed-demo
 ```
 
-Empties the database (the interviewers stay) and loads one SDR goal with 34 made-up candidates, then keeps running.
-The log ends with a demo guide: which candidate to open for each talking point. Stop any other instance on the same
-database first. Without the demo profile the command refuses and changes nothing.
+Empties the database (the interviewers stay) and loads one SDR goal with 34 made-up candidates spread across every
+stage, with backdated history, so the dashboard has measured rates. No AI calls and no emails. The log ends with a
+demo guide: which candidate to open for each talking point. Stop any other instance on the same database first.
+Without the demo profile the command refuses and changes nothing. The demo profile also shortens email delays to 30 s.
 
-## Test
+**Tests.** Both need Docker running (a throwaway Postgres through Testcontainers).
 
 ```bash
-mvn test                      # needs Docker running: tests use a throwaway Postgres via Testcontainers
+mvn test                          # unit and integration tests
+mvn -Pe2e test                    # browser tests (Playwright): the main recruiter and candidate paths
 ```
+
+## Architecture
+
+Light hexagonal: the rules are plain Java with no Spring; the database, the AI provider, email and the calendar are
+adapters behind ports.
+
+```mermaid
+flowchart LR
+    subgraph web["adapter/web (Thymeleaf pages)"]
+        Pages[Recruiter pages<br/>Candidate pages]
+    end
+    subgraph app["app/ (use cases, Spring)"]
+        UC[CreateGoal · ScreenCandidate · InviteToInterview<br/>MoveStage · BookInterview · PipelineAgent]
+        Jobs[Background work<br/>@Async · SendDueEmails]
+    end
+    subgraph core["core/ (plain Java: the rules)"]
+        Rules[StageRules · ResumeScorer · InterviewDecision<br/>ProfileRules · Funnel · Booking]
+        Ports[[core/port: LlmClient · repositories<br/>ResumeTextExtractor · EmailSender · SlotSource]]
+    end
+    subgraph out["adapter/ (implementations)"]
+        LLM[OpenAiCompatibleLlmClient<br/>FakeLlmClient]
+        DB[(Postgres<br/>JDBC + Flyway)]
+        Tika[Tika extractor]
+        SMTP[SMTP sender]
+        Slots[SeededSlotSource]
+    end
+    Pages --> UC
+    UC --> Rules
+    UC --> Ports
+    Jobs --> Ports
+    Ports -.implemented by.-> LLM & DB & Tika & SMTP & Slots
+    UC -- "email_message (outbox)" --> DB
+    Jobs -- "sends due emails" --> SMTP
+```
+
+- `core/` never imports Spring or an adapter; `ArchitectureTest` fails the build if it does.
+- Every AI call goes through `LlmClient` and `StructuredLlmCall`: a versioned prompt file, JSON checked against the
+  expected shape, one retry, then the item is marked failed. Results are cached by input and prompt version.
+- Emails go into an outbox table first. A background sender delivers them, so an email can be delayed, cancelled
+  before it goes, retried during a mail outage and shown on the candidate page.
+
+## Key decisions and why
+
+- **AI reads, code decides.** The AI returns facts and skill ratings, each with a quote. Java scores them with fixed
+  rules. The AI never gives the final score, so every number can be explained line by line.
+- **Quotes are checked.** A resume fact counts only if its quote is found in the resume; an interview skill score of
+  2 or more counts only with a quote found in the candidate's own messages.
+- **Humans approve.** The AI never moves a candidate, never lowers the bar and never writes an email.
+  The pipeline agent proposes actions; the recruiter approves each one, and it then runs through the same code a
+  recruiter would use by hand.
+- **Versions, not edits.** An approved role profile never changes; an edit starts a new version. Each AI result
+  records its prompt version and model, and every stage move is saved with who made it and why.
+- **Read once, score many times.** Resume facts are saved, so changing the profile re-scores everyone with no new AI calls.
+- **Treat what people type as data.** Candidate messages and the manager's answers go to the AI as JSON data, with a
+  phrase check for instructions. Red-team results: [docs/red-team-phase4.md](docs/red-team-phase4.md).
+- **Slow AI work runs in the background**, never in a web request; a restart finishes what it interrupted.
+- **A fake AI** (`FakeLlmClient`) keeps tests offline and fast, and lets the demo run when the provider is down.
+- **Left out on purpose:**
+  - no RAG: the documents are small enough to fit in the prompt;
+  - no n8n or other workflow tool: the flow is code, tested and reviewed like the rest;
+  - no JPA: plain JDBC and Flyway, so every query and table is visible.
+
+## Main flows
+
+1. **Goal to approved profile** (`app/goal`): the manager writes the goal in plain words and picks 3 to 7 rounds.
+   The AI asks up to 5 questions, then drafts the criteria, the round plan, the round-1 interview and a job
+   description, and lists its assumptions. The manager corrects, redrafts or edits, then approves. The job page goes live.
+2. **Resumes to a ranked list** (`app/candidate`): uploads and job-page applications are turned into text (Tika).
+   The AI pulls one fact per criterion, with a quote, and code scores and ranks.
+3. **Round 1, the AI interview** (`app/interview`): a private link opens a sales role-play chat with code-enforced
+   limits. The AI scores each skill with quotes, and code decides advance, borderline or reject.
+4. **Human rounds** (`app/scheduling`): moving a candidate into a round picks an interviewer and emails a booking
+   link. The candidate books, or changes the time (up to twice, until 24 h before), and gets reminders. The recruiter
+   records the interviewer's feedback, then decides.
+5. **Stage moves** (`core/candidate/StageRules`): one step at a time; a reason for every reject, undo and override
+   of the AI's recommendation. The candidate page shows the full history.
+6. **Dashboard** (`app/pipeline`): hires against the goal, the funnel with measured or assumed pass rates, a gap
+   alert and "lower the bar" suggestions showing how many hires each would add.
+7. **Pipeline agent** (`app/agent`): "Ask the agent" reads the forecast through fixed tools and proposes up to 3
+   actions with a reason; nothing happens until the recruiter approves.
+
+## Assumptions
+
+- A recruiter runs the app; the hiring manager uses the same pages for the intake and the approval. There is no
+  login, so the audit records the role, not the person.
+- One company, one app instance. The startup catch-up job and the email sender assume a single instance.
+- The 34 seeded candidates stand in for job-portal traffic; there is no real job-portal integration.
+- Interviewer free times are made up (`SeededSlotSource`), the same on every run; there is no real calendar.
+- Times are shown in India time (IST), and the round-1 interview is a sales role-play by default.
+
+## Known limits
+
+- Undoing a reject does not restore the booking it freed (P1 below).
+- Candidates can change a booked time but not cancel it.
+- The AI asks its intake questions once, before the first draft; later changes go through the corrections box.
+- A redraft keeps the manager's job-description wording by instruction to the AI, not by code; the manager reviews
+  it before approving.
+- The pipeline agent runs only when asked (no schedule), and a new run may propose a relaxation whose draft is still
+  waiting for approval.
+
+## Next (P1)
+
+- A "Why did the AI decide this?" page per candidate, built from data already stored.
+- Company context from uploaded documents, fed into the profile and interview prompts (no RAG).
+- An AI-drafted interview theme, approved and versioned like the profile.
+- The AI suggests the interview panel from the round and interviewer skills; the recruiter confirms.
+- A candidate Q&A bot linked from the emails, answering only from approved sources.
+- Interviewer scorecards sent as a link after a human round.
+- An LLM provider fallback (a second provider on timeout or bad output).
+- Restore a booking when a reject is undone.
+- Budget-aware resume unlocking, and AI notes from a pasted interview transcript.
+
+## More detail
+
+- [CLAUDE.md](CLAUDE.md): design rules, tables, stage rules, decision rules and every phase.
+- [docs/red-team-phase4.md](docs/red-team-phase4.md): prompt-injection attempts on the AI interview and what stopped them.
+- [docs/recruiter-review.md](docs/recruiter-review.md): a first-time recruiter's view of the app.
+- [docs/ui-declutter-plan.md](docs/ui-declutter-plan.md): the UI rules the recruiter pages follow.
