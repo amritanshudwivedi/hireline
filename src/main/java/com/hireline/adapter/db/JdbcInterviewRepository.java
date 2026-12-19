@@ -96,6 +96,24 @@ class JdbcInterviewRepository implements InterviewRepository {
     }
 
     @Override
+    public List<ExpiredInvite> expiredUnopened(long goalId) {
+        return jdbc.sql("""
+                SELECT latest.candidate_id, latest.expires_at FROM (
+                    SELECT DISTINCT ON (i.candidate_id) i.candidate_id, i.status, i.started_at, i.expires_at
+                    FROM interview i JOIN candidate c ON c.id = i.candidate_id
+                    WHERE c.goal_id = :goalId AND c.stage = 'ROUND_1'
+                    ORDER BY i.candidate_id, i.created_at DESC, i.id DESC) latest
+                WHERE latest.started_at IS NULL
+                  AND (latest.status = 'EXPIRED' OR (latest.status = 'PENDING' AND latest.expires_at <= now()))
+                ORDER BY latest.expires_at, latest.candidate_id
+                """)
+                .param("goalId", goalId)
+                .query((rs, n) -> new ExpiredInvite(rs.getLong("candidate_id"),
+                        rs.getObject("expires_at", java.time.OffsetDateTime.class).toInstant()))
+                .list();
+    }
+
+    @Override
     public boolean start(long id, TranscriptTurn opening) {
         return jdbc.sql("""
                 UPDATE interview

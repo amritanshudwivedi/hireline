@@ -76,3 +76,7 @@ details.audit[open] > summary { margin-bottom: .4rem; }
 .board .card:hover { border-color: #3563c9; }
 .board .card b { display: block; }
 .stage-move textarea { display: block; }
+.agent-box { border: 1px solid #ccd3e0; border-radius: 8px; padding: .3rem 1rem .8rem; margin: 1rem 0; background: #f8f9fc; }
+.agent-actions { list-style: none; padding: 0; }
+.agent-actions li { background: #fff; border: 1px solid #e1e5ee; border-radius: 6px; padding: .6rem .8rem; margin-bottom: .5rem; }
+.agent-actions li div { margin: .3rem 0; }

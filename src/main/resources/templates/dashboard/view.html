@@ -4,6 +4,8 @@
     <meta charset="utf-8">
     <title>HireLine · Dashboard</title>
     <link rel="stylesheet" href="/app.css">
+    <!-- While the agent is looking, reload every 3 s (this page has no form to lose). -->
+    <meta th:if="${agentRun != null and agentRun.status().name() == 'RUNNING'}" http-equiv="refresh" content="3">
 </head>
 <body class="app">
 <nav th:replace="~{fragments/layout :: sidebar('dashboard')}"></nav>
@@ -66,11 +68,56 @@
                     <form class="inline" method="post" action="/dashboard/relax">
                         <input type="hidden" name="goal" th:value="${f.goal().id()}">
                         <input type="hidden" name="criterion" th:value="${s.criterion()}">
-                        <button th:classappend="${it.index == 0} ? 'primary' : 'secondary'" data-testid="relax">Draft this change</button>
+                        <button th:classappend="${it.index == 0 and agentWaiting == 0} ? 'primary' : 'secondary'" data-testid="relax">Draft this change</button>
                     </form>
                 </li>
             </ul>
         </th:block>
+    </section>
+
+    <section id="agent" class="agent-box" data-testid="agent">
+        <h2>Pipeline agent</h2>
+        <p class="muted">It reads this forecast, the "lower the bar" options and expired invites, then proposes up to
+            3 actions with its reasons. Nothing happens until you approve one.</p>
+        <form method="post" action="/dashboard/agent" th:unless="${agentRun != null and agentRun.status().name() == 'RUNNING'}">
+            <input type="hidden" name="goal" th:value="${f.goal().id()}">
+            <button class="secondary" data-testid="ask-agent">Ask the agent</button>
+            <span class="muted" th:if="${agentRun != null}"
+                  th:text="|Last run ${@labels.time(agentRun.startedAt())}: ${agentRun.stopReason()}|">Last run</span>
+        </form>
+        <p th:if="${agentRun != null and agentRun.status().name() == 'RUNNING'}" data-testid="agent-running">
+            <b>The agent is looking at this goal…</b> <span class="muted">This page refreshes on its own.</span></p>
+        <p th:if="${agentRun != null and agentRun.status().name() == 'DONE' and agentRun.summary() != null}">
+            <span class="badge">AI-written</span> <span th:text="${agentRun.summary()}" data-testid="agent-summary">summary</span></p>
+        <p th:if="${agentRun != null and agentRun.status().name() == 'FAILED'}" class="problems" data-testid="agent-failed"
+           th:text="|The last run failed: ${agentRun.stopReason()}|">failed</p>
+
+        <ul class="agent-actions" th:unless="${agentActions.isEmpty()}">
+            <li th:each="a, it : ${agentActions}" data-testid="agent-action"
+                th:attr="data-kind=${a.kind()},data-status=${a.status()}">
+                <b th:text="${a.what()}">Send Neha Gupta a new AI interview invite.</b>
+                <div><span class="badge">AI-written</span> <span th:text="${a.why()}">why</span></div>
+                <th:block th:if="${a.status().name() == 'PROPOSED'}">
+                    <form class="inline" method="post" th:action="@{/dashboard/agent/actions/{id}/approve(id=${a.id()})}">
+                        <input type="hidden" name="goal" th:value="${f.goal().id()}">
+                        <button th:class="${it.index == 0} ? 'primary' : 'secondary'" data-testid="approve-action">Approve</button>
+                    </form>
+                    <form class="inline" method="post" th:action="@{/dashboard/agent/actions/{id}/dismiss(id=${a.id()})}">
+                        <input type="hidden" name="goal" th:value="${f.goal().id()}">
+                        <button class="secondary" data-testid="dismiss-action">Dismiss</button>
+                    </form>
+                </th:block>
+                <div th:unless="${a.status().name() == 'PROPOSED'}" class="muted" data-testid="action-outcome">
+                    <span class="badge" th:classappend="${a.status().name() == 'APPROVED'} ? 'approved' : (${a.status().name() == 'STALE'} ? 'failed' : '')"
+                          th:text="${@labels.words(a.status())}">Approved</span>
+                    <span th:text="${a.result()}">result</span>
+                    <a th:if="${a.kind().name() == 'RELAX_MUST_HAVE' and a.status().name() == 'APPROVED'}"
+                       th:href="@{/goals/{id}(id=${a.goalId()})}">Open the goal page</a>
+                    <a th:if="${a.kind().name() == 'INVITE_REMINDER'}"
+                       th:href="@{/candidates/{id}(id=${a.candidateId()})}">Open the candidate</a>
+                </div>
+            </li>
+        </ul>
     </section>
 
     <h2>Pipeline</h2>
