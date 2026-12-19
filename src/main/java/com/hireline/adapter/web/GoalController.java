@@ -366,7 +366,7 @@ class GoalController {
             return "Next: " + failed + " resume(s) could not be read. Read them again from the list.";
         }
         if (reading > 0) {
-            return "Next: the AI is reading " + reading + " resume(s). The list updates on its own.";
+            return "Next: the AI is reading " + reading + " resume(s). The List view updates on its own.";
         }
         long applied = counts.getOrDefault(Stage.APPLIED, 0L);
         if (applied > 0) {

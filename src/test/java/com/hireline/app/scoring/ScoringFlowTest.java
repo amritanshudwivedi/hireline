@@ -141,6 +141,13 @@ class ScoringFlowTest {
                 .contains("Missing must-haves: <span>Full-cycle sales (closing deals)</span>")
                 .contains("Quote not found in resume, so not counted")
                 .contains("31.5");
+
+        // Until a score exists for the latest approved version (a re-score running, or failed), the facts and
+        // their quotes stay visible: the evidence must never disappear.
+        jdbc.sql("DELETE FROM resume_score WHERE candidate_id = :id").param("id", candidateId).update();
+        assertThat(http.getForObject("/candidates/" + candidateId, String.class))
+                .contains("data-testid=\"not-scored\"").contains("⚠ not found in resume, so not counted")
+                .doesNotContain("31.5");
     }
 
     // --- helpers ---

@@ -207,8 +207,12 @@
 </section>
 
 <!-- Resume: one line per criterion; the evidence and the maths one click away. -->
-<section th:if="${score != null}">
+<section th:if="${score != null or !facts.isEmpty()}">
     <h2>Resume</h2>
+    <p th:if="${score == null}" class="muted" data-testid="not-scored">
+        Not scored against the latest approved profile yet. The facts already read are below.
+    </p>
+    <th:block th:if="${score != null}">
     <p th:unless="${score.mustHavesMet()}" class="problems">
         ✗ Missing must-haves: <span th:text="${#strings.listJoin(score.missingMustHaves(), ', ')}">x</span>.
         Ranked below everyone who has them all.
@@ -223,8 +227,10 @@
             <span class="muted" th:if="${!#strings.isEmpty(line.note())}" th:text="|· ${line.note()}|">note</span>
         </li>
     </ul>
+    </th:block>
     <details class="audit">
         <summary>Resume evidence <span class="muted">quotes, weights and points</span></summary>
+        <th:block th:if="${score != null}">
         <p class="muted">
             Scored by code against approved profile v<span th:text="${approvedProfile.version()}">1</span>:
             YES earns the full weight, PARTIAL half, NO or an unverified quote nothing.
@@ -250,6 +256,7 @@
             </tr>
             </tfoot>
         </table>
+        </th:block>
         <th:block th:unless="${facts.isEmpty()}">
             <p class="muted">
                 Read by model <code th:text="${facts[0].model()}">fake</code>,

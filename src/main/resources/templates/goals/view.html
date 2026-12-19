@@ -325,10 +325,11 @@
             updateRoundCount();
         </script>
 
+        <!-- Save draft comes first: it is the form's default button, so pressing Enter saves and never approves. -->
         <p>
+            <button class="secondary" name="action" value="save">Save draft</button>
             <label>Your name <input name="approvedBy" data-testid="approver-name" th:value="${approvedBy}"></label>
             <button class="primary" name="action" value="approve" data-testid="approve-profile">Save and approve</button>
-            <button class="secondary" name="action" value="save">Save draft</button>
         </p>
     </form>
 </th:block>
@@ -364,6 +365,10 @@
     <p th:if="${view == 'board' and failedReadingCount != null and failedReadingCount > 0}" class="problems" data-testid="board-failed-readings">
         <span th:text="${failedReadingCount}">1</span> resume(s) could not be read.
         <a th:href="@{/goals/{id}(id=${goal.id()},view='list')} + '#candidates'">Read them again from the list</a>.
+    </p>
+    <p th:if="${view == 'board' and readingCount != null and readingCount > 0}" class="muted" data-testid="board-reading">
+        The AI is reading <span th:text="${readingCount}">2</span> resume(s); their cards say "not read yet".
+        <a th:href="@{/goals/{id}(id=${goal.id()},view='list')} + '#candidates'">Watch them in the List</a>, which updates on its own.
     </p>
     <!-- Board: read-only. A card opens the candidate page, where moves take reasons and interviewers. -->
     <div class="board" th:if="${view == 'board' and board != null}" data-testid="board">
