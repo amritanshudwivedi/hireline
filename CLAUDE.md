@@ -306,6 +306,9 @@ company context from uploaded docs (see below);
 restore a booking on undo (step 8): a reject frees the candidate's booked slot, and an undo does not bring it back,
 so after a mistaken reject someone else may take the time the candidate still holds a confirmation for. Undo should
 restore the booking if the slot is still ahead and free, else warn the recruiter to contact the candidate.
+LLM provider fallback: a FallbackLlmClient wraps two LlmClients; on a timeout, an error or invalid JSON after the one
+retry (rule 6), the same call goes to a second provider. Results already record the model used, so the audit stays
+honest; FakeLlmClient stays the last safety net.
 
 ### P1: Company context from uploaded docs
 - Company docs are global, not per goal. Admin uploads company docs (PDF, DOCX, TXT) once. Extract text with Tika (reuse the ResumeTextExtractor port).
