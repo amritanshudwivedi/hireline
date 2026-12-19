@@ -48,10 +48,19 @@ public class InterviewerRounds {
      * @param feedbackIn any feedback for this visit to the round, theirs or typed in by the recruiter
      * @param inRound   this is the candidate's current visit to the round: only then can a verdict be sent
      * @param bookingId the booking it comes from; null when not booked
-     * @param notBooked why there is no time yet, in plain words (no link, link open, link expired); null when booked
+     * @param notBooked why there is no time yet (no link, link open, link expired); null when booked
      */
     public record Item(Candidate candidate, String role, Stage stage, Round round, Instant start, String when,
-                       RoundFeedback sent, boolean feedbackIn, boolean inRound, Long bookingId, String notBooked) {
+                       RoundFeedback sent, boolean feedbackIn, boolean inRound, Long bookingId, NotBooked notBooked) {
+
+        /** For the list: the booked time, or why there is none, in a few words. */
+        public String timeOrStatus() {
+            return when != null ? when : notBooked != null ? notBooked.label() : "-";
+        }
+    }
+
+    /** Why there is no time yet: a few words for the list, a sentence for the details. */
+    public record NotBooked(String label, String detail) {
     }
 
     /**
@@ -148,16 +157,17 @@ public class InterviewerRounds {
      * Why a candidate in the round has no time yet. A candidate moved into a round before booking links existed
      * (step 8) has none at all: telling the interviewer they "pick a time from their link" would be wrong.
      */
-    private String notBooked(Booking link) {
+    private NotBooked notBooked(Booking link) {
         if (link == null) {
-            return "No booking link: they joined this round before booking links. The recruiter sets the time with them.";
+            return new NotBooked("No booking link",
+                    "No booking link: they joined this round before booking links. The recruiter sets the time with them.");
         }
         return switch (link.state(Instant.now())) {
-            case OPEN -> "Not booked yet: the candidate picks a time from their link (open until "
-                    + Slot.label(link.expiresAt(), settings.zone()) + ").";
-            case EXPIRED -> "Their booking link expired unused. The recruiter will contact them.";
-            case BOOKED -> "Booked with another interviewer.";
-            default -> "No open booking link.";
+            case OPEN -> new NotBooked("Not booked yet", "Not booked yet: the candidate picks a time from their link (open until "
+                    + Slot.label(link.expiresAt(), settings.zone()) + ").");
+            case EXPIRED -> new NotBooked("Link expired", "Their booking link expired unused. The recruiter will contact them.");
+            case BOOKED -> new NotBooked("Booked with someone else", "Booked with another interviewer.");
+            default -> new NotBooked("No open link", "No open booking link.");
         };
     }
 
@@ -167,7 +177,7 @@ public class InterviewerRounds {
     }
 
     private Item item(Candidate candidate, Stage stage, Booking booked, long interviewerId, Instant since, boolean inRound,
-                      String notBooked) {
+                      NotBooked notBooked) {
         List<RoundFeedback> forVisit = feedback.findByCandidate(candidate.id()).stream()
                 .filter(f -> f.forStage() == stage && f.createdAt().isAfter(since)).toList();
         RoundFeedback sent = forVisit.stream()

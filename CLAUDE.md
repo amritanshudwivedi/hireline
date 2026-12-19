@@ -416,7 +416,9 @@ Candidate communication (added; built in this order, one step at a time):
      cancels it if unsent; "send again" only while the booking stands.
    - The Interviewers page (sidebar) lists everyone with department, team, email, their week and their link; the
      candidate page has "Copy interviewer link" for the round's interviewer.
-   - Schedule (after step 10): the interviewer's page has two tabs. Upcoming: candidates now in their rounds with a
+   - Schedule (after step 10): the interviewer's page is a compact list (time or why there is none, candidate, round,
+     verdict) in two tabs; clicking a row opens that candidate's details below it (round, time, resume, verdict form),
+     the first row's by default (?c=<id>; a link with ?c= and no tab opens the tab they are on). Upcoming: candidates now in their rounds with a
      booked time ahead, earliest first, then those not booked yet. Completed: booked times that have passed, newest
      first, with their verdict or "waiting for feedback" (feedback the recruiter typed in counts as in), including
      interviews of an earlier visit to the round (the candidate moved on, or was rejected and came back with a new

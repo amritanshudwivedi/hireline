@@ -81,3 +81,7 @@ details.audit[open] > summary { margin-bottom: .4rem; }
 .agent-actions li { background: #fff; border: 1px solid #e1e5ee; border-radius: 6px; padding: .6rem .8rem; margin-bottom: .5rem; }
 .agent-actions li div { margin: .3rem 0; }
 input.copy-link { width: 30em; max-width: 100%; }
+/* Interviewer's schedule: a compact list; the picked row's details show below it. */
+table.schedule tr.selected td { background: #e7f0ff; }
+table.schedule td a { text-decoration: none; }
+.interviewer-round { border-top: 1px solid #e1e5ee; margin-top: 1rem; padding-top: .5rem; }

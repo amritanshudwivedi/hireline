@@ -74,15 +74,21 @@ class InterviewerScheduleTest {
         assertThat(page.tabOf(held)).isEqualTo(InterviewerRounds.Page.Tab.COMPLETED);
         assertThat(page.tabOf(sooner)).isEqualTo(InterviewerRounds.Page.Tab.UPCOMING);
 
-        // Their page: Upcoming by default, Completed on its tab; a verdict only while the candidate is in the round.
-        String upcoming = http.getForObject("/interviewer/" + kavya.accessToken(), String.class);
-        assertThat(upcoming).contains("id=\"c" + sooner + "\"").doesNotContain("id=\"c" + held + "\"");
-        assertThat(upcoming.indexOf("id=\"c" + sooner + "\"")).isLessThan(upcoming.indexOf("id=\"c" + later + "\""));
-        String completed = http.getForObject("/interviewer/" + kavya.accessToken() + "?tab=completed", String.class);
-        assertThat(completed).contains("id=\"c" + held + "\"").contains("id=\"c" + left + "\"")
-                .contains("data-testid=\"moved-on\"").doesNotContain("id=\"c" + sooner + "\"");
-        assertThat(section(completed, left)).doesNotContain("send-verdict").doesNotContain("interviewer-resume");
-        assertThat(section(completed, held)).contains("send-verdict");
+        // Their page: a list, Upcoming by default, Completed on its tab; a click (?c=) opens one's details, the first
+        // by default. A verdict only while the candidate is in the round.
+        String path = "/interviewer/" + kavya.accessToken();
+        String upcoming = list(http.getForObject(path, String.class));
+        assertThat(upcoming).contains(row(sooner)).doesNotContain(row(held));
+        assertThat(upcoming.indexOf(row(sooner))).isLessThan(upcoming.indexOf(row(later)));
+        String completed = list(http.getForObject(path + "?tab=completed", String.class));
+        assertThat(completed).contains(row(held)).contains(row(left)).doesNotContain(row(sooner));
+        String leftDetails = section(http.getForObject(path + "?tab=completed&c=" + left, String.class), left);
+        assertThat(leftDetails).contains("data-testid=\"moved-on\"").doesNotContain("send-verdict")
+                .doesNotContain("interviewer-resume");
+        assertThat(section(http.getForObject(path + "?tab=completed&c=" + held, String.class), held)).contains("send-verdict");
+        // One candidate's details at a time.
+        assertThat(http.getForObject(path + "?tab=completed&c=" + held, String.class))
+                .doesNotContain("id=\"c" + left + "\"");
 
         // Rohan's page shows none of them.
         assertThat(ids(rounds.forToken(interviewer("Rohan Kapoor").accessToken()).orElseThrow().upcoming(), mine)).isEmpty();
@@ -125,15 +131,20 @@ class InterviewerScheduleTest {
         assertThat(notBooked(upcoming, open)).startsWith("Not booked yet: the candidate picks a time from their link (open until");
         assertThat(notBooked(upcoming, expired)).startsWith("Their booking link expired unused");
         assertThat(notBooked(upcoming, booked)).isNull();
-        String page = http.getForObject("/interviewer/" + kavya.accessToken(), String.class);
-        assertThat(section(page, booked)).contains("Booked: ").contains(" IST").doesNotContain("IST IST");
-        assertThat(section(page, noLink)).contains("No booking link").doesNotContain("from their link");
-        // Booked ones come first, then those without a time.
-        assertThat(page.indexOf("id=\"c" + booked + "\"")).isLessThan(page.indexOf("id=\"c" + noLink + "\""));
+        String path = "/interviewer/" + kavya.accessToken();
+        assertThat(section(http.getForObject(path + "?c=" + booked, String.class), booked))
+                .contains("Booked: ").contains(" IST").doesNotContain("IST IST");
+        assertThat(section(http.getForObject(path + "?c=" + noLink, String.class), noLink))
+                .contains("No booking link").doesNotContain("from their link");
+        // In the list: booked ones first, then those without a time, each saying why in a few words.
+        String list = list(http.getForObject(path, String.class));
+        assertThat(list.indexOf(row(booked))).isLessThan(list.indexOf(row(noLink)));
+        assertThat(list).contains("No booking link").contains("Link expired");
     }
 
     private static String notBooked(List<InterviewerRounds.Item> items, long candidateId) {
-        return items.stream().filter(i -> i.candidate().id() == candidateId).findFirst().orElseThrow().notBooked();
+        var notBooked = items.stream().filter(i -> i.candidate().id() == candidateId).findFirst().orElseThrow().notBooked();
+        return notBooked == null ? null : notBooked.detail();
     }
 
     @Test
@@ -155,6 +166,15 @@ class InterviewerScheduleTest {
 
     private static List<Long> ids(List<InterviewerRounds.Item> items, List<Long> mine) {
         return items.stream().map(i -> i.candidate().id()).filter(mine::contains).toList();
+    }
+
+    /** The list part of the interviewer's page (before the details). */
+    private static String list(String page) {
+        return page.substring(page.indexOf("data-testid=\"schedule-list\""), page.indexOf("id=\"detail\""));
+    }
+
+    private static String row(long candidateId) {
+        return "data-candidate=\"" + candidateId + "\""; // inside the list part, only rows carry it
     }
 
     private static String section(String page, long candidateId) {

@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import org.junit.jupiter.api.Test;
 
 import com.microsoft.playwright.Locator;
+import com.microsoft.playwright.options.AriaRole;
 
 /**
  * The interviewer as an actor, in a real browser: the recruiter takes the suggested interviewer, the candidate books,
@@ -54,9 +55,9 @@ class InterviewerE2ETest extends E2eSupport {
         step("the interviewer's page opens on Upcoming, with this candidate's booked time", () -> {
             page.navigate(interviewerPage);
             assertThat(page.getByTestId("tab-upcoming")).hasClass(java.util.regex.Pattern.compile("active"));
-            assertThat(page.locator("#c" + id)).isVisible();
+            assertThat(scheduleRow(id)).isVisible();
             page.getByTestId("tab-completed").click();
-            assertThat(page.locator("#c" + id)).hasCount(0);
+            assertThat(scheduleRow(id)).hasCount(0);
             page.getByTestId("tab-upcoming").click();
         });
         step("the recruiter picks the interviewer from the dropdown and sees the same schedule, read-only", () -> {
@@ -68,12 +69,12 @@ class InterviewerE2ETest extends E2eSupport {
             assertThat(page.locator("[data-testid=schedule-row][data-candidate=\"" + id + "\"]")).isVisible();
             assertThat(page.getByTestId("send-verdict")).hasCount(0);
         });
-        step("the interviewer sees the candidate and the resume, and sends a verdict with the transcript", () -> {
+        step("the interviewer clicks the candidate in the list, reads the resume, and sends a verdict with the transcript", () -> {
             page.navigate(interviewerPage);
+            scheduleRow(id).getByRole(AriaRole.LINK).last().click(); // the candidate's name
             Locator round = page.locator("#c" + id);
             assertThat(round).containsText("Booked: ");
-            round.getByTestId("interviewer-resume").locator("summary").click();
-            assertThat(round.getByTestId("interviewer-resume")).not().isEmpty();
+            assertThat(round.getByTestId("interviewer-resume")).not().isEmpty(); // open by default
             round.getByTestId("verdict-STRONG_HIRE").check();
             round.getByTestId("interviewer-notes").fill("Calm under the price push-back.");
             round.getByTestId("interviewer-transcript").fill(TRANSCRIPT);
@@ -95,5 +96,9 @@ class InterviewerE2ETest extends E2eSupport {
             assertThat(page.getByTestId("round-summary")).containsText("AI-written summary");
             assertThat(page.getByTestId("round-status")).hasAttribute("data-status", "FEEDBACK_IN");
         });
+    }
+
+    private Locator scheduleRow(long candidateId) {
+        return page.locator("[data-testid=schedule-row][data-candidate=\"" + candidateId + "\"]");
     }
 }

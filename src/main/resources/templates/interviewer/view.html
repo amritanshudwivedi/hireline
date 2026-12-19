@@ -10,7 +10,7 @@
 <h1>Your interview rounds</h1>
 <p><b th:text="${me.name()}">Kavya Menon</b>, <span th:text="${me.role()}">Sales manager</span>
     <span class="muted" th:text="|(${me.department() ?: ''} · ${me.team() ?: ''})|">(Sales · SMB sales)</span></p>
-<p class="muted">Your interviews: upcoming ones, earliest first, and completed ones. Read the resume before the interview. Afterwards, send your
+<p class="muted">Your interviews: upcoming ones, earliest first, and completed ones. Pick one to read the resume before the interview. Afterwards, send your
     verdict, with notes and the transcript if you have one: the AI then writes a short summary for the recruiter.
     Your verdict is yours; the AI never sets it. This page is private: do not share its link.</p>
 
@@ -24,17 +24,36 @@
 <p th:if="${items.isEmpty()}" data-testid="no-rounds"
    th:text="${tab == 'UPCOMING'} ? 'No upcoming interviews.' : 'No completed interviews yet.'">No upcoming interviews.</p>
 
-<section th:each="item : ${items}" class="interviewer-round" th:id="|c${item.candidate().id()}|"
-         data-testid="interviewer-round" th:with="c=${item.candidate()}"
-         th:attr="data-candidate=${c.id()},data-in-round=${item.inRound()}">
+<!-- The list: one row per interview; a click opens its details below (?c=<id>, no script needed). -->
+<table th:unless="${items.isEmpty()}" class="schedule" data-testid="schedule-list">
+    <tr><th>When</th><th>Candidate</th><th>Round</th><th>Your verdict</th></tr>
+    <tr th:each="item : ${items}" data-testid="schedule-row"
+        th:attr="data-candidate=${item.candidate().id()}"
+        th:classappend="${selected != null and selected.candidate().id() == item.candidate().id() and selected.stage() == item.stage()} ? 'selected'">
+        <td><a th:href="@{/interviewer/{t}(t=${token},tab=${#strings.toLowerCase(tab)},c=${item.candidate().id()})} + '#detail'"
+               th:text="${item.timeOrStatus()}">Mon 22 Dec, 10:00 IST</a></td>
+        <td><a th:href="@{/interviewer/{t}(t=${token},tab=${#strings.toLowerCase(tab)},c=${item.candidate().id()})} + '#detail'"
+               th:text="${item.candidate().name()}">Aditya Joshi</a></td>
+        <td th:text="|${item.stage().roundNumber()}${item.round() != null ? ': ' + item.round().name() : ''}|">2: Deal review</td>
+        <td th:text="${item.sent() != null} ? |Sent: ${item.sent().verdict().label()}|
+                     : (${item.inRound()} ? (${tab == 'COMPLETED'} ? 'To send' : '-') : 'Closed')">To send</td>
+    </tr>
+</table>
+
+<!-- The details of the one picked (the first by default). -->
+<div id="detail"></div>
+<section th:if="${selected != null}" th:with="item=${selected}" class="interviewer-round" th:id="|c${item.candidate().id()}|"
+         data-testid="interviewer-round"
+         th:attr="data-candidate=${item.candidate().id()},data-in-round=${item.inRound()}">
+    <th:block th:with="c=${item.candidate()}">
     <h2><span th:text="${c.name()}">Aditya Joshi</span>
         <span class="muted" th:text="|· ${item.role() ?: 'Role'}, round ${item.stage().roundNumber()}${item.round() != null ? ': ' + item.round().name() : ''}|">· SDR, round 2</span></h2>
     <p th:if="${item.round() != null}" class="muted" th:text="|What this round checks: ${item.round().checks()}|">checks</p>
     <p data-testid="interview-time" th:attr="data-booked=${item.when() != null}"
-       th:text="${item.when() != null} ? |${tab == 'UPCOMING' ? 'Booked' : 'Held'}: ${item.when()}| : ${item.notBooked()}">Booked</p>
+       th:text="${item.when() != null} ? |${tab == 'UPCOMING' ? 'Booked' : 'Held'}: ${item.when()}| : ${item.notBooked().detail()}">Booked</p>
     <p th:unless="${item.inRound()}" class="muted" data-testid="moved-on">This interview is closed: the candidate has
         moved since. No verdict can be sent here, and their resume is no longer shown.</p>
-    <details th:if="${item.inRound()}" class="audit" data-testid="interviewer-resume"><summary>Resume</summary>
+    <details th:if="${item.inRound()}" class="audit" data-testid="interviewer-resume" open><summary>Resume</summary>
         <pre class="transcript" th:text="${c.resumeText() ?: 'No resume text.'}">resume</pre></details>
 
     <div th:if="${item.sent() != null}" data-testid="feedback-sent" th:with="f=${item.sent()}">
@@ -62,6 +81,7 @@
             <textarea name="transcript" rows="6" maxlength="20000" data-testid="interviewer-transcript"></textarea></label>
         <button class="primary" data-testid="send-verdict">Send to the recruiter</button>
     </form>
+    </th:block>
 </section>
 </th:block>
 </body>

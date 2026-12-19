@@ -70,8 +70,10 @@ class InterviewerController {
     }
 
     @GetMapping("/interviewer/{token}")
-    String page(@PathVariable String token, @RequestParam(required = false) String tab, Model model) {
-        return render(token, tab(tab), null, List.of(), model);
+    String page(@PathVariable String token, @RequestParam(required = false) String tab,
+                @RequestParam(required = false) Long c, Model model) {
+        // A link to one candidate (?c= without a tab, e.g. the demo guide) opens the tab they are on.
+        return render(token, tab == null && c != null ? tabOf(token, c) : tab(tab), c, null, List.of(), model);
     }
 
     @PostMapping("/interviewer/{token}/feedback")
@@ -81,9 +83,9 @@ class InterviewerController {
         try {
             send.send(token, candidateId, round, verdict, notes, transcript);
             return "redirect:/interviewer/" + token + "?tab=" + tabOf(token, candidateId).name().toLowerCase(Locale.ROOT)
-                    + "#c" + candidateId;
+                    + "&c=" + candidateId + "#detail";
         } catch (InvalidInputException e) {
-            return render(token, tabOf(token, candidateId), candidateId, e.problems(), model);
+            return render(token, tabOf(token, candidateId), candidateId, candidateId, e.problems(), model);
         }
     }
 
@@ -96,11 +98,17 @@ class InterviewerController {
         return "completed".equalsIgnoreCase(tab) ? InterviewerRounds.Page.Tab.COMPLETED : InterviewerRounds.Page.Tab.UPCOMING;
     }
 
-    private String render(String token, InterviewerRounds.Page.Tab tab, Long problemsFor, List<String> problems, Model model) {
+    private String render(String token, InterviewerRounds.Page.Tab tab, Long pick, Long problemsFor, List<String> problems,
+                          Model model) {
         var page = rounds.forToken(token).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        var items = tab == InterviewerRounds.Page.Tab.UPCOMING ? page.upcoming() : page.completed();
         model.addAttribute("page", page);
         model.addAttribute("tab", tab.name());
-        model.addAttribute("items", tab == InterviewerRounds.Page.Tab.UPCOMING ? page.upcoming() : page.completed());
+        model.addAttribute("items", items);
+        // The one whose details show: the one picked (on Completed, its current visit before an older one), else the first.
+        model.addAttribute("selected", items.stream().filter(i -> pick != null && i.candidate().id() == pick)
+                .min(java.util.Comparator.comparing(i -> !i.inRound()))
+                .orElse(items.isEmpty() ? null : items.getFirst()));
         model.addAttribute("token", token);
         model.addAttribute("verdicts", HireVerdict.values());
         model.addAttribute("problemsFor", problemsFor);

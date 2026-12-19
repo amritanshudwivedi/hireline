@@ -207,7 +207,8 @@ public class SeedDemo {
                         .toList(),
                 idOf(ids, r -> r.name().equals(DemoData.OPEN_BOOKING_LINK)),
                 interviewerFeedback(idOf(ids, r -> r.name().equals(DemoData.INTERVIEWER_FEEDBACK))),
-                "/interviewer/" + interviewerOf(idOf(ids, r -> r.name().equals(DemoData.INTERVIEWER_FEEDBACK))).accessToken(),
+                "/interviewer/" + interviewerOf(idOf(ids, r -> r.name().equals(DemoData.INTERVIEWER_FEEDBACK))).accessToken()
+                        + "?c=" + idOf(ids, r -> r.name().equals(DemoData.INTERVIEWER_FEEDBACK)),
                 questionsAsked(idOf(ids, r -> r.name().equals(DemoData.OPEN_BOOKING_LINK))));
     }
 
