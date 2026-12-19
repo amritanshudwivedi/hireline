@@ -27,3 +27,12 @@ form.inline { display: inline; }
 .warning { background: #fdecec; border-left: 4px solid #c00; padding: .5rem 1rem; }
 .stage-move { border-top: 1px solid #eee; padding: .5rem 0; }
 .stage-move textarea { width: 100%; max-width: 40rem; }
+.next { font-weight: 600; background: #eef4ff; border-left: 4px solid #3563c9; padding: .5rem 1rem; }
+button.primary { background: #3563c9; color: #fff; border: 1px solid #3563c9; border-radius: 4px; padding: .3rem .8rem; }
+button.secondary { background: #fff; border: 1px solid #aaa; border-radius: 4px; }
+.alert { background: #fff4e5; border-left: 4px solid #e07b00; padding: .5rem 1rem; margin: 1rem 0; }
+.alert ul.suggestions li { margin: .4rem 0; }
+.big { font-size: 1.4rem; margin: .5rem 0; }
+.progress { background: #eee; height: .8rem; border-radius: .4rem; overflow: hidden; max-width: 40rem; }
+.progress div { background: #1a7f37; height: 100%; }
+label.inline { display: inline-block; }

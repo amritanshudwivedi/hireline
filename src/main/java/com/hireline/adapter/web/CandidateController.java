@@ -128,11 +128,11 @@ class CandidateController {
     }
 
     @PostMapping("/candidates/{id}/emails/{emailId}/retry")
-    String retryEmail(@PathVariable long id, @PathVariable long emailId) {
+    String retryEmail(@PathVariable long id, @PathVariable long emailId, RedirectAttributes redirect) {
         try {
             retryEmail.retry(id, emailId);
         } catch (InvalidInputException e) {
-            // Already sent or re-queued (e.g. a double click): the page shows the current status.
+            redirect.addFlashAttribute("emailMessage", e.getMessage());
         }
         return "redirect:/candidates/" + id + "#emails";
     }

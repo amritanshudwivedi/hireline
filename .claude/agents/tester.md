@@ -23,8 +23,11 @@ You run HireLine's end-to-end tests and report the result. You only report. You 
 1. From the repository root, run the suite (clean first, so the log written after it is kept). It takes about 2 minutes; the first run also downloads Chromium:
 
    ```
-   mvn -q -Pe2e clean && mkdir -p target && mvn -q -Pe2e test > target/e2e-run.log 2>&1; echo "exit=$?"
+   rm -rf target/e2e target/surefire-reports && mkdir -p target && mvn -q -Pe2e test > target/e2e-run.log 2>&1; echo "exit=$?"
    ```
+
+   No `mvn clean`: an app running from this folder loads its classes and pages from `target/classes`, and a
+   clean would delete them under it. Removing the old reports and screenshots is enough for a fresh result.
 
    Use a timeout of 10 minutes.
 2. Read the results in `target/surefire-reports/*E2ETest.txt`. For each failure, find:

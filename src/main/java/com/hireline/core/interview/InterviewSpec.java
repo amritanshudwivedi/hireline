@@ -80,6 +80,20 @@ public record InterviewSpec(String version, String title, String personaName, St
                 skills, newGoals, newFallbacks);
     }
 
+    /**
+     * The same spec with every skill that comes from {@code criterion} made a nice-to-have: when a recruiter
+     * relaxes a must-have criterion, the AI interview must not keep rejecting on it. Check {@link #problems()}:
+     * the spec still needs one must-have skill.
+     */
+    public InterviewSpec relaxingCriterion(String criterion) {
+        List<Skill> relaxed = skills.stream()
+                .map(s -> criterion.equals(s.fromCriterion())
+                        ? new Skill(s.name(), Importance.NICE, s.description(), s.testedIn(), s.fromCriterion()) : s)
+                .toList();
+        return new InterviewSpec(version, title, personaName, personaRole, scenario, candidateBrief, opening,
+                relaxed, stageGoals, fallbacks);
+    }
+
     /** The skill names, e.g. for round 1's "what it checks". */
     public List<String> skillNames() {
         return skills.stream().map(Skill::name).toList();

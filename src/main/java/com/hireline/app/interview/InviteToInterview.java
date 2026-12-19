@@ -85,7 +85,7 @@ public class InviteToInterview {
             }
             Interview created = interviews.create(candidateId, newToken(), specVersion(candidateId),
                     settings.linkValidFor());
-            queueEmail.queue(candidateId, candidate.email(), EmailKind.INTERVIEW_INVITE, Map.of(
+            queueEmail.queue(candidateId, candidate.email(), EmailKind.INTERVIEW_INVITE, Stage.ROUND_1, Map.of(
                     "name", candidate.name(),
                     "role", role,
                     "expires", DAY.format(created.expiresAt().atZone(ZoneId.systemDefault())),

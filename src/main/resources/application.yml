@@ -74,6 +74,20 @@ hireline:
     max-duration: ${INTERVIEW_MAX_DURATION:20m}
     link-valid-for: ${INTERVIEW_LINK_VALID_FOR:7d}
     check-every: 60s
+  # The dashboard (Phase 6). Assumed pass rates are used for a step until it has min-decisions decisions
+  # of its own (passed or rejected there); the page says which rates are assumed. Minutes per item feed the
+  # "hours saved" estimate.
+  pipeline:
+    assumed-pass-rates:
+      SCREENING: 0.5
+      INVITE: 0.9
+      AI_INTERVIEW: 0.5
+      HUMAN_ROUND: 0.6
+      OFFER: 0.8
+    min-decisions: 10
+    bar-score: 70
+    minutes-per-resume: 6
+    minutes-per-interview: 30
   # Start of links in emails (e.g. "delete my data"). Set to the public address when deployed.
   public-base-url: ${PUBLIC_BASE_URL:http://localhost:8080}
   # Uploaded resume files (git-ignored).

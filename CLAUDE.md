@@ -9,6 +9,12 @@ so clarity and explainable decisions matter more than feature count.
 ## How we work
 
 - One phase at a time. Do only the phase I ask for, then stop.
+- Never commit directly to main. Each phase or fix gets its own branch (e.g. `feature/phase-6-dashboard`,
+  `fix/stale-stage-email`) and a pull request on GitHub.
+- Before opening the PR, run /code-review and the `tester` agent.
+- The PR description says what changed, why, how it was tested (unit test count, tester agent result),
+  and any known limits.
+- Never merge a PR yourself. I review and merge.
 - Before writing code for a phase, give me a short plan (files, classes, tables touched). Wait for my OK.
 - Keep changes small enough for me to review every line. No large generated files.
 - Every phase ends with tests passing and the app running.
@@ -70,14 +76,17 @@ Rule: core never imports from adapter or Spring. Dependencies point inward.
     unless a real mail provider is configured through environment variables. Every email has a
     "delete my data" link. The outbox is the durable queue: when the mail server is down, the run stops
     and emails wait, retried for about two days (1m … 24h) before FAILED; a refused address fails at once;
-    a recruiter can send a FAILED email again. The database clock decides when an email is due.
+    a recruiter can send a FAILED email again. A stage email (invite, next round, rejection) goes again only if
+    the candidate is still in the stage it was for (`email_message.for_stage`), it is the newest email of its kind
+    for them, and, for an invite, their latest interview is still open; otherwise a short message says why.
+    The database clock decides when an email is due.
     A mail outage never marks the app unhealthy.
     Redirect (MAIL_REDIRECT_TO) sends every email to one address with a +tag per candidate (you+c21@...);
     a real mail server needs it unless real recipients are allowed on purpose, and the demo profile never allows them.
     Credentials (MAIL_PASSWORD) come from the environment only. Test addresses use example.com.
     Stage emails: "next round" on moves into a human round (after 15 min), a rejection without the reason
     (after 24 h) only to people who applied or reached round 1; none for OFFER/HIRED. Every move cancels the
-    candidate's unsent stage emails; undoing a reject sends none. The candidate page can cancel any unsent email. Profile "demo": both 30 s.
+    candidate's unsent stage emails (invite included); undoing a reject sends none. The candidate page can cancel any unsent email. Profile "demo": both 30 s.
 
 ## Tables
 
@@ -91,7 +100,8 @@ Rule: core never imports from adapter or Spring. Dependencies point inward.
    interview_spec (JSON, step 5c): the AI interview for this version (title, persona, scenario, candidate brief,
    opening line, a goal and fallback line per part, 3 to 5 skills each with its part and source criterion;
    the one communication skill is "interview only", with no criterion).
-   Drafted by the AI with the criteria, text edited and approved with them; skills change only by a redraft.
+   Drafted by the AI with the criteria, text edited and approved with them; skills change only by a redraft,
+   except that relaxing a must-have from the dashboard also makes the skills from that criterion nice-to-have.
    NULL on versions from before 5c: code uses the built-in default spec (sales-role-play.v3).
 3. `candidate`: goal_id, name, email, resume_file, resume_text, stage, AI reading status,
    source (UPLOAD/APPLIED), access_token (the private "delete my data" link),
@@ -108,8 +118,8 @@ Rule: core never imports from adapter or Spring. Dependencies point inward.
    recommendation (the AI interview's, when it applied), overrides_recommendation, interviewer_id,
    source (MANUAL now, AGENT in Phase 7; NULL on older rows)
 8. `llm_cache`: hash of (prompt, version, model, input) → validated answer
-9. `email_message`: candidate_id, kind (THANK_YOU, INTERVIEW_INVITE, NEXT_ROUND, REJECTION), to, subject, body,
-   status, send_after, sent_at
+9. `email_message`: candidate_id, kind (THANK_YOU, INTERVIEW_INVITE, NEXT_ROUND, REJECTION), for_stage (the stage
+   a stage email was for; NULL for THANK_YOU), to, subject, body, status, send_after, sent_at
 10. `interviewer`: name, role, skills (text), active. Shared by every goal; seeded with 6 made-up people.
 
 ## Stages (state machine)
@@ -154,6 +164,16 @@ Forward one step at a time; only allowed moves pass, everything else is refused.
   talks about the candidate's result: code refuses such a reply (retry once, then the scripted line). The AI's own recommendation is shown, but the rule's decision is the one that counts.
 - Pipeline gap: needed at a stage = hires still needed / pass rate from that stage to hire.
   If short, raise an alert and suggest fixes (e.g. relax a criterion, showing how many people it adds).
+  A step's pass rate is measured (passed / (passed + now rejected from it), from stage_event) once it has
+  10 decisions, else assumed from config (hireline.pipeline); the page says which. Rate to hire = product of
+  the step rates after a stage; expected hires = hired + Σ people at a stage × its rate to hire. Stages follow
+  the latest approved profile's round plan. "Lower the bar": for each must-have (never the last one), how many
+  people at screening (APPLIED, or rejected from APPLIED/SCREENED) would meet the bar (all must-haves and
+  score ≥ 70) as a nice-to-have, re-scored from saved facts with no AI (only fully read resumes count); acting
+  on it only starts a profile draft the recruiter approves, through the same guards and rules as an edit, and
+  never leaves the profile or the AI interview without a must-have. A candidate pinned to a plan with another
+  number of rounds is read through the current one (their last round stays last). Code: core/pipeline (Funnel, MustHaveRelaxation); use cases PipelineForecast
+  and BarRelaxation have no web code, so the dashboard and the Phase 7 agent share them.
 
 ## Phases
 
@@ -192,12 +212,15 @@ Candidate communication (added; built in this order, one step at a time):
      that a politely worded scenario could make the AI tell a candidate they passed; code now refuses any AI reply
      about the candidate's result (OutcomeTalk) and such spec text. Old part names (DISCOVERY, OBJECTION_PRICE, …)
      in saved transcripts and sales-role-play.v2 read as the new ones.
-6. Dashboard: hires vs goal + gap alert with "lower the bar" suggestion.
+6. ✓ Dashboard: hires vs goal + gap alert with "lower the bar" suggestion.
    Also a "hours saved" meter: resumes read and interviews run by the AI, each times a fixed number of
    minutes (set in config), shown as "AI saved the recruiter X hours". This matches PeopleStrong's message
    of giving hours back to people.
    The dashboard follows the UI rules in `docs/ui-declutter-plan.md` from the start: one primary button,
    a "Next:" line, and audit data in Details.
+   Done as /dashboard?goal=: progress bar, funnel table, gap alert with up to 3 suggestions ("Draft this
+   change"), and "about X hours saved (estimate)" (6 min per resume read, 30 per AI interview scored, config).
+   A plain "Dashboard" link sits next to Goals until the declutter adds the sidebar.
 UI declutter (after 5c and 6, not a numbered phase): `docs/ui-declutter-plan.md`.
    Dark left sidebar with Goals only; Dashboard is added when Phase 6 is built. The goal page shows
    a read-only stage board (moves only on the candidate page). No new features.
@@ -236,4 +259,6 @@ Also: goal list sorting; history of every assumption round (only the latest is k
 detection; login and spam protection for the public pages; several app instances (the startup job and
 the email sender assume one); calendar scheduling of interviews and panel load balancing; recruiter names on
 stage moves (there is no login, so the audit records the role, not the person).
+India hiring fields (from the recruiter review): city or location, notice period, and current and expected CTC
+as standard candidate fields, read from the resume where it states them and asked on the job page otherwise.
 

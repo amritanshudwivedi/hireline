@@ -6,6 +6,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 
+import com.hireline.core.candidate.Stage;
+
 /**
  * The rounds after screening, drafted by the AI with the role profile and approved with it.
  * Round 1 is always the AI interview; every later round is run by a person.
@@ -29,6 +31,16 @@ public record RoundPlan(List<Round> rounds) {
     /** Round number n, counted from 1. */
     public Round round(int number) {
         return rounds.get(number - 1);
+    }
+
+    /** A plain stage name: "Round 2: Deal review", "Screened". A round past this plan is "Round N". */
+    public String label(Stage stage) {
+        if (stage.isRound()) {
+            int n = stage.roundNumber();
+            return n <= rounds.size() ? "Round " + n + ": " + round(n).name() : "Round " + n;
+        }
+        String name = stage.name().toLowerCase(Locale.ROOT);
+        return Character.toUpperCase(name.charAt(0)) + name.substring(1);
     }
 
     /**
