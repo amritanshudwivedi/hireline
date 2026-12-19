@@ -244,8 +244,12 @@ class CandidateController {
         List<RoundFeedback> feedback = roundFeedback.findByCandidate(id);
         model.addAttribute("history", history(stages.history(), bookingLinks.history(id), feedback,
                 interviewerId -> interviewers.find(interviewerId).map(i -> i.name()).orElse("interviewer " + interviewerId)));
-        // Feedback for the round the candidate is in now, newest first; and where they are inside that round.
-        List<RoundFeedback> thisRound = feedback.stream().filter(f -> f.forStage() == candidate.stage()).toList();
+        // Feedback for this visit to the round they are in (saved since they last entered it, so an undo back
+        // into the round starts again), newest first; and where they are inside that round.
+        Instant entered = stages.history().stream().filter(logged -> logged.event().to() == candidate.stage())
+                .reduce((first, second) -> second).map(StageEvent.Logged::at).orElse(Instant.MIN);
+        List<RoundFeedback> thisRound = feedback.stream()
+                .filter(f -> f.forStage() == candidate.stage() && f.createdAt().isAfter(entered)).toList();
         model.addAttribute("roundFeedback", thisRound);
         String assigned = stages.history().stream()
                 .filter(logged -> logged.event().to() == candidate.stage() && logged.interviewerName() != null)

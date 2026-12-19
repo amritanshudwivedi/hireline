@@ -1,7 +1,6 @@
 package com.hireline.core.port;
 
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 
 import com.hireline.core.candidate.RoundFeedback;
@@ -14,6 +13,9 @@ public interface RoundFeedbackRepository {
     /** Newest first. */
     List<RoundFeedback> findByCandidate(long candidateId);
 
-    /** For a goal's board: which rounds each candidate has feedback for. */
-    Map<Long, Set<Stage>> roundsWithFeedback(long goalId);
+    /**
+     * For a goal's board: the candidates with feedback for the round they are in now, saved since they last
+     * entered it (an undo back into a round starts it again).
+     */
+    Set<Long> feedbackInCurrentRound(long goalId);
 }

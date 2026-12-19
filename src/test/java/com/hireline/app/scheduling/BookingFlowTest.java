@@ -280,6 +280,18 @@ class BookingFlowTest {
 
         // Feedback is internal: no email carries it.
         assertThat(outbox.findByCandidate(id)).noneMatch(e -> e.body().contains("weak on pricing"));
+        assertThat(http.getForObject("/goals/" + candidates.find(id).orElseThrow().goalId(), String.class))
+                .contains("data-testid=\"card-round-status\">feedback in<");
+
+        // A reject undone back into the round starts it again: the old visit's feedback does not count.
+        moveStage.move(id, Stage.ROUND_2, Stage.REJECTED, "Not a fit", null);
+        moveStage.move(id, Stage.REJECTED, Stage.ROUND_2, "Rejected by mistake", interviewer("Arjun Bhatia"));
+        assertThat(http.getForObject("/candidates/" + id, String.class))
+                .contains("data-status=\"WAITING_TO_BOOK\"").contains("book a time with Arjun Bhatia")
+                .doesNotContain("data-testid=\"round-feedback\"");
+        assertThat(http.getForObject("/goals/" + candidates.find(id).orElseThrow().goalId(), String.class))
+                .contains("data-testid=\"card-round-status\">to book<");
+
         moveStage.move(id, Stage.ROUND_2, Stage.ROUND_3, null, interviewer("Rohan Kapoor"));
         assertThat(http.getForObject("/candidates/" + id, String.class)).contains("data-status=\"WAITING_TO_BOOK\"");
     }

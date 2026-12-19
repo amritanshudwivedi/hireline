@@ -312,7 +312,7 @@ class GoalController {
         }
         Map<Long, Decision> verdicts = interviews.latestDecisions(goalId);
         Map<Long, Booking> latestBookings = bookings.latestByGoal(goalId);
-        Map<Long, Set<Stage>> withFeedback = roundFeedback.roundsWithFeedback(goalId);
+        Set<Long> withFeedback = roundFeedback.feedbackInCurrentRound(goalId);
         Instant now = Instant.now();
         Map<Stage, List<Card>> byStage = new EnumMap<>(Stage.class);
         for (RankedCandidate r : candidates.findRanked(goalId, approved.version(), Integer.MAX_VALUE, 0)) {
@@ -326,9 +326,9 @@ class GoalController {
                 .toList());
     }
 
-    private static String roundBadge(Candidate c, Booking booking, Map<Long, Set<Stage>> withFeedback, Instant now) {
+    private static String roundBadge(Candidate c, Booking booking, Set<Long> withFeedback, Instant now) {
         RoundStatus status = RoundStatus.of(c.stage(), booking,
-                withFeedback.getOrDefault(c.id(), Set.of()).contains(c.stage()), now);
+                withFeedback.contains(c.id()), now);
         return status == null ? null : CandidatePage.badge(status);
     }
 
