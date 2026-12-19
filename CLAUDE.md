@@ -286,9 +286,15 @@ Candidate communication (added; built in this order, one step at a time):
    a change in plain words (e.g. "Mumbai only, 2+ years in B2B"); the AI produces a new draft version through the
    existing redraft path; code validation and the critical-to-hire rule apply as usual; the recruiter still
    approves. No chat on other screens.
-UI declutter (after 5c and 6, not a numbered phase): `docs/ui-declutter-plan.md`.
-   Dark left sidebar with Goals only; Dashboard is added when Phase 6 is built. The goal page shows
-   a read-only stage board (moves only on the candidate page). No new features.
+✓ UI declutter (after 5c and 6, not a numbered phase): `docs/ui-declutter-plan.md`.
+   Dark left sidebar (Goals, Dashboard) on the recruiter pages; plain stage names and IST times (adapter/web Labels);
+   a "Next:" line on each recruiter page; audit data in Details. The goal page shows a read-only stage board
+   (a column per stage up to the highest round anyone is in, cards in ranked order with the AI interview verdict;
+   moves only on the candidate page), with a List toggle for the ranked table. The candidate page has a timeline,
+   one action box (the forward move is the primary button, Reject sits behind "Reject…") and the interview verdict
+   before the resume maths. No new features. Left out on purpose: the "needs my action" filter (the "Next:" lines
+   cover it), starting an interview cancelling its unsent invite (a rule change, its own PR), and the
+   candidate-facing pages (already lean).
 
 P1 (only if 1 to 6 are done): budget-aware resume unlocking; AI notes from a pasted interview transcript;
 a "Why did the AI decide this?" page per candidate (each AI step with its evidence quotes, prompt_version,
@@ -300,6 +306,9 @@ company context from uploaded docs (see below);
 restore a booking on undo (step 8): a reject frees the candidate's booked slot, and an undo does not bring it back,
 so after a mistaken reject someone else may take the time the candidate still holds a confirmation for. Undo should
 restore the booking if the slot is still ahead and free, else warn the recruiter to contact the candidate.
+LLM provider fallback: a FallbackLlmClient wraps two LlmClients; on a timeout, an error or invalid JSON after the one
+retry (rule 6), the same call goes to a second provider. Results already record the model used, so the audit stays
+honest; FakeLlmClient stays the last safety net.
 
 ### P1: Company context from uploaded docs
 - Company docs are global, not per goal. Admin uploads company docs (PDF, DOCX, TXT) once. Extract text with Tika (reuse the ResumeTextExtractor port).

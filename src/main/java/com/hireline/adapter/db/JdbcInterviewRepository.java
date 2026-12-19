@@ -5,7 +5,9 @@ import java.sql.SQLException;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -74,6 +76,23 @@ class JdbcInterviewRepository implements InterviewRepository {
                 .param("candidateId", candidateId)
                 .query(this::map)
                 .list();
+    }
+
+    @Override
+    public Map<Long, Decision> latestDecisions(long goalId) {
+        Map<Long, Decision> decisions = new HashMap<>();
+        jdbc.sql("""
+                SELECT candidate_id, decision FROM (
+                    SELECT DISTINCT ON (i.candidate_id) i.candidate_id, i.decision
+                    FROM interview i JOIN candidate c ON c.id = i.candidate_id
+                    WHERE c.goal_id = :goalId
+                    ORDER BY i.candidate_id, i.created_at DESC, i.id DESC) latest
+                WHERE decision IS NOT NULL
+                """)
+                .param("goalId", goalId)
+                .query((rs, n) -> decisions.put(rs.getLong("candidate_id"), Decision.valueOf(rs.getString("decision"))))
+                .list();
+        return decisions;
     }
 
     @Override

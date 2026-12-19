@@ -1,10 +1,13 @@
 package com.hireline.adapter.web;
 
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Controller;
@@ -25,14 +28,21 @@ import com.hireline.app.goal.RetryDraft;
 import com.hireline.app.goal.ReviewRoleProfile;
 import com.hireline.app.goal.RoundPlans;
 import com.hireline.app.interview.InterviewSpecs;
+import com.hireline.core.candidate.AiFactsStatus;
+import com.hireline.core.candidate.Candidate;
+import com.hireline.core.candidate.Stage;
 import com.hireline.core.goal.AiDraftStatus;
 import com.hireline.core.goal.HiringGoal;
 import com.hireline.core.interview.CriticalToHire;
+import com.hireline.core.interview.Decision;
 import com.hireline.core.interview.InterviewStage;
 import com.hireline.core.port.CandidateRepository;
 import com.hireline.core.port.GoalRepository;
+import com.hireline.core.port.InterviewRepository;
 import com.hireline.core.port.RoleProfileRepository;
 import com.hireline.core.profile.RoleProfile;
+import com.hireline.core.profile.RoundPlan;
+import com.hireline.core.scoring.RankedCandidate;
 
 /**
  * Goal pages. Changes go through the app use cases; plain reads go straight to the repositories
@@ -53,11 +63,15 @@ class GoalController {
     private final RoundPlans roundPlans;
     private final InterviewSpecs specs;
     private final CandidateRepository candidates;
+    private final Labels labels;
+    private final InterviewRepository interviews;
 
     GoalController(CreateGoal createGoal, ReviewRoleProfile review, RedraftRoleProfile redraft,
                    ManageApplications applications, RetryDraft retryDraft, GoalRepository goals,
                    RoleProfileRepository profiles, CandidateRepository candidates, RoundPlans roundPlans,
-                   InterviewSpecs specs) {
+                   InterviewSpecs specs, Labels labels, InterviewRepository interviews) {
+        this.labels = labels;
+        this.interviews = interviews;
         this.specs = specs;
         this.roundPlans = roundPlans;
         this.applications = applications;
@@ -103,11 +117,17 @@ class GoalController {
     }
 
     @GetMapping("/goals/{id}")
-    String view(@PathVariable long id, @RequestParam(defaultValue = "1") int page, Model model) {
+    String view(@PathVariable long id, @RequestParam(defaultValue = "1") int page,
+                @RequestParam(defaultValue = "board") String view, Model model) {
         HiringGoal goal = goal(id);
         RoleProfile profile = profiles.findLatest(id).orElse(null);
         ProfileForm form = isEditable(goal, profile) ? ProfileForm.from(goal, profile, roundPlans.inUse(profile).plan()) : null;
         addCandidates(id, page, model);
+        boolean list = "list".equals(view);
+        model.addAttribute("view", list ? "list" : "board");
+        if (!list) {
+            addBoard(id, model);
+        }
         return render(goal, profile, form, List.of(), null, model);
     }
 
@@ -216,6 +236,9 @@ class GoalController {
             model.addAttribute("assumptionLines", startingLines(goal));
         }
         model.addAttribute("today", LocalDate.now());
+        if (model.containsAttribute("countsByStage")) {
+            model.addAttribute("next", next(goal, profile, form, model));
+        }
         if (!model.containsAttribute("applicationProblems")) {
             model.addAttribute("applicationProblems", List.of());
         }
@@ -252,9 +275,108 @@ class GoalController {
         model.addAttribute("ranked", approved == null ? List.of()
                 : candidates.findRanked(goalId, approved.version(), PAGE_SIZE, offset));
         model.addAttribute("total", total);
+        addStageCounts(goalId, approved, model);
         model.addAttribute("page", current);
         model.addAttribute("pageCount", pageCount);
         model.addAttribute("offset", offset);
+    }
+
+    /** A card on the candidate board: links to the candidate page; no moves here (they need reasons). */
+    record Card(long id, String name, Double score, boolean mustHavesMet, Decision verdict) {
+    }
+
+    /** A board column: one stage along the plan, its label and its cards in ranked order. */
+    record Column(Stage stage, String label, List<Card> cards) {
+    }
+
+    /**
+     * The read-only candidate board (docs/ui-declutter-plan.md): a column per stage along the approved plan,
+     * the largest plan any candidate follows; Rejected last. Cards keep the ranked order.
+     */
+    private void addBoard(long goalId, Model model) {
+        RoleProfile approved = (RoleProfile) model.getAttribute("approvedProfile");
+        @SuppressWarnings("unchecked")
+        List<StageCount> counts = (List<StageCount>) model.getAttribute("stageCounts");
+        if (approved == null || counts == null) {
+            return;
+        }
+        Map<Long, Decision> verdicts = interviews.latestDecisions(goalId);
+        Map<Stage, List<Card>> byStage = new EnumMap<>(Stage.class);
+        for (RankedCandidate r : candidates.findRanked(goalId, approved.version(), Integer.MAX_VALUE, 0)) {
+            Candidate c = r.candidate();
+            byStage.computeIfAbsent(c.stage(), stage -> new ArrayList<>()).add(new Card(c.id(), c.name(),
+                    r.score() == null ? null : r.score().score(), r.score() != null && r.score().mustHavesMet(),
+                    verdicts.get(c.id())));
+        }
+        model.addAttribute("board", counts.stream()
+                .map(count -> new Column(count.stage(), count.label(), byStage.getOrDefault(count.stage(), List.of())))
+                .toList());
+    }
+
+    /** One stage's head count on the goal page: "Round 2: Deal review 3". */
+    record StageCount(Stage stage, String label, long count) {
+    }
+
+    /**
+     * Head counts per stage along the approved round plan (plus Rejected), and the counts the Next line needs.
+     * From the goal's candidates, which a goal page lists anyway (goals are small: no paging needed here).
+     */
+    private void addStageCounts(long goalId, RoleProfile approved, Model model) {
+        List<Candidate> all = candidates.findByGoal(goalId);
+        Map<Stage, Long> byStage = all.stream().collect(Collectors.groupingBy(Candidate::stage, () -> new EnumMap<>(Stage.class),
+                Collectors.counting()));
+        RoundPlan plan = approved == null ? null : roundPlans.inUse(approved).plan();
+        int rounds = Math.max(plan == null ? 0 : plan.size(),
+                byStage.keySet().stream().mapToInt(Stage::roundNumber).max().orElse(0));
+        List<Stage> path = new ArrayList<>(List.of(Stage.APPLIED, Stage.SCREENED));
+        for (int n = 1; n <= rounds; n++) {
+            path.add(Stage.round(n));
+        }
+        path.addAll(List.of(Stage.OFFER, Stage.HIRED, Stage.REJECTED));
+        model.addAttribute("stageCounts", path.stream()
+                .map(stage -> new StageCount(stage, labels.stage(stage, plan), byStage.getOrDefault(stage, 0L))).toList());
+        model.addAttribute("countsByStage", byStage);
+        model.addAttribute("stagePlan", plan);
+        model.addAttribute("readingCount", all.stream().filter(c -> c.aiFactsStatus() == AiFactsStatus.EXTRACTING).count());
+        model.addAttribute("failedReadingCount", all.stream().filter(c -> c.aiFactsStatus() == AiFactsStatus.FAILED).count());
+    }
+
+    /** The goal page's "Next:" line, from what the page already shows (docs/ui-declutter-plan.md). */
+    private static String next(HiringGoal goal, RoleProfile profile, ProfileForm form, Model model) {
+        if (goal.aiDraftStatus() == AiDraftStatus.DRAFTING) {
+            return "Next: wait while the AI drafts the role profile. This page refreshes on its own.";
+        }
+        if (goal.aiDraftStatus() == AiDraftStatus.FAILED) {
+            return "Next: the AI could not draft the role profile. Try again.";
+        }
+        if (form != null) {
+            return "Next: check the AI's assumptions and criteria, then approve.";
+        }
+        if (model.getAttribute("approvedProfile") == null) {
+            return "Next: approve the role profile to start screening.";
+        }
+        @SuppressWarnings("unchecked")
+        Map<Stage, Long> counts = (Map<Stage, Long>) model.getAttribute("countsByStage");
+        long failed = (Long) model.getAttribute("failedReadingCount");
+        long reading = (Long) model.getAttribute("readingCount");
+        if (counts == null || counts.isEmpty()) {
+            return "Next: upload resumes or share the job link.";
+        }
+        if (failed > 0) {
+            return "Next: " + failed + " resume(s) could not be read. Read them again from the list.";
+        }
+        if (reading > 0) {
+            return "Next: the AI is reading " + reading + " resume(s). The List view updates on its own.";
+        }
+        long applied = counts.getOrDefault(Stage.APPLIED, 0L);
+        if (applied > 0) {
+            return "Next: " + applied + " candidate(s) wait for screening. Start with the highest score.";
+        }
+        long screened = counts.getOrDefault(Stage.SCREENED, 0L);
+        if (screened > 0) {
+            return "Next: " + screened + " candidate(s) are screened and waiting for an AI interview invite.";
+        }
+        return "Next: open a candidate to see what is waiting on you, or upload more resumes.";
     }
 
     private HiringGoal goal(long id) {

@@ -5,10 +5,11 @@
     <title>HireLine · New goal</title>
     <link rel="stylesheet" href="/app.css">
 </head>
-<body>
-<p><a href="/goals">← Goals</a></p>
+<body class="app">
+<nav th:replace="~{fragments/layout :: sidebar('goals')}"></nav>
+<main>
 <h1>New hiring goal</h1>
-<p class="muted">Describe it in plain words. The AI drafts a role profile; you review and approve it.</p>
+<p class="next" data-testid="next">Next: describe the goal in plain words. The AI drafts a role profile for you to approve.</p>
 
 <ul class="problems" th:if="${problems}">
     <li th:each="p : ${problems}" th:text="${p}">problem</li>
@@ -22,9 +23,12 @@
         <label>Interview rounds after screening
             <input type="number" name="plannedRounds" data-testid="planned-rounds" min="3" max="7"
                    th:value="${plannedRounds != null ? plannedRounds : 3}"></label>
-        <span class="muted">3 to 7. Round 1 is the AI interview; the rest are run by people. You can change the plan later.</span>
+        <span class="muted">3 to 7.</span>
     </p>
-    <p><button data-testid="create-goal">Create goal</button></p>
+    <details class="audit"><summary>How rounds work</summary>
+        <p class="muted">Round 1 is the AI interview; the rest are run by people. You can change the plan later.</p></details>
+    <p><button class="primary" data-testid="create-goal">Create goal</button></p>
 </form>
+</main>
 </body>
 </html>

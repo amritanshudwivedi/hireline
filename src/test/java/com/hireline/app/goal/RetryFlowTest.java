@@ -63,7 +63,8 @@ class RetryFlowTest {
         long candidateId = candidates.create(goalId, "Retry Me", null, "f", "Sold B2B SaaS for 5 years.").id();
         candidates.markFactsFailed(candidateId, "AI provider unreachable or timed out");
 
-        assertThat(http.getForObject("/goals/" + goalId, String.class)).contains("Read again");
+        assertThat(http.getForObject("/goals/" + goalId, String.class)).contains("could not be read"); // board
+        assertThat(http.getForObject("/goals/" + goalId + "?view=list", String.class)).contains("Read again");
         String back = http.postForObject("/candidates/" + candidateId + "/screening/retry?back=goal", null, String.class);
         assertThat(back).contains("Ranked against approved profile");
 

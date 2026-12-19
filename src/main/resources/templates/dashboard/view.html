@@ -5,8 +5,9 @@
     <title>HireLine · Dashboard</title>
     <link rel="stylesheet" href="/app.css">
 </head>
-<body>
-<p><a href="/goals">Goals</a> · <strong>Dashboard</strong></p>
+<body class="app">
+<nav th:replace="~{fragments/layout :: sidebar('dashboard')}"></nav>
+<main>
 <h1>Dashboard</h1>
 
 <form method="get" action="/dashboard" th:if="${goals.size() > 1}">
@@ -115,5 +116,6 @@
         </p>
     </details>
 </th:block>
+</main>
 </body>
 </html>

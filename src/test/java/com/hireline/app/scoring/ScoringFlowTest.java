@@ -126,16 +126,28 @@ class ScoringFlowTest {
         long candidateId = uploadSample(goalId);
         awaitScore(candidateId, 1);
 
-        String goalPage = http.getForObject("/goals/" + goalId, String.class);
+        String goalPage = http.getForObject("/goals/" + goalId + "?view=list", String.class);
         assertThat(goalPage).contains("78.8").contains("✗ 1 missing").contains("Ranked against approved profile v<span>1</span>");
-        assertThat(http.getForObject("/goals/" + goalId + "?page=99", String.class)).contains("78.8"); // clamped
+        assertThat(http.getForObject("/goals/" + goalId + "?view=list&page=99", String.class)).contains("78.8"); // clamped
+        // The default view is the read-only board: a card per candidate in its stage column, no move buttons.
+        String board = http.getForObject("/goals/" + goalId, String.class);
+        assertThat(board).contains("data-testid=\"board\"").contains("data-testid=\"board-card\"").contains("78.8")
+                .doesNotContain("data-testid=\"candidate-row\"");
 
         String candidatePage = http.getForObject("/candidates/" + candidateId, String.class);
         assertThat(candidatePage)
-                .contains("Score <span>78.8</span> / 100")
+                .contains("score <b>78.8</b>")
+                .contains("Next: missing must-have (Full-cycle sales (closing deals)). Screen anyway, or reject with a reason.")
                 .contains("Missing must-haves: <span>Full-cycle sales (closing deals)</span>")
                 .contains("Quote not found in resume, so not counted")
                 .contains("31.5");
+
+        // Until a score exists for the latest approved version (a re-score running, or failed), the facts and
+        // their quotes stay visible: the evidence must never disappear.
+        jdbc.sql("DELETE FROM resume_score WHERE candidate_id = :id").param("id", candidateId).update();
+        assertThat(http.getForObject("/candidates/" + candidateId, String.class))
+                .contains("data-testid=\"not-scored\"").contains("⚠ not found in resume, so not counted")
+                .doesNotContain("31.5");
     }
 
     // --- helpers ---

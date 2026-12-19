@@ -127,10 +127,10 @@ class CandidateFlowTest {
         assertThat(goalPage).contains("/candidates/" + candidateId);
         awaitRead(candidateId);
 
-        // The goal page refreshes just the list; once reading is done it shows "done" and stops asking.
+        // The goal page refreshes just the list; once reading is done the "reading…" badge goes and it stops asking.
         String list = http.getForObject("/goals/" + goalId + "/candidates", String.class);
         assertThat(list).startsWith("<div id=\"candidate-list\"").doesNotContain("<html")
-                .contains("Asha Verma").contains("done").contains("data-reading=\"false\"");
+                .contains("Asha Verma").doesNotContain("data-testid=\"reading\"").contains("data-reading=\"false\"");
         String candidatePage = http.getForObject("/candidates/" + candidateId, String.class);
         assertThat(candidatePage)
                 .contains("Asha Verma")

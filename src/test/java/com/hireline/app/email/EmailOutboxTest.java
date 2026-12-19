@@ -99,7 +99,7 @@ class EmailOutboxTest {
 
         // The recruiter sends it again once the problem is fixed.
         assertThat(http.postForObject("/candidates/" + candidate + "/emails/" + email.id() + "/retry", null, String.class))
-                .contains("<h2 id=\"emails\">Emails</h2>");
+                .contains("id=\"emails\"");
         sendDueEmails.sendDue();
         assertThat(find(email).status()).isEqualTo(EmailStatus.SENT);
     }
@@ -178,7 +178,7 @@ class EmailOutboxTest {
         queue(candidate, "page@example.com", Duration.ofHours(1));
 
         assertThat(http.getForObject("/candidates/" + candidate, String.class))
-                .contains("<h2 id=\"emails\">Emails</h2>").contains("Thanks for applying: AE").contains("queued");
+                .contains("id=\"emails\"").contains("Thanks for applying: AE").contains("queued");
     }
 
     private long candidate(String email) {
