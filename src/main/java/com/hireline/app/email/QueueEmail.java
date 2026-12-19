@@ -50,10 +50,10 @@ public class QueueEmail {
 
     /**
      * Every email to a candidate may link their Q&A page as {{askLink}} (step 11), added here in one place rather
-     * than by each sender. Not in an email to the interviewer: that link is the candidate's private one.
+     * than by each sender. Not in an email to the interviewer or the recruiter: that link is the candidate's private one.
      */
     private Map<String, String> withAskLink(long candidateId, EmailKind kind, Map<String, String> values) {
-        if (kind == EmailKind.INTERVIEWER_BOOKING || values.containsKey("askLink")) {
+        if (!kind.toCandidate() || values.containsKey("askLink")) {
             return values;
         }
         return candidates.find(candidateId).map(candidate -> {

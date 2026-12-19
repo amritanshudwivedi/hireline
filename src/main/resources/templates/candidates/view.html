@@ -368,7 +368,8 @@
               th:text="|${questionsWaiting} waiting for you|">1 waiting for you</span></h2>
     <p class="muted">Their private Q&amp;A page, linked in every email we send them except a rejection. The AI answers
         only from the company documents, the job page and the interview process, and never sees anything about the
-        candidate. What it cannot answer comes to you: reply by email.
+        candidate. What it cannot answer comes to you, here and by email: reply to the candidate from your own mail,
+        then mark it replied.
         <input readonly size="40" data-testid="ask-link" th:value="${askLink}"></p>
     <p th:if="${questions.isEmpty()}" class="muted">No questions yet.</p>
     <table th:unless="${questions.isEmpty()}">

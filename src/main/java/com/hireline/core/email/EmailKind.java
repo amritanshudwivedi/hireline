@@ -14,11 +14,21 @@ public enum EmailKind {
      * To the interviewer, not the candidate: a candidate booked (or moved) a time with them, with the link to their
      * own page. For that round, like the confirmation: a move cancels it if it has not gone yet.
      */
-    INTERVIEWER_BOOKING;
+    INTERVIEWER_BOOKING,
+    /**
+     * To the recruiter, not the candidate: the AI passed a candidate's question on (step 11). About the candidate, so it
+     * sits on their page; not for a stage.
+     */
+    RECRUITER_QUESTION;
 
     /** Sent because the candidate entered a stage; only valid while they are still there. */
     public boolean isStageEmail() {
-        return this != THANK_YOU;
+        return this != THANK_YOU && this != RECRUITER_QUESTION;
+    }
+
+    /** Goes to the candidate: only these carry the candidate's private links (Q&A, delete my data). */
+    public boolean toCandidate() {
+        return this != INTERVIEWER_BOOKING && this != RECRUITER_QUESTION;
     }
 
     public String templateName() {

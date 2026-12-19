@@ -334,9 +334,12 @@ class CandidateController {
         String next = CandidatePage.next(candidate, score,
                 candidateInterviews.isEmpty() ? null : candidateInterviews.getFirst(), stages,
                 inRound, plan, labels);
+        // The recruiter replies to the candidate from their own mail (we emailed them the question), then marks it.
         model.addAttribute("next", waiting == 0 ? next : next + " Also: " + (waiting == 1
-                ? "a question from the candidate waits for your reply by email."
-                : waiting + " questions from the candidate wait for your reply by email."));
+                ? candidate.name() + " asked something the AI could not answer: reply to them by email, then press "
+                        + "\"I replied by email\" below."
+                : candidate.name() + " asked " + waiting + " things the AI could not answer: reply to them by email, "
+                        + "then press \"I replied by email\" on each below."));
         model.addAttribute("timeline", CandidatePage.timeline(candidate.stage(), plan, stages.history(), labels));
         return "candidates/view";
     }

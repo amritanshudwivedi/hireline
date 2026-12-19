@@ -53,6 +53,7 @@ class CandidateQnaFlowTest {
     @Autowired CandidateQuestionRepository questions;
     @Autowired QaSources sources;
     @Autowired AnswerQuestion answerer;
+    @Autowired PassToRecruiter passToRecruiter;
     @Autowired TestRestTemplate http;
     @Autowired JdbcClient jdbc;
 
@@ -86,14 +87,32 @@ class CandidateQnaFlowTest {
         assertThat(passed.status()).isEqualTo(CandidateQuestion.Status.FOR_RECRUITER);
         assertThat(http.getForObject("/ask/" + token, String.class)).contains("passed this question to the recruiter");
 
+        // The recruiter is told by email, through the outbox like every other email: the question, why it came to
+        // them, where to reply and their page; never the candidate's private links. Only for the passed-on question.
+        assertThat(outbox.findByCandidate(candidate.id())).filteredOn(e -> e.kind() == EmailKind.RECRUITER_QUESTION)
+                .singleElement().satisfies(e -> {
+                    assertThat(e.toAddress()).isEqualTo("recruiter@example.com");
+                    assertThat(e.forStage()).isNull();
+                    assertThat(e.subject()).contains(candidate.name());
+                    assertThat(e.body()).contains("\"What is the salary for this role?\"")
+                            .contains("written by the AI").contains("qa.flow@example.com")
+                            .contains("/candidates/" + candidate.id())
+                            .doesNotContain("/ask/").doesNotContain(token);
+                });
+
         // The recruiter sees it first, with a Next line, and marks it replied once they have emailed the candidate.
         String page = http.getForObject("/candidates/" + candidate.id(), String.class);
         assertThat(page).contains("data-testid=\"questions-waiting\"").contains("1 waiting for you")
-                .contains("Also: a question from the candidate waits for your reply by email.")
+                .contains(candidate.name() + " asked something the AI could not answer: reply to them by email")
+                .contains("To the recruiter: a question for you")
                 .contains("/ask/" + token);
         http.postForEntity("/candidates/" + candidate.id() + "/questions/" + passed.id() + "/replied", null, String.class);
         assertThat(questions.find(passed.id()).orElseThrow().status()).isEqualTo(CandidateQuestion.Status.RECRUITER_REPLIED);
         assertThat(http.getForObject("/candidates/" + candidate.id(), String.class)).doesNotContain("waiting for you");
+
+        // Passed on again (a restart answering it again cannot, but in case): no second email.
+        passToRecruiter.pass(passed.id(), "again", "v1", null);
+        assertThat(outbox.findByCandidate(candidate.id())).filteredOn(e -> e.kind() == EmailKind.RECRUITER_QUESTION).hasSize(1);
     }
 
     @Test

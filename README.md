@@ -33,6 +33,8 @@ open http://localhost:8080        # Mailpit inbox: http://localhost:8025
 
 **Email.** By default every email goes to Mailpit and reaches no one. `MAIL_REDIRECT_TO` sends every email to one
 address instead (with a `+tag` per candidate). The demo profile never sends to a real candidate address.
+`RECRUITER_EMAIL` is where a candidate's question the AI passed on is emailed (default `recruiter@example.com`;
+with `MAIL_REDIRECT_TO` set it lands in that inbox like the rest).
 
 **Demo data.**
 

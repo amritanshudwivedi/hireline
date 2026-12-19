@@ -1,0 +1,14 @@
+Subject: A question for you from {{candidateName}} ({{role}})
+
+{{candidateName}} asked a question the AI did not answer:
+
+"{{question}}"
+
+Why it came to you (written by the AI): {{reason}}
+
+Please reply to them by email at {{candidateEmail}}, then press "I replied by email" on their page:
+{{candidatePage}}
+
+This email is internal: do not forward it to the candidate.
+
+HireLine

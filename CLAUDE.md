@@ -93,8 +93,9 @@ Rule: core never imports from adapter or Spring. Dependencies point inward.
 
 11. **Candidate emails go through an outbox table** and a background sender, so every email can be delayed,
     cancelled before it goes, and shown on the candidate page. Email text comes from template files we wrote,
-    never from the AI. (One kind goes to the interviewer, not the candidate: INTERVIEWER_BOOKING, step 10; it is
-    about the candidate, so it sits on their page, and it has no "delete my data" link.) Locally, Mailpit (Docker Compose) catches every email; nothing reaches a real person
+    never from the AI. (Two kinds go to someone else: INTERVIEWER_BOOKING to the interviewer, step 10, and
+    RECRUITER_QUESTION to the recruiter, step 11; each is about the candidate, so it sits on their page, and has no
+    "delete my data" link.) Locally, Mailpit (Docker Compose) catches every email; nothing reaches a real person
     unless a real mail provider is configured through environment variables. Every email has a
     "delete my data" link. The outbox is the durable queue: when the mail server is down, the run stops
     and emails wait, retried for about two days (1m … 24h) before FAILED; a refused address fails at once;
@@ -150,7 +151,7 @@ Rule: core never imports from adapter or Spring. Dependencies point inward.
    source (MANUAL; AGENT is kept for an agent action that moves a stage, and none does yet; NULL on older rows)
 8. `llm_cache`: hash of (prompt, version, model, input) → validated answer
 9. `email_message`: candidate_id, kind (THANK_YOU, INTERVIEW_INVITE, NEXT_ROUND, REJECTION, BOOKING_CONFIRMED,
-   BOOKING_REMINDER, INTERVIEWER_BOOKING), for_stage (the stage
+   BOOKING_REMINDER, INTERVIEWER_BOOKING, RECRUITER_QUESTION), for_stage (the stage
    a stage email was for; NULL for THANK_YOU), to, subject, body, status, send_after, sent_at
 10. `interviewer`: name, role, skills (text), active, email, department, team, access_token (the private link to
     their own page, step 10; unique, from gen_random_uuid). Shared by every goal; seeded with 7 made-up people
@@ -461,7 +462,13 @@ Candidate communication (added; built in this order, one step at a time):
      process is the point), or runs over 1200 characters: retry once, then the question goes to the recruiter. The AI passes salary, benefits, notice
      period, joining dates and other policies to the recruiter. Cached on the input (rule 8).
    - The candidate page lists the questions, the passed-on ones first with "N waiting for you" and a line added to
-     Next; the recruiter replies by email and presses "I replied by email". A restart while answering answers again.
+     Next ("<name> asked something the AI could not answer: reply to them by email, then press …"); the recruiter
+     replies from their own mail and presses "I replied by email". A restart while answering answers again.
+   - A passed-on question also emails the recruiter (RECRUITER_QUESTION, template, outbox, the same redirect rules, so
+     it lands where every other email does): the question, the AI's reason (labelled as AI-written), the candidate's
+     address and their page. Queued in the same transaction as the move to FOR_RECRUITER, once per question. The
+     address is hireline.recruiter-email (RECRUITER_EMAIL, made up by default: there is no login, so no recruiter
+     account). It sits on the candidate's page, has no "delete my data" or Q&A link, and is not a stage email.
    - Demo seed: the three documents, and two questions from the candidate with an open booking link.
    - Cut: file upload with Tika (paste text), an AI summary of the documents (they are short), per-goal team
      documents, replying in the app.
