@@ -115,6 +115,16 @@ class InterviewerScheduleTest {
                 .contains("data-candidate=\"" + early + "\"");
     }
 
+    /** Found in review: a note the recruiter types must not take an interview still ahead off the interviewer's list. */
+    @Test
+    void aRecruiterNoteDoesNotMoveAnInterviewStillAheadToCompleted() {
+        Interviewer kavya = interviewer("Kavya Menon");
+        long ahead = inRoundTwo("sched.note@example.com", kavya);
+        book(ahead, false);
+        saveFeedback.save(ahead, Stage.ROUND_2, "Spoke to the candidate about timing.");
+        assertThat(rounds.forToken(kavya.accessToken()).orElseThrow().tabOf(ahead)).isEqualTo(InterviewerRounds.Page.Tab.UPCOMING);
+    }
+
     @Test
     void afterARejectAndUndoTheOldInterviewIsAPastOneAndTheNewVisitIsUpcoming() {
         Interviewer kavya = interviewer("Kavya Menon");

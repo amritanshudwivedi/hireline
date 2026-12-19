@@ -58,6 +58,10 @@ class QnaE2ETest extends E2eSupport {
             assertThat(page.getByTestId("tab-to-reply")).hasClass(java.util.regex.Pattern.compile("active"));
             Locator row = page.locator("[data-testid=question-row][data-candidate=\"" + id + "\"]");
             assertThat(row).containsText("salary");
+            row.getByTestId("send-reply").click(); // empty: refused, and said by the form
+            assertThat(page.locator("[data-testid=question-row][data-candidate=\"" + id + "\"]").getByTestId("reply-problems"))
+                    .containsText("Write your reply first");
+            row = page.locator("[data-testid=question-row][data-candidate=\"" + id + "\"]");
             row.getByTestId("reply-text").fill("The range is 6 to 8 lakh a year, plus incentives.");
             row.getByTestId("send-reply").click();
             assertThat(page.locator("[data-testid=question-row][data-candidate=\"" + id + "\"]")).hasCount(0);

@@ -33,12 +33,17 @@ class QuestionController {
     @GetMapping("/questions")
     String questions(@RequestParam(required = false) String tab, Model model) {
         AskAboutTheJob.Tab shown = AskAboutTheJob.Tab.of(tab);
+        var rows = qa.rows(shown);
+        // A refused reply: shown by its form when the question is still on this tab (the redirect jumps there), else
+        // at the top with the text that was not sent.
+        Object replyFor = model.getAttribute("replyFor");
+        model.addAttribute("replyInline", replyFor != null && rows.stream().anyMatch(r -> replyFor.equals(r.question().id())));
         model.addAttribute("tab", shown);
         model.addAttribute("tabs", AskAboutTheJob.Tab.values());
         var counts = qa.counts();
         model.addAttribute("counts", counts);
         model.addAttribute("toReply", counts.get(AskAboutTheJob.Tab.TO_REPLY));
-        model.addAttribute("rows", qa.rows(shown));
+        model.addAttribute("rows", rows);
         model.addAttribute("maxReply", CandidateQuestion.MAX_RECRUITER_REPLY);
         model.addAttribute("sourcesLine", (java.util.function.Function<CandidateQuestion, String>) AskAboutTheJob::sourcesLine);
         return "questions/list";

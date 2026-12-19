@@ -14,7 +14,7 @@
             ? 'Next: nothing to reply to. The AI answers what the company documents and the job page cover.'
             : |Next: ${toReply} waiting for your reply. Type it here: we email it to the candidate and show it on their Q&A page.|">Next</p>
 
-<div th:if="${replyProblems != null}" class="problems" data-testid="reply-problems">
+<div th:if="${replyProblems != null and !replyInline}" class="problems" data-testid="reply-problems">
     <ul><li th:each="p : ${replyProblems}" th:text="${p}">Already replied</li></ul>
     <p th:if="${replyText != null and !replyText.isBlank()}">Your text, not sent: <q th:text="${replyText}">text</q></p>
 </div>
@@ -40,6 +40,8 @@
             <div th:if="${tab.name() == 'TO_REPLY'}" class="muted" th:text="|Why it came to you (AI-written): ${q.reason()}|">why</div></td>
         <td th:switch="${tab.name()}">
             <th:block th:case="'TO_REPLY'">
+                <ul class="problems" th:if="${replyFor == q.id()}" data-testid="reply-problems">
+                    <li th:each="p : ${replyProblems}" th:text="${p}">Write your reply first.</li></ul>
                 <form method="post" th:action="@{/candidates/{c}/questions/{q}/reply(c=${r.candidate().id()},q=${q.id()})}">
                     <input type="hidden" name="back" value="questions">
                     <textarea name="reply" rows="3" th:attr="maxlength=${maxReply}" data-testid="reply-text"

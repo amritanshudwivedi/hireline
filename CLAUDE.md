@@ -421,8 +421,8 @@ Candidate communication (added; built in this order, one step at a time):
      verdict) in two tabs; clicking a row opens that candidate's details below it (round, time, resume, verdict form),
      the first row's by default (?c=<id>, and &b=<booking id> for an older, closed interview with the same candidate; a
      link with ?c= and no tab opens the tab they are on, as the booking email's link does). Upcoming: candidates now in their rounds with a
-     booked time ahead, earliest first, then those not booked yet. Completed: a verdict is in (even before the booked
-     hour) or the booked time has passed, newest first, with their verdict or "waiting for feedback" (feedback the recruiter typed in counts as in), including
+     booked time ahead, earliest first, then those not booked yet. Completed: the interviewer sent their verdict (even
+     before the booked hour; a recruiter's note does not count) or the booked time has passed, newest first, with their verdict or "waiting for feedback" (feedback the recruiter typed in counts as in), including
      interviews of an earlier visit to the round (the candidate moved on, or was rejected and came back with a new
      link): no verdict form and no resume for those. A visit's booking is its newest link for the round. Without a
      time, the page says why: the link is open (until when), it expired, or there is none (a candidate moved into the

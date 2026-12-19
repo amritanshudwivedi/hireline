@@ -124,9 +124,9 @@ public class InterviewerRounds {
                 .flatMap(id -> candidates.find(id).stream())
                 .map(c -> current(c, interviewer.id()))
                 .toList();
-        // Done once the verdict is in (theirs, or typed in by the recruiter), even before the booked hour; else once
-        // the booked hour has passed. Everything else is still ahead.
-        java.util.function.Predicate<Item> done = i -> i.feedbackIn() || (i.start() != null && !i.start().isAfter(now));
+        // Done once this interviewer sent their verdict, even before the booked hour; else once the booked hour has
+        // passed. A note the recruiter typed does not count: the interview may still be ahead for them.
+        java.util.function.Predicate<Item> done = i -> i.sent() != null || (i.start() != null && !i.start().isAfter(now));
         List<Item> upcoming = current.stream().filter(done.negate())
                 .sorted(Comparator.comparing(Item::start, Comparator.nullsLast(Comparator.naturalOrder()))
                         .thenComparing(i -> i.candidate().id()))
