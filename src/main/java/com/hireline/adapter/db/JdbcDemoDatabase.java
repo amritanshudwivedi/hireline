@@ -25,7 +25,7 @@ class JdbcDemoDatabase implements DemoDatabase {
         // started on the old rows (an interview scored in the background) must not land on a new row with its id.
         jdbc.sql("""
                 TRUNCATE hiring_goal, role_profile, candidate, resume_fact, resume_score, interview, stage_event,
-                         llm_cache, email_message
+                         llm_cache, email_message, interview_booking
                 """).update();
     }
 
@@ -67,6 +67,19 @@ class JdbcDemoDatabase implements DemoDatabase {
                                         ELSE now() - make_interval(secs => :secs) + interval '80 minutes' END
                 WHERE id = :id
                 """).param("secs", ago.toSeconds()).param("valid", validFor.toSeconds()).param("id", interviewId)
+                .update();
+    }
+
+    @Override
+    public void backdateBooking(long bookingId, Duration ago, Duration validFor) {
+        jdbc.sql("""
+                UPDATE interview_booking SET
+                    created_at = now() - make_interval(secs => :secs),
+                    expires_at = now() - make_interval(secs => :secs) + make_interval(secs => :valid),
+                    booked_at  = CASE WHEN booked_at IS NULL THEN NULL
+                                      ELSE now() - make_interval(secs => :secs) + interval '1 day' END
+                WHERE id = :id
+                """).param("secs", ago.toSeconds()).param("valid", validFor.toSeconds()).param("id", bookingId)
                 .update();
     }
 }

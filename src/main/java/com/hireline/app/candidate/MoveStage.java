@@ -6,6 +6,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import com.hireline.app.InvalidInputException;
+import com.hireline.app.scheduling.BookingLinks;
 import com.hireline.app.goal.RoundPlans;
 import com.hireline.core.candidate.Actor;
 import com.hireline.core.candidate.Candidate;
@@ -16,6 +17,7 @@ import com.hireline.core.interview.Decision;
 import com.hireline.core.interview.Interview;
 import com.hireline.core.interviewer.Interviewer;
 import com.hireline.core.port.CandidateRepository;
+import com.hireline.core.scheduling.Booking;
 import com.hireline.core.port.InterviewRepository;
 import com.hireline.core.port.InterviewerRepository;
 import com.hireline.core.port.RoleProfileRepository;
@@ -41,11 +43,13 @@ public class MoveStage {
     private final InterviewerRepository interviewers;
     private final TransactionTemplate tx;
     private final StageEmails stageEmails;
+    private final BookingLinks bookingLinks;
 
     public MoveStage(CandidateRepository candidates, RoleProfileRepository profiles, RoundPlans roundPlans,
                      InterviewRepository interviews, StageEventRepository events, InterviewerRepository interviewers,
-                     TransactionTemplate tx, StageEmails stageEmails) {
+                     TransactionTemplate tx, StageEmails stageEmails, BookingLinks bookingLinks) {
         this.stageEmails = stageEmails;
+        this.bookingLinks = bookingLinks;
         this.candidates = candidates;
         this.profiles = profiles;
         this.roundPlans = roundPlans;
@@ -130,9 +134,10 @@ public class MoveStage {
             events.record(new StageEvent(candidateId, expectedFrom, to, Actor.RECRUITER,
                     reasonOrDefault(reason, recommendation, to), recommendation, check.override(), interviewerId,
                     StageEvent.Source.MANUAL));
-            // Same transaction: a move that fails sends nothing.
-            stageEmails.afterMove(candidate, to, round(plan, to),
-                    interviewerId == null ? null : interviewers.find(interviewerId).orElseThrow());
+            // Same transaction: a move that fails sends nothing and books nothing.
+            Interviewer interviewer = interviewerId == null ? null : interviewers.find(interviewerId).orElseThrow();
+            Booking bookingLink = bookingLinks.afterMove(candidateId, to, interviewer);
+            stageEmails.afterMove(candidate, to, round(plan, to), interviewer, bookingLink);
         });
     }
 

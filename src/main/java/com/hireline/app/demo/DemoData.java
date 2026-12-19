@@ -11,6 +11,7 @@ import static com.hireline.core.candidate.CandidateSource.UPLOAD;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import com.hireline.core.candidate.CandidateSource;
 import com.hireline.core.candidate.Stage;
@@ -210,6 +211,11 @@ final class DemoData {
             rejected("Nikhil Bhat", APPLIED, 26, "YYYPYY", Stage.ROUND_2, STRONG, "Deal review: weak qualifying questions."),
             rejected("Swati Chauhan", UPLOAD, 22, "YYYYNY", Stage.ROUND_2, STRONG,
                     "Deal review: gave a discount without being asked."));
+
+    /** Booked their human round a day after moving into it (step 8); everyone else there has an open or expired link. */
+    static final Set<String> BOOKED = Set.of("Aditya Joshi", "Nandini Pillai");
+    /** Moved into the deal review 6 days ago, so the 7-day booking link is still open. */
+    static final String OPEN_BOOKING_LINK = "Sameer Chawla";
 
     /** Round notes for moves into human rounds and OFFER, and the reason for a hire. */
     static final Map<Stage, String> NOTES = Map.of(

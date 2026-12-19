@@ -2,6 +2,11 @@ package com.hireline.adapter.web;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 
 import org.springframework.http.HttpStatus;
@@ -22,9 +27,11 @@ import com.hireline.app.candidate.UploadResumes;
 import com.hireline.app.email.RetryEmail;
 import com.hireline.app.interview.InviteToInterview;
 import com.hireline.app.interview.RetryInterviewScoring;
+import com.hireline.app.scheduling.BookingLinks;
 import com.hireline.core.port.InterviewRepository;
 import com.hireline.core.candidate.Candidate;
 import com.hireline.core.candidate.Stage;
+import com.hireline.core.candidate.StageEvent;
 import com.hireline.core.port.CandidateRepository;
 import com.hireline.core.port.EmailOutbox;
 import com.hireline.core.port.GoalRepository;
@@ -50,13 +57,15 @@ class CandidateController {
     private final RetryInterviewScoring retryInterviewScoring;
     private final InterviewRepository interviews;
     private final MoveStage moveStage;
+    private final BookingLinks bookingLinks;
 
     CandidateController(UploadResumes uploadResumes, GoalRepository goals, CandidateRepository candidates,
                         ResumeFactRepository facts, ResumeScoreRepository scores, RoleProfileRepository profiles,
                         EmailOutbox emails, RetryEmail retryEmail, RetryScreening retryScreening,
                         InviteToInterview inviteToInterview, RetryInterviewScoring retryInterviewScoring,
-                        InterviewRepository interviews, MoveStage moveStage) {
+                        InterviewRepository interviews, MoveStage moveStage, BookingLinks bookingLinks) {
         this.moveStage = moveStage;
+        this.bookingLinks = bookingLinks;
         this.inviteToInterview = inviteToInterview;
         this.retryInterviewScoring = retryInterviewScoring;
         this.interviews = interviews;
@@ -161,6 +170,23 @@ class CandidateController {
         return render(id, model, List.of());
     }
 
+    /** A line of the History table: a stage move, or a booking (not a move, so not in stage_event). */
+    record HistoryRow(Instant at, StageEvent.Logged move, String booking) {
+
+        public LocalDateTime localTime() {
+            return LocalDateTime.ofInstant(at, ZoneId.systemDefault());
+        }
+    }
+
+    /** Moves and bookings in time order. */
+    static List<HistoryRow> history(List<StageEvent.Logged> moves, List<BookingLinks.HistoryEntry> bookings) {
+        List<HistoryRow> rows = new ArrayList<>();
+        moves.forEach(m -> rows.add(new HistoryRow(m.at(), m, null)));
+        bookings.forEach(b -> rows.add(new HistoryRow(b.at(), null, b.text())));
+        rows.sort(Comparator.comparing(HistoryRow::at));
+        return rows;
+    }
+
     private String render(long id, Model model, List<String> stageProblems) {
         Candidate candidate = candidates.find(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No candidate " + id));
@@ -175,7 +201,10 @@ class CandidateController {
         model.addAttribute("interviews", candidateInterviews);
         model.addAttribute("interviewLink", candidateInterviews.isEmpty() ? null
                 : inviteToInterview.link(candidateInterviews.getFirst()));
-        model.addAttribute("stages", moveStage.options(id));
+        MoveStage.Options stages = moveStage.options(id);
+        model.addAttribute("stages", stages);
+        model.addAttribute("bookings", bookingLinks.forCandidate(id));
+        model.addAttribute("history", history(stages.history(), bookingLinks.history(id)));
         model.addAttribute("stageProblems", stageProblems);
         return "candidates/view";
     }

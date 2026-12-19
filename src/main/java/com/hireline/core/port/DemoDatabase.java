@@ -28,4 +28,7 @@ public interface DemoDatabase {
      * (an hour after creation) and completion (20 minutes after the start).
      */
     void backdateInterview(long interviewId, Duration ago, Duration validFor);
+
+    /** The booking link's creation and from it its expiry (created + validFor) and, where booked, booking (a day later). */
+    void backdateBooking(long bookingId, Duration ago, Duration validFor);
 }

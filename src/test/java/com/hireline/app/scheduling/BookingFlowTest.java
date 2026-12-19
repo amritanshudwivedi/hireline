@@ -1,0 +1,260 @@
+package com.hireline.app.scheduling;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
+
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.web.client.TestRestTemplate;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.util.LinkedMultiValueMap;
+
+import com.hireline.HireLineIntegrationTest;
+import com.hireline.app.InvalidInputException;
+import com.hireline.app.candidate.MoveStage;
+import com.hireline.app.email.RetryEmail;
+import com.hireline.app.goal.CreateGoal;
+import com.hireline.app.goal.ReviewRoleProfile;
+import com.hireline.app.interview.InviteToInterview;
+import com.hireline.core.candidate.Actor;
+import com.hireline.core.candidate.Stage;
+import com.hireline.core.candidate.StageEvent;
+import com.hireline.core.email.EmailKind;
+import com.hireline.core.email.EmailMessage;
+import com.hireline.core.email.EmailStatus;
+import com.hireline.core.goal.AiDraftStatus;
+import com.hireline.core.port.BookingRepository;
+import com.hireline.core.port.CandidateRepository;
+import com.hireline.core.port.EmailOutbox;
+import com.hireline.core.port.GoalRepository;
+import com.hireline.core.port.InterviewerRepository;
+import com.hireline.core.port.StageEventRepository;
+import com.hireline.core.scheduling.Booking;
+import com.hireline.core.scheduling.Slot;
+import com.hireline.core.scheduling.SlotTakenException;
+
+/**
+ * Step 8 on a real Postgres: the link in the next-round email, booking a slot, the confirmation email, double
+ * booking, expiry, and what a later move does. Every test uses its own goal; interviewers' slots are shared,
+ * so each test books from the times still free.
+ */
+@HireLineIntegrationTest
+class BookingFlowTest {
+
+    @Autowired CreateGoal createGoal;
+    @Autowired ReviewRoleProfile review;
+    @Autowired GoalRepository goals;
+    @Autowired CandidateRepository candidates;
+    @Autowired StageEventRepository events;
+    @Autowired InterviewerRepository interviewers;
+    @Autowired MoveStage moveStage;
+    @Autowired InviteToInterview invite;
+    @Autowired BookInterview bookInterview;
+    @Autowired BookingRepository bookings;
+    @Autowired EmailOutbox outbox;
+    @Autowired RetryEmail retryEmail;
+    @Autowired TestRestTemplate http;
+    @Autowired JdbcClient jdbc;
+
+    @Test
+    void theNextRoundEmailHasTheBookingLinkAndBookingSendsAConfirmation() {
+        long id = inRoundTwo("book.happy@example.com", "Rohan Kapoor");
+        Booking link = latest(id);
+        assertThat(link.state(Instant.now())).isEqualTo(Booking.State.OPEN);
+        assertThat(link.expiresAt()).isAfter(Instant.now().plus(Duration.ofDays(6)));
+        assertThat(email(id, EmailKind.NEXT_ROUND).body()).contains("/book/" + link.token())
+                .contains("Indian Standard Time");
+
+        BookInterview.View view = bookInterview.open(link.token()).orElseThrow();
+        assertThat(view.bookable()).isTrue();
+        assertThat(view.interviewer().name()).isEqualTo("Rohan Kapoor");
+        assertThat(view.round().name()).isEqualTo("Deal review");
+        assertThat(http.getForObject("/book/" + link.token(), String.class)).contains("data-testid=\"slot\"");
+
+        Slot slot = view.free().getFirst();
+        Booking booked = bookInterview.book(link.token(), slot.start());
+        assertThat(booked.status()).isEqualTo(Booking.Status.BOOKED);
+        assertThat(booked.slot()).isEqualTo(slot);
+
+        EmailMessage confirmation = email(id, EmailKind.BOOKING_CONFIRMED);
+        assertThat(confirmation.forStage()).isEqualTo(Stage.ROUND_2);
+        assertThat(confirmation.body()).contains("Rohan Kapoor").contains(" IST");
+        assertThat(http.getForObject("/book/" + link.token(), String.class)).contains("data-testid=\"booked\"");
+        assertThatThrownBy(() -> bookInterview.book(link.token(), view.free().get(1).start()))
+                .isInstanceOf(InvalidInputException.class).hasMessageContaining("already booked");
+
+        String page = http.getForObject("/candidates/" + id, String.class);
+        assertThat(page).contains("data-state=\"BOOKED\"").contains("data-testid=\"history-booking\"")
+                .contains("Candidate booked Round 2 with Rohan Kapoor");
+    }
+
+    @Test
+    void someoneElseTookTheTimeFirst() {
+        long first = inRoundTwo("book.first@example.com", "Leela Iyer");
+        long second = inRoundTwo("book.second@example.com", "Leela Iyer");
+        Slot slot = bookInterview.open(latest(first).token()).orElseThrow().free().getFirst();
+        bookInterview.book(latest(first).token(), slot.start());
+
+        // The page stops offering it, and a stale page that still sends it gets a friendly message.
+        assertThat(bookInterview.open(latest(second).token()).orElseThrow().free()).doesNotContain(slot);
+        assertThatThrownBy(() -> bookInterview.book(latest(second).token(), slot.start()))
+                .isInstanceOf(SlotTakenException.class);
+        var form = new LinkedMultiValueMap<String, String>();
+        form.add("slot", slot.start().toString());
+        assertThat(http.postForObject("/book/" + latest(second).token(), form, String.class))
+                .contains("data-testid=\"slot-taken\"").contains("Just booked by someone else. Pick another time.");
+        assertThat(latest(second).status()).isEqualTo(Booking.Status.OPEN);
+    }
+
+    /** The unique index decides, not the free-slot check: two links writing the same time, one wins. */
+    @Test
+    void theDatabaseStopsADoubleBooking() throws Exception {
+        long a = inRoundTwo("book.race.a@example.com", "Sana Qureshi");
+        long b = inRoundTwo("book.race.b@example.com", "Sana Qureshi");
+        Slot slot = bookInterview.open(latest(a).token()).orElseThrow().free().getFirst();
+
+        List<Callable<Boolean>> both = List.of(() -> tryBook(latest(a).token(), slot), () -> tryBook(latest(b).token(), slot));
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        List<Boolean> results = new ArrayList<>();
+        for (Future<Boolean> f : pool.invokeAll(both)) {
+            results.add(f.get());
+        }
+        pool.shutdown();
+        assertThat(results).containsExactlyInAnyOrder(true, false);
+
+        // Straight at the repository too, past the use case's own check.
+        long c = inRoundTwo("book.race.c@example.com", "Sana Qureshi");
+        assertThatThrownBy(() -> bookings.book(latest(c).id(), slot)).isInstanceOf(SlotTakenException.class);
+    }
+
+    @Test
+    void anExpiredLinkCannotBook() {
+        long id = inRoundTwo("book.expired@example.com", "Arjun Bhatia");
+        Booking link = latest(id);
+        Slot slot = bookInterview.open(link.token()).orElseThrow().free().getFirst();
+        jdbc.sql("UPDATE interview_booking SET expires_at = now() - interval '1 minute' WHERE id = :id")
+                .param("id", link.id()).update();
+
+        assertThat(bookInterview.open(link.token()).orElseThrow().why()).contains("expired");
+        assertThatThrownBy(() -> bookInterview.book(link.token(), slot.start()))
+                .isInstanceOf(InvalidInputException.class).hasMessageContaining("expired");
+        assertThat(http.getForObject("/book/no-such-link", String.class)).contains("This link is not valid.");
+    }
+
+    @Test
+    void aRejectClosesTheLinkFreesAFutureSlotAndCancelsTheUnsentConfirmation() {
+        long id = inRoundTwo("book.reject@example.com", "Kavya Menon");
+        Booking link = latest(id);
+        Slot slot = bookInterview.open(link.token()).orElseThrow().free().getFirst();
+        bookInterview.book(link.token(), slot.start());
+
+        moveStage.move(id, Stage.ROUND_2, Stage.REJECTED, "Withdrew", null);
+
+        Booking released = latest(id);
+        assertThat(released.state(Instant.now())).isEqualTo(Booking.State.RELEASED);
+        assertThat(email(id, EmailKind.BOOKING_CONFIRMED).status()).isEqualTo(EmailStatus.CANCELLED);
+        long other = inRoundTwo("book.after.reject@example.com", "Kavya Menon");
+        assertThat(bookInterview.open(latest(other).token()).orElseThrow().free()).contains(slot);
+        assertThat(http.getForObject("/candidates/" + id, String.class)).contains("Booking released");
+
+        // Undo the reject (a human round takes an interviewer): the old link stays closed, and a new one is open
+        // for the recruiter to share; an undo sends no email, so no new "next round" email.
+        long nextRoundEmails = outbox.findByCandidate(id).stream().filter(e -> e.kind() == EmailKind.NEXT_ROUND).count();
+        moveStage.move(id, Stage.REJECTED, Stage.ROUND_2, "Withdrew by mistake", interviewer("Kavya Menon"));
+        assertThatThrownBy(() -> bookInterview.book(link.token(), slot.start())).isInstanceOf(InvalidInputException.class);
+        assertThat(latest(id).state(Instant.now())).isEqualTo(Booking.State.OPEN);
+        assertThat(outbox.findByCandidate(id).stream().filter(e -> e.kind() == EmailKind.NEXT_ROUND).count())
+                .isEqualTo(nextRoundEmails);
+    }
+
+    @Test
+    void aMoveAfterTheInterviewKeepsThePastBookingAndOpensTheNextRoundsLink() {
+        long id = inRoundTwo("book.forward@example.com", "Kavya Menon");
+        Booking link = latest(id);
+        bookInterview.book(link.token(), bookInterview.open(link.token()).orElseThrow().free().getFirst().start());
+        jdbc.sql("""
+                UPDATE interview_booking SET slot_start = now() - interval '1 day',
+                                             slot_end = now() - interval '23 hours' WHERE id = :id
+                """).param("id", link.id()).update();
+
+        moveStage.move(id, Stage.ROUND_2, Stage.ROUND_3, "Good deal review", interviewer("Rohan Kapoor"));
+
+        assertThat(bookings.findByToken(link.token()).orElseThrow().status()).isEqualTo(Booking.Status.BOOKED);
+        assertThat(latest(id).forStage()).isEqualTo(Stage.ROUND_3);
+        assertThat(latest(id).state(Instant.now())).isEqualTo(Booking.State.OPEN);
+    }
+
+    @Test
+    void aFailedNextRoundEmailIsNotSentAgainWithADeadLink() {
+        long id = inRoundTwo("book.retry@example.com", "Arjun Bhatia");
+        EmailMessage nextRound = email(id, EmailKind.NEXT_ROUND);
+        jdbc.sql("UPDATE email_message SET status = 'FAILED' WHERE id = :id").param("id", nextRound.id()).update();
+        jdbc.sql("UPDATE interview_booking SET expires_at = now() - interval '1 minute' WHERE id = :id")
+                .param("id", latest(id).id()).update();
+
+        assertThatThrownBy(() -> retryEmail.retry(id, nextRound.id()))
+                .isInstanceOf(InvalidInputException.class).hasMessageContaining("booking link is no longer open");
+    }
+
+    /** Code review: after a reject and undo, the newest link is open, but the one in the failed email is closed. */
+    @Test
+    void aFailedNextRoundEmailIsCheckedForItsOwnLinkNotTheNewestOne() {
+        long id = inRoundTwo("book.retry.undo@example.com", "Arjun Bhatia");
+        EmailMessage nextRound = email(id, EmailKind.NEXT_ROUND);
+        jdbc.sql("UPDATE email_message SET status = 'FAILED' WHERE id = :id").param("id", nextRound.id()).update();
+        moveStage.move(id, Stage.ROUND_2, Stage.REJECTED, "Wrong candidate", null);
+        moveStage.move(id, Stage.REJECTED, Stage.ROUND_2, "Right candidate after all", interviewer("Arjun Bhatia"));
+        assertThat(latest(id).state(Instant.now())).isEqualTo(Booking.State.OPEN);
+
+        assertThatThrownBy(() -> retryEmail.retry(id, nextRound.id()))
+                .isInstanceOf(InvalidInputException.class).hasMessageContaining("booking link is no longer open");
+    }
+
+    private boolean tryBook(String token, Slot slot) {
+        try {
+            bookInterview.book(token, slot.start());
+            return true;
+        } catch (SlotTakenException e) {
+            return false;
+        }
+    }
+
+    /** A candidate moved into round 2 with this interviewer: the move makes the booking link. */
+    private long inRoundTwo(String email, String interviewer) {
+        long goal = createGoal.create("Hire 5 SDRs, booking test " + System.nanoTime()).id();
+        await().atMost(Duration.ofSeconds(10)).until(() -> goals.find(goal).orElseThrow().aiDraftStatus() == AiDraftStatus.DONE);
+        review.approve(goal, "Alex Recruiter");
+        long id = candidates.create(goal, "Booking Candidate", email, "f", "text").id();
+        events.record(StageEvent.entry(id, Actor.RECRUITER, "Resume uploaded"));
+        moveStage.move(id, Stage.APPLIED, Stage.SCREENED, null, null);
+        invite.invite(id);
+        jdbc.sql("""
+                UPDATE interview SET status = 'COMPLETED', scoring_status = 'DONE', decision = 'ADVANCE'
+                WHERE candidate_id = :id
+                """).param("id", id).update();
+        moveStage.move(id, Stage.ROUND_1, Stage.ROUND_2, null, interviewer(interviewer));
+        return id;
+    }
+
+    private long interviewer(String name) {
+        return interviewers.findActive().stream().filter(i -> i.name().equals(name)).findFirst().orElseThrow().id();
+    }
+
+    private Booking latest(long candidateId) {
+        return bookings.findByCandidate(candidateId).getFirst();
+    }
+
+    private EmailMessage email(long candidateId, EmailKind kind) {
+        return outbox.findByCandidate(candidateId).stream().filter(e -> e.kind() == kind).findFirst().orElseThrow();
+    }
+}

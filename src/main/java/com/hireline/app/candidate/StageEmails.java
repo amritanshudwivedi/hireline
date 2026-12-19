@@ -1,13 +1,17 @@
 package com.hireline.app.candidate;
 
 import java.time.Duration;
+import java.time.format.DateTimeFormatter;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import com.hireline.app.email.QueueEmail;
+import com.hireline.app.scheduling.BookingLinks;
+import com.hireline.app.scheduling.SchedulingSettings;
 import com.hireline.core.candidate.Candidate;
 import com.hireline.core.candidate.CandidateSource;
 import com.hireline.core.candidate.Stage;
@@ -16,13 +20,15 @@ import com.hireline.core.interviewer.Interviewer;
 import com.hireline.core.port.EmailOutbox;
 import com.hireline.core.port.GoalRepository;
 import com.hireline.core.profile.Round;
+import com.hireline.core.scheduling.Booking;
 
 /**
  * Candidate emails on stage moves (design rule 11): template text, through the outbox, after a delay so a
  * wrong move can be caught. Every move first cancels this candidate's stage emails that have not gone yet:
  * a "next round" email never follows a reject, and an undone reject never sends its email.
  * <ul>
- *   <li>Into a human round: "next round", with the round, interviewer and what it covers.</li>
+ *   <li>Into a human round: "next round", with the round, interviewer, what it covers, and the link to book a
+ *       time with that interviewer (step 8).</li>
  *   <li>Into REJECTED: a short, polite email without the recruiter's reason, and only to someone who knows
  *       they are in our process (they applied, or reached round 1). A recruiter-uploaded CV that never heard
  *       from us gets nothing.</li>
@@ -35,7 +41,9 @@ import com.hireline.core.profile.Round;
 public class StageEmails {
 
     /** Every move cancels these when unsent, the invite included (a re-sent invite must not reach someone rejected). */
-    static final List<EmailKind> STAGE_KINDS = List.of(EmailKind.INTERVIEW_INVITE, EmailKind.NEXT_ROUND, EmailKind.REJECTION);
+    static final List<EmailKind> STAGE_KINDS = List.of(EmailKind.INTERVIEW_INVITE, EmailKind.NEXT_ROUND, EmailKind.REJECTION,
+            EmailKind.BOOKING_CONFIRMED);
+    private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.ENGLISH);
 
     private final QueueEmail queueEmail;
     private final EmailOutbox outbox;
@@ -43,12 +51,17 @@ public class StageEmails {
     private final Duration nextRoundDelay;
     private final Duration rejectionDelay;
     private final String publicBaseUrl;
+    private final BookingLinks bookingLinks;
+    private final SchedulingSettings scheduling;
 
-    public StageEmails(QueueEmail queueEmail, EmailOutbox outbox, GoalRepository goals,
+    public StageEmails(QueueEmail queueEmail, EmailOutbox outbox, GoalRepository goals, BookingLinks bookingLinks,
+                       SchedulingSettings scheduling,
                        @Value("${hireline.mail.next-round-delay:15m}") Duration nextRoundDelay,
                        @Value("${hireline.mail.rejection-delay:24h}") Duration rejectionDelay,
                        @Value("${hireline.public-base-url}") String publicBaseUrl) {
         this.queueEmail = queueEmail;
+        this.bookingLinks = bookingLinks;
+        this.scheduling = scheduling;
         this.outbox = outbox;
         this.goals = goals;
         this.nextRoundDelay = nextRoundDelay;
@@ -60,15 +73,16 @@ public class StageEmails {
      * @param candidate   as they were before the move
      * @param round       the round they moved into, if any
      * @param interviewer who runs it, for a human round
+     * @param bookingLink the link to book that round, made by the same move (with the interviewer)
      */
-    void afterMove(Candidate candidate, Stage to, Round round, Interviewer interviewer) {
+    void afterMove(Candidate candidate, Stage to, Round round, Interviewer interviewer, Booking bookingLink) {
         outbox.cancelQueued(candidate.id(), STAGE_KINDS);
         if (candidate.stage() == Stage.REJECTED) {
             return; // an undo
         }
         String role = goals.find(candidate.goalId()).map(goal -> goal.role()).orElse("this");
         String deleteLink = publicBaseUrl + "/privacy/" + candidate.accessToken();
-        if (interviewer != null && round != null) {
+        if (interviewer != null && round != null && bookingLink != null) {
             queueEmail.queue(candidate.id(), candidate.email(), EmailKind.NEXT_ROUND, to, Map.of(
                     "name", candidate.name(),
                     "role", role,
@@ -77,6 +91,8 @@ public class StageEmails {
                     "interviewerName", interviewer.name(),
                     "interviewerRole", interviewer.role(),
                     "checks", round.checks(),
+                    "bookingLink", bookingLinks.link(bookingLink),
+                    "bookingExpires", DAY.format(bookingLink.expiresAt().atZone(scheduling.zone())),
                     "deleteLink", deleteLink), nextRoundDelay);
         } else if (to == Stage.REJECTED && knowsTheyAreInOurProcess(candidate)) {
             queueEmail.queue(candidate.id(), candidate.email(), EmailKind.REJECTION, to, Map.of(
