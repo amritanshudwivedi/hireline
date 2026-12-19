@@ -4,6 +4,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -15,6 +16,7 @@ import com.hireline.app.InvalidInputException;
 import com.hireline.app.interview.InterviewSession;
 import com.hireline.app.interview.InterviewSettings;
 import com.hireline.core.interview.Interview;
+import com.hireline.core.interview.InterviewStatus;
 
 /**
  * The candidate's interview page (no login: the private link is the key). It never shows scores,
@@ -25,15 +27,31 @@ class InterviewController {
 
     private final InterviewSession session;
     private final InterviewSettings settings;
+    /** Only under the demo profile. */
+    private final ObjectProvider<DemoSampleAnswers> sampleAnswers;
 
-    InterviewController(InterviewSession session, InterviewSettings settings) {
+    InterviewController(InterviewSession session, InterviewSettings settings,
+                        ObjectProvider<DemoSampleAnswers> sampleAnswers) {
         this.session = session;
         this.settings = settings;
+        this.sampleAnswers = sampleAnswers;
     }
 
+    /** @param sample demo profile only: GOOD, OK or BAD fills the answer box with a ready answer (not sent) */
     @GetMapping("/interview/{token}")
-    String page(@PathVariable String token, Model model) {
-        return render(token, List.of(), "", model, "interview/view");
+    String page(@PathVariable String token, @RequestParam(required = false) String sample, Model model) {
+        String draft = sample == null ? "" : session.open(token)
+                .filter(interview -> interview.status() == InterviewStatus.IN_PROGRESS && !interview.awaitingBuyer())
+                .filter(interview -> samples(interview) != null)
+                .flatMap(interview -> samples(interview).answer(interview, sample))
+                .orElse("");
+        return render(token, List.of(), draft, model, "interview/view");
+    }
+
+    /** The demo's sample answers when they apply to this interview (demo profile and a sales spec), else null. */
+    private DemoSampleAnswers samples(Interview interview) {
+        DemoSampleAnswers answers = sampleAnswers.getIfAvailable();
+        return answers != null && answers.fits(session.spec(interview)) ? answers : null;
     }
 
     /** Just the chat (and the Finish button), refreshed by the page while the AI is replying. */
@@ -77,6 +95,8 @@ class InterviewController {
         model.addAttribute("interview", interview);
         model.addAttribute("problems", problems);
         model.addAttribute("draft", draft);
+        model.addAttribute("samples", interview != null && interview.status() == InterviewStatus.IN_PROGRESS
+                && samples(interview) != null);
         if (interview != null) {
             model.addAttribute("spec", session.spec(interview));
             model.addAttribute("maxTurns", settings.maxCandidateTurns());

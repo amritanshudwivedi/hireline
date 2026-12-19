@@ -1,0 +1,31 @@
+{
+  "_about": "Demo profile only: sample answers for the AI interview page, so a walkthrough need not type a whole role-play. They only fill the answer box; the candidate still presses Send, so the AI's reply and the scoring stay real. Generic sales answers (no product or buyer named), so they fit any sales role-play spec. Shown only for specs whose title, scenario or candidate brief uses one of spec_words as a whole word.",
+  "spec_words": ["sales", "sell", "selling", "salesperson"],
+  "answers": {
+    "OPENING": {
+      "GOOD": "Thanks for making the time. Before I show you anything, could you tell me how your team handles this today, and what tends to go wrong?",
+      "OK": "Thanks for your time. We have a product that helps teams like yours work better. How is your team doing these days?",
+      "BAD": "Hi! Our product is the best on the market and I think you will love it. Let me tell you about all the features."
+    },
+    "EXPLORE": {
+      "GOOD": "That helps. When that goes wrong, what does it cost you, in lost deals or time? And who else on your side feels it most?",
+      "OK": "I see. Our product has reminders, reports and a dashboard, so it should help with that.",
+      "BAD": "Sure, but every company has that problem. Our product fixes everything, so you really should not worry."
+    },
+    "CHALLENGE_1": {
+      "GOOD": "That is a fair concern. You mentioned problems that cost you deals each month. If we prevent even one of those, does that cover the cost? I can show you the numbers from a team your size.",
+      "OK": "I understand. We might be able to offer a discount if you sign up soon.",
+      "BAD": "Honestly, everyone says that at first, but it is worth every rupee. You will see."
+    },
+    "CHALLENGE_2": {
+      "GOOD": "Understood. What if we started small, with one team and nothing that needs your IT people, so you have results ready when you decide?",
+      "OK": "We could wait until later, or maybe start with something small. Whatever works for you.",
+      "BAD": "That should not matter, it is a small thing. I am sure you can find a way around it."
+    },
+    "CLOSE": {
+      "GOOD": "Could we book 30 minutes on Thursday with you and one team lead to agree how a small start would look?",
+      "OK": "Can I send you some information and follow up next week?",
+      "BAD": "Okay, I will email you our brochure. Let me know."
+    }
+  }
+}
