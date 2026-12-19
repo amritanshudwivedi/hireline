@@ -29,6 +29,7 @@ open http://localhost:8080        # Mailpit inbox: http://localhost:8025
 | `LLM_BASE_URL` | `https://api.deepseek.com` | Any OpenAI-format API. |
 | `LLM_MODEL` | `deepseek-flash` | The model name sent to that API. |
 | `LLM_API_KEY` | (empty) | Needed only with `openai-compatible`. |
+| `LLM_EXTRA_BODY_JSON` | `{"thinking":{"type":"disabled"}}` | Extra request fields for DeepSeek. Set it to `{}` for providers that reject unknown fields, such as OpenAI. |
 
 **Email.** By default every email goes to Mailpit and reaches no one. `MAIL_REDIRECT_TO` sends every email to one
 address instead (with a `+tag` per candidate). The demo profile never sends to a real candidate address.
