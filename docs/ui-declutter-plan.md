@@ -164,6 +164,20 @@ From `docs/recruiter-review.md`, approved. Built with the rest of this plan.
   recruiter (to screen, an interview scored and not yet moved, a failed reading or email). It is worked out
   from data we already have, with no new table. This is the one new feature in this plan, approved on purpose.
 
+## As built (19 Dec 2026)
+
+Built as above, with these differences:
+
+- **Not built:** the "needs my action" filter (the "Next:" line on each page points at the next action instead),
+  and "starting the interview cancels its unsent invite" (a rule change; it gets its own PR and CLAUDE.md rule 11
+  then). The candidate-facing pages were not touched.
+- **Board columns** go up to the highest round any candidate is in now (not the longest plan anyone is pinned to),
+  so every card has a column and no column is empty only because of an old plan.
+- **Reason boxes:** the forward move and Reject still have one box each, but Reject's is hidden behind
+  "Reject…", so only one is in view at a time.
+- **A failed resume reading** shows on the board as a notice that links to the List, where "Read again" is.
+  After an upload the page opens on the List, which shows the new resumes being read.
+
 ## What the build touches
 
 - **Templates:** the 10 page templates, plus one shared sidebar fragment and the board fragment.

@@ -35,7 +35,7 @@ class DemoPathE2ETest extends E2eSupport {
             assertThat(move.getByTestId("override-warning")).hasCount(0);
             chooseInterviewer(move, "Kavya Menon");
             move.locator("button").click();
-            assertThat(currentStage()).hasText("ROUND_2");
+            assertThat(currentStage()).hasAttribute("data-stage", "ROUND_2");
         });
         step("history shows the interviewer and no override", () -> {
             assertThat(lastHistoryRow()).containsText("Kavya Menon");

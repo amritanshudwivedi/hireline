@@ -6,25 +6,46 @@
     <link rel="stylesheet" href="/app.css">
     <meta th:if="${candidate.aiFactsStatus().name() == 'EXTRACTING'}" http-equiv="refresh" content="2">
 </head>
-<body>
+<body class="app">
+<nav th:replace="~{fragments/layout :: sidebar('goals')}"></nav>
+<main th:with="latest=${interviews.isEmpty() ? null : interviews[0]}">
 <p><a th:href="@{/goals/{id}(id=${goal.id()})} + '#candidates'">← <span th:text="${goal.role()}">Goal</span></a></p>
 <h1 th:text="${candidate.name()}">Name</h1>
-<p>
-    <span th:text="${candidate.email()} ?: 'No email found'">email</span> ·
-    Stage <b th:text="${candidate.stage()}" data-testid="current-stage">APPLIED</b>
-    <span th:if="${stages.currentRound() != null}" th:text="|(round ${candidate.stage().roundNumber()} of ${stages.plan().plan().size()}: ${stages.currentRound().name()})|">(round)</span>
-</p>
 
-<div id="stage" class="job-box">
-    <h2>Stage</h2>
+<!-- Top: where they are, and the one line that matters. -->
+<ol class="timeline" aria-label="Stages">
+    <li th:each="step : ${timeline}" th:class="${step.state()}" th:text="${step.label()}">Applied</li>
+</ol>
+<p class="summary-line">
+    <b data-testid="current-stage" th:attr="data-stage=${candidate.stage()}"
+       th:text="${@labels.stage(candidate.stage(), plan)}">Applied</b>
+    <th:block th:if="${score != null}">
+        · score <b th:text="${#numbers.formatDecimal(score.score(), 1, 1)}">78.8</b>
+        · <span th:if="${score.mustHavesMet()}" class="ok">✓ all must-haves</span>
+          <span th:unless="${score.mustHavesMet()}" class="problems"
+                th:text="|✗ ${score.missingMustHaves().size()} must-have(s) missing|">✗ 1 missing</span>
+    </th:block>
+    <th:block th:if="${stages.recommendation() != null}">
+        · AI interview: <b th:text="${stages.recommendation()}">ADVANCE</b></th:block>
+</p>
+<p class="next" data-testid="next" th:text="${next}">Next: …</p>
+
+<!-- Failures are never hidden. -->
+<p th:if="${candidate.aiFactsStatus().name() == 'EXTRACTING'}">The AI is reading this resume…</p>
+<div th:if="${candidate.aiFactsStatus().name() == 'FAILED'}">
+    <form method="post" th:action="@{/candidates/{id}/screening/retry(id=${candidate.id()})}">
+        <span class="problems">The AI could not read this resume.</span>
+        <button class="primary">Read again</button>
+    </form>
+    <details class="audit"><summary>Details</summary>
+        <p class="muted" th:text="${candidate.aiFactsError()}">error</p></details>
+</div>
+
+<!-- One action box: the forward move is the primary button; Reject is behind a link with its own reason box. -->
+<div id="stage" class="action-box">
     <ul class="problems" th:unless="${stageProblems.isEmpty()}" data-testid="stage-problems">
         <li th:each="p : ${stageProblems}" th:text="${p}">problem</li>
     </ul>
-    <p class="muted" th:if="${stages.planVersion() != null}">
-        Round plan from role profile v<span th:text="${stages.planVersion()}">1</span>
-        <span th:if="${stages.plan().source().name() == 'DEFAULT'}">(the default plan: that version had none of its own)</span>
-        <span th:if="${candidate.roundPlanVersion() == null}">, fixed for this candidate once they enter round 1</span>.
-    </p>
     <p th:if="${stages.recommendation() != null}" data-testid="recommendation">
         AI interview recommendation (by the rule): <b th:text="${stages.recommendation()}">ADVANCE</b>
     </p>
@@ -32,12 +53,13 @@
     <p class="muted" th:if="${candidate.stage().name() == 'SCREENED' and stages.plan() == null}">
         Approve the role profile to plan the interview rounds.</p>
 
-    <div th:each="m : ${stages.moves()}" class="stage-move" th:attr="data-testid=${'move-' + m.to()}">
+    <div th:each="m : ${stages.moves()}" th:unless="${m.to().name() == 'REJECTED'}" class="stage-move"
+         th:attr="data-testid=${'move-' + m.to()}">
         <!-- Round 1 is the AI interview: entering it is the invite. -->
         <form th:if="${m.to().name() == 'ROUND_1' and candidate.stage().name() == 'SCREENED'}" method="post"
               th:action="@{/candidates/{id}/interview(id=${candidate.id()})}">
-            <button data-testid="invite">Invite to AI interview (moves to round 1)</button>
-            <span class="muted">Sends a private link by email.</span>
+            <button class="primary" data-testid="invite">Invite to AI interview</button>
+            <span class="muted">Moves them to Round 1 and sends a private link by email.</span>
         </form>
         <form th:unless="${m.to().name() == 'ROUND_1' and candidate.stage().name() == 'SCREENED'}" method="post"
               th:action="@{/candidates/{id}/stage(id=${candidate.id()})}">
@@ -47,8 +69,7 @@
                 This goes against the AI interview's recommendation (<span th:text="${stages.recommendation()}">REJECT</span>).
                 It is saved as an override, with your reason.</p>
             <p th:if="${m.round() != null}" class="muted">
-                <span th:text="|Round ${m.to().roundNumber()}: ${m.round().name()}|">Round 2</span>
-                <span th:if="${m.round().ownerRole() != null}" th:text="|· run by a ${m.round().ownerRole()}|">· role</span>
+                <span th:if="${m.round().ownerRole() != null}" th:text="|Run by a ${m.round().ownerRole()}|">Run by</span>
                 · checks: <span th:text="${m.round().checks()}">what it checks</span></p>
             <label th:if="${m.needsInterviewer()}">Interviewer
                 <select name="interviewerId" required>
@@ -61,14 +82,37 @@
                 <span th:text="${m.needsReason()} ? 'Reason (required)' : (${m.roundNotes()} ? 'Round notes (optional)' : 'Reason (optional)')">Reason</span>
                 <textarea name="reason" rows="2" th:required="${m.needsReason()}"></textarea>
             </label>
-            <button th:text="${m.to().name() == 'REJECTED'} ? 'Reject'
-                    : (${candidate.stage().name() == 'REJECTED'} ? |Undo rejection (back to ${m.to()})| : |Move to ${m.to()}|)">Move</button>
+            <button class="primary" th:text="${candidate.stage().name() == 'REJECTED'}
+                    ? |Undo rejection (back to ${@labels.stage(m.to(), plan)})| : |Move to ${@labels.stage(m.to(), plan)}|">Move</button>
         </form>
     </div>
 
+    <!-- The AI interview again (after it expired or was scored): it lives only here. -->
+    <form th:if="${candidate.stage().name() == 'ROUND_1' and (latest == null or latest.status().name() == 'EXPIRED' or latest.status().name() == 'COMPLETED')}"
+          method="post" th:action="@{/candidates/{id}/interview(id=${candidate.id()})}">
+        <button class="secondary" data-testid="invite-again" th:text="${latest == null} ? 'Invite to AI interview' : 'Invite again'">Invite</button>
+        <span class="muted">Sends a new private link by email.</span>
+    </form>
+
+    <details th:each="m : ${stages.moves()}" th:if="${m.to().name() == 'REJECTED'}" class="stage-move"
+             th:attr="data-testid=${'move-' + m.to()}">
+        <summary data-testid="open-reject">Reject…</summary>
+        <form method="post" th:action="@{/candidates/{id}/stage(id=${candidate.id()})}">
+            <input type="hidden" name="from" th:value="${candidate.stage()}">
+            <input type="hidden" name="to" value="REJECTED">
+            <p th:if="${m.override()}" class="warning" data-testid="override-warning">
+                This goes against the AI interview's recommendation (<span th:text="${stages.recommendation()}">ADVANCE</span>).
+                It is saved as an override, with your reason.</p>
+            <label>Reason for rejecting (required; not sent to the candidate)
+                <textarea name="reason" rows="2" th:required="${m.needsReason()}"></textarea>
+            </label>
+            <button class="secondary">Reject</button>
+        </form>
+    </details>
+
     <th:block th:unless="${bookings.isEmpty()}" th:with="l=${bookings[0]}">
-        <h3>Interview booking</h3>
         <p data-testid="booking" th:attr="data-state=${l.state()}">
+            <b>Interview booking:</b>
             <span th:text="|${l.round()} with ${l.interviewer()}: |">Round 2 with Kavya Menon: </span>
             <th:block th:switch="${l.state().name()}">
                 <span th:case="'OPEN'">link open, not booked yet (until <span th:text="${l.expires()}">date</span>).
@@ -80,109 +124,44 @@
             </th:block>
         </p>
     </th:block>
-
-    <details th:unless="${history.isEmpty()}" open>
-        <summary>History</summary>
-        <table>
-            <tr><th>When</th><th>Move</th><th>Who</th><th>Interviewer</th><th>Reason or notes</th></tr>
-            <tr th:each="row : ${history}" th:with="h=${row.move()}"
-                th:attr="data-testid=${h != null} ? 'history-row' : 'history-booking'">
-                <td class="muted" th:text="${#temporals.format(row.localTime(), 'd MMM yyyy HH:mm')}">time</td>
-                <td th:if="${h == null}" colspan="4" th:text="${row.booking()}">Candidate booked Round 2 with …</td>
-                <th:block th:if="${h != null}">
-                <td>
-                    <span th:text="${h.event().from() != null} ? |${h.event().from()} → ${h.event().to()}| : ${h.event().to()}">A → B</span>
-                    <span th:if="${h.event().overridesRecommendation()}" class="badge"
-                          th:text="|override of ${h.event().recommendation()}|">override</span>
-                </td>
-                <td th:text="${h.event().actor()} + (${h.event().source() != null} ? ' · ' + ${h.event().source()} : '')">RECRUITER</td>
-                <td th:text="${h.interviewerName() != null} ? |${h.interviewerName()} (${h.interviewerRole()})| : ''">name</td>
-                <td th:text="${h.event().reason()}">reason</td>
-                </th:block>
-            </tr>
-        </table>
-    </details>
 </div>
 
-<p th:if="${candidate.aiFactsStatus().name() == 'EXTRACTING'}">The AI is reading this resume…</p>
-<div th:if="${candidate.aiFactsStatus().name() == 'FAILED'}">
-    <form method="post" th:action="@{/candidates/{id}/screening/retry(id=${candidate.id()})}">
-        <span class="problems">The AI could not read this resume.</span>
-        <button>Read again</button>
-    </form>
-    <details><summary class="muted">Details</summary>
-        <p class="muted" th:text="${candidate.aiFactsError()}">error</p></details>
-</div>
-
-<th:block th:if="${score != null}">
-    <h2>Score <span th:text="${#numbers.formatDecimal(score.score(), 1, 1)}">78.8</span> / 100</h2>
-    <p th:if="${score.mustHavesMet()}" class="ok">✓ All must-haves met.</p>
-    <p th:unless="${score.mustHavesMet()}" class="problems">
-        ✗ Missing must-haves: <span th:text="${#strings.listJoin(score.missingMustHaves(), ', ')}">x</span>.
-        Ranked below everyone who has them all.
+<!-- AI interview first: its verdict matters more than the resume maths. -->
+<section id="interview" th:if="${latest != null}" th:with="status=${latest.status().name()}">
+    <h2>AI interview</h2>
+    <p>
+        <b th:text="${@labels.words(latest.status())}">Pending</b>
+        <span th:if="${status == 'PENDING'}" class="muted" th:text="|· link valid until ${@labels.time(latest.expiresAt())}|">valid</span>
+        <span th:if="${latest.endedBy() != null}" class="muted" th:text="|· ended by ${#strings.toLowerCase(@labels.words(latest.endedBy()))}|">ended</span>
+        <span th:if="${latest.scoringStatus() != null and latest.scoringStatus().name() == 'SCORING'}" class="muted">· being scored…</span>
     </p>
-    <p class="muted">
-        Scored by code against approved profile v<span th:text="${approvedProfile.version()}">1</span>:
-        YES earns the full weight, PARTIAL half, NO or an unverified quote nothing.
-        Score = points ÷ total weight × 100. A must-have is met only by a YES.
+    <p th:if="${status == 'PENDING' or status == 'IN_PROGRESS'}">
+        Private link: <a th:href="${interviewLink}" data-testid="interview-link" target="_blank" th:text="${interviewLink}">link</a>
     </p>
-    <table>
-        <tr><th>Criterion</th><th>Importance</th><th>Weight</th><th>Match</th><th>Points</th><th></th></tr>
-        <tr th:each="line : ${score.lines()}">
-            <td th:text="${line.criterion()}">criterion</td>
-            <td th:text="${line.importance().label()}">MUST</td>
-            <td th:text="${line.importance().isResumeCheck()} ? ${line.weight()} : '—'">8</td>
-            <td th:text="${line.match()} ?: '—'">YES</td>
-            <td th:text="${line.importance().isResumeCheck()} ? ${#numbers.formatDecimal(line.points(), 1, 1)} : '—'">8.0</td>
-            <td class="muted" th:text="${line.note()}">note</td>
-        </tr>
-        <tfoot>
-        <tr>
-            <td colspan="2">Total</td>
-            <td th:text="${#aggregates.sum(score.lines().![weight()])}">40</td>
-            <td></td>
-            <td th:text="${#numbers.formatDecimal(#aggregates.sum(score.lines().![points()]), 1, 1)}">31.5</td>
-            <td></td>
-        </tr>
-        </tfoot>
-    </table>
-</th:block>
 
-<h2 id="interview">AI interview (round 1)</h2>
-<th:block th:with="latest=${interviews.isEmpty() ? null : interviews[0]}">
-    <p class="muted" th:if="${latest == null and candidate.stage().name() != 'ROUND_1'}">
-        Invite from the Stage box once the candidate is screened.</p>
-    <form th:if="${candidate.stage().name() == 'ROUND_1' and (latest == null or latest.status().name() == 'EXPIRED' or latest.status().name() == 'COMPLETED')}"
-          method="post" th:action="@{/candidates/{id}/interview(id=${candidate.id()})}">
-        <button data-testid="invite-again" th:text="${latest == null} ? 'Invite to AI interview' : 'Invite again'">Invite</button>
-        <span class="muted">Sends a private link by email.</span>
+    <form th:if="${latest.scoringStatus() != null and latest.scoringStatus().name() == 'FAILED'}" method="post"
+          th:action="@{/candidates/{c}/interviews/{i}/score/retry(c=${candidate.id()},i=${latest.id()})}">
+        <span class="problems">The AI could not score this interview.</span> <button class="primary">Try again</button>
+        <p class="warning" th:if="${latest.manipulationSuspected()}">
+            ⚠ The candidate may have tried to instruct the AI. <span th:text="${latest.manipulationNote()}">note</span></p>
+        <details class="audit"><summary>Details</summary><p class="muted" th:text="${latest.scoringError()}">e</p></details>
     </form>
 
-    <th:block th:if="${latest != null}" th:with="status=${latest.status().name()}">
-        <p>
-            Status: <b th:text="${status}">PENDING</b>
-            <span th:if="${status == 'PENDING'}" class="muted" th:text="|· link valid until ${latest.expiresAt()}|">valid</span>
-            <span th:if="${latest.endedBy() != null}" class="muted" th:text="|· ended by ${latest.endedBy()}|">ended</span>
-            <span th:if="${latest.scoringStatus() != null}" class="muted" th:text="|· scoring ${latest.scoringStatus()}|">scoring</span>
+    <th:block th:if="${latest.decision() != null}">
+        <p class="warning" th:if="${latest.manipulationSuspected()}">
+            ⚠ The candidate may have tried to instruct the AI, so this cannot be "advance".
+            Read the transcript. <span th:text="${latest.manipulationNote()}">note</span>
         </p>
-        <p th:if="${status == 'PENDING' or status == 'IN_PROGRESS'}">
-            Private link: <a th:href="${interviewLink}" data-testid="interview-link" target="_blank" th:text="${interviewLink}">link</a>
-        </p>
-
-        <form th:if="${latest.scoringStatus() != null and latest.scoringStatus().name() == 'FAILED'}" method="post"
-              th:action="@{/candidates/{c}/interviews/{i}/score/retry(c=${candidate.id()},i=${latest.id()})}">
-            <span class="problems">The AI could not score this interview.</span> <button>Try again</button>
-            <p class="warning" th:if="${latest.manipulationSuspected()}">
-                ⚠ The candidate may have tried to instruct the AI. <span th:text="${latest.manipulationNote()}">note</span></p>
-            <details><summary class="muted">Details</summary><p class="muted" th:text="${latest.scoringError()}">e</p></details>
-        </form>
-
-        <th:block th:if="${latest.decision() != null}">
-            <p class="warning" th:if="${latest.manipulationSuspected()}">
-                ⚠ The candidate may have tried to instruct the AI, so this cannot be "advance".
-                Read the transcript. <span th:text="${latest.manipulationNote()}">note</span>
-            </p>
-            <h3>Recommendation by the rule: <span th:text="${latest.decision()}" data-testid="interview-decision">ADVANCE</span></h3>
+        <p>Recommendation by the rule: <b th:text="${latest.decision()}" data-testid="interview-decision">ADVANCE</b></p>
+        <th:block th:if="${latest.summary() != null}">
+            <p><b>Strengths</b> <span class="badge">AI-written</span></p>
+            <ul><li th:each="p : ${latest.summary().strengths()}" th:text="${p}">x</li></ul>
+            <p><b>Concerns</b></p>
+            <ul><li th:each="p : ${latest.summary().concerns()}" th:text="${p}">x</li></ul>
+        </th:block>
+        <details class="audit">
+            <summary>Interview evidence <span class="muted"
+                     th:text="|${latest.skillScores().size()} skills scored, with the candidate's own words|">skills</span></summary>
             <ul class="muted"><li th:each="r : ${latest.decisionReasons()}" th:text="${r}">reason</li></ul>
             <p class="muted">
                 Rule: any must-have skill below 3 → reject; all skills 3 or above with average 4 or more → advance;
@@ -206,40 +185,130 @@
                     <td class="muted" th:text="${s.reason()}">reason</td>
                 </tr>
             </table>
-            <th:block th:if="${latest.summary() != null}">
-                <h3>Round-1 summary <span class="badge">AI-written</span></h3>
-                <p><b>Strengths</b></p><ul><li th:each="p : ${latest.summary().strengths()}" th:text="${p}">x</li></ul>
-                <p><b>Concerns</b></p><ul><li th:each="p : ${latest.summary().concerns()}" th:text="${p}">x</li></ul>
-                <p>
-                    AI's recommendation: <b th:text="${latest.summary().aiRecommendation()}">ADVANCE</b>.
-                    <span th:text="${latest.summary().recommendationReason()}">reason</span>
-                    <span th:if="${latest.summary().aiRecommendation() != latest.decision()}" class="problems">
-                        It differs from the rule's recommendation; the rule's counts.</span>
-                </p>
-            </th:block>
+            <p th:if="${latest.summary() != null}">
+                AI's recommendation: <b th:text="${latest.summary().aiRecommendation()}">ADVANCE</b>.
+                <span th:text="${latest.summary().recommendationReason()}">reason</span>
+                <span th:if="${latest.summary().aiRecommendation() != latest.decision()}" class="problems">
+                    It differs from the rule's recommendation; the rule's counts.</span>
+            </p>
             <p class="muted" th:text="|Scored by model ${latest.model()}, prompt ${latest.promptVersion()}, rubric ${latest.rubricVersion()}.|">trace</p>
-        </th:block>
-
-        <details th:unless="${latest.transcript().isEmpty()}">
-            <summary>Transcript (<span th:text="${latest.candidateTurns()}">3</span> candidate messages)</summary>
-            <div th:each="turn : ${latest.transcript()}"
-                 th:class="${turn.speaker().name() == 'BUYER'} ? 'turn buyer' : 'turn candidate'">
-                <b th:text="${turn.speaker().name() == 'BUYER'} ? 'AI (role-play)' : 'Candidate'">who</b>
-                <span class="muted" th:if="${turn.fallback()}">(scripted line: the AI's reply was not usable)</span>
-                <div th:text="${turn.text()}">text</div>
-            </div>
         </details>
     </th:block>
-</th:block>
 
-<th:block th:unless="${emails.isEmpty()}">
-    <h2 id="emails">Emails</h2>
+    <details class="audit" th:unless="${latest.transcript().isEmpty()}">
+        <summary>Transcript <span class="muted" th:text="|${latest.candidateTurns()} candidate messages|">3</span></summary>
+        <div th:each="turn : ${latest.transcript()}"
+             th:class="${turn.speaker().name() == 'BUYER'} ? 'turn buyer' : 'turn candidate'">
+            <b th:text="${turn.speaker().name() == 'BUYER'} ? 'AI (role-play)' : 'Candidate'">who</b>
+            <span class="muted" th:if="${turn.fallback()}">(scripted line: the AI's reply was not usable)</span>
+            <div th:text="${turn.text()}">text</div>
+        </div>
+    </details>
+</section>
+
+<!-- Resume: one line per criterion; the evidence and the maths one click away. -->
+<section th:if="${score != null}">
+    <h2>Resume</h2>
+    <p th:unless="${score.mustHavesMet()}" class="problems">
+        ✗ Missing must-haves: <span th:text="${#strings.listJoin(score.missingMustHaves(), ', ')}">x</span>.
+        Ranked below everyone who has them all.
+    </p>
+    <ul class="criteria">
+        <li th:each="line : ${score.lines()}">
+            <span th:text="${!line.importance().isResumeCheck()} ? '◌' : (${line.match() == null or line.points() == 0} ? '✗'
+                    : (${line.points() < line.weight()} ? '½' : '✓'))"
+                  th:class="${line.points() >= line.weight() and line.importance().isResumeCheck()} ? 'ok' : ''">✓</span>
+            <span th:text="${line.criterion()}">criterion</span>
+            <span class="muted" th:text="|(${line.importance().label()})|">(Must have)</span>
+            <span class="muted" th:if="${!#strings.isEmpty(line.note())}" th:text="|· ${line.note()}|">note</span>
+        </li>
+    </ul>
+    <details class="audit">
+        <summary>Resume evidence <span class="muted">quotes, weights and points</span></summary>
+        <p class="muted">
+            Scored by code against approved profile v<span th:text="${approvedProfile.version()}">1</span>:
+            YES earns the full weight, PARTIAL half, NO or an unverified quote nothing.
+            Score = points ÷ total weight × 100. A must-have is met only by a YES.
+        </p>
+        <table>
+            <tr><th>Criterion</th><th>Importance</th><th>Weight</th><th>Match</th><th>Points</th><th></th></tr>
+            <tr th:each="line : ${score.lines()}">
+                <td th:text="${line.criterion()}">criterion</td>
+                <td th:text="${line.importance().label()}">MUST</td>
+                <td th:text="${line.importance().isResumeCheck()} ? ${line.weight()} : '—'">8</td>
+                <td th:text="${line.match()} ?: '—'">YES</td>
+                <td th:text="${line.importance().isResumeCheck()} ? ${#numbers.formatDecimal(line.points(), 1, 1)} : '—'">8.0</td>
+                <td class="muted" th:text="${line.note()}">note</td>
+            </tr>
+            <tfoot>
+            <tr>
+                <td colspan="2">Total</td>
+                <td th:text="${#aggregates.sum(score.lines().![weight()])}">40</td>
+                <td></td>
+                <td th:text="${#numbers.formatDecimal(#aggregates.sum(score.lines().![points()]), 1, 1)}">31.5</td>
+                <td></td>
+            </tr>
+            </tfoot>
+        </table>
+        <th:block th:unless="${facts.isEmpty()}">
+            <p class="muted">
+                Read by model <code th:text="${facts[0].model()}">fake</code>,
+                prompt <code th:text="${facts[0].promptVersion()}">v1</code>.
+                Every quote is checked against the resume text; a claim whose quote is not found is not counted.
+            </p>
+            <table>
+                <tr><th>Criterion</th><th>Match</th><th>What the AI read</th><th>Evidence</th></tr>
+                <tr th:each="f : ${facts}">
+                    <td th:text="${f.criterion()}">criterion</td>
+                    <td><span class="badge" th:classappend="${f.match().name() == 'YES'} ? 'approved' : (${f.match().name() == 'PARTIAL'} ? 'pending' : '')"
+                              th:text="${f.match()}">YES</span></td>
+                    <td th:text="${f.value()}">value</td>
+                    <td>
+                        <q th:if="${!f.evidenceQuote().isEmpty()}" th:text="${f.evidenceQuote()}">quote</q>
+                        <div th:if="${f.match().name() != 'NO' and f.quoteVerified()}" class="muted">✓ found in resume</div>
+                        <div th:if="${!f.isTrusted()}" class="problems">⚠ not found in resume, so not counted</div>
+                    </td>
+                </tr>
+            </table>
+        </th:block>
+    </details>
+</section>
+
+<!-- Audit, one click away. -->
+<details class="audit" th:unless="${history.isEmpty()}" th:with="last=${history[history.size() - 1]}">
+    <summary>History <span class="muted" th:text="|${history.size()} entries · last ${@labels.time(last.at())}|">3 entries</span></summary>
+    <table>
+        <tr><th>When</th><th>Move</th><th>Who</th><th>Interviewer</th><th>Reason or notes</th></tr>
+        <tr th:each="row : ${history}" th:with="h=${row.move()}"
+            th:attr="data-testid=${h != null} ? 'history-row' : 'history-booking'">
+            <td class="muted" th:text="${@labels.time(row.at())}">19 Dec, 12:58</td>
+            <td th:if="${h == null}" colspan="4" th:text="${row.booking()}">Candidate booked Round 2 with …</td>
+            <th:block th:if="${h != null}">
+            <td>
+                <span th:text="${h.event().from() != null} ? |${@labels.stage(h.event().from(), plan)} → ${@labels.stage(h.event().to(), plan)}|
+                        : ${@labels.stage(h.event().to(), plan)}">A → B</span>
+                <span th:if="${h.event().overridesRecommendation()}" class="badge"
+                      th:text="|override of ${h.event().recommendation()}|">override</span>
+            </td>
+            <td th:text="${@labels.actor(h.event())}">Recruiter</td>
+            <td th:text="${h.interviewerName() != null} ? |${h.interviewerName()} (${h.interviewerRole()})| : ''">name</td>
+            <td th:text="${h.event().reason()}">reason</td>
+            </th:block>
+        </tr>
+    </table>
+</details>
+
+<details id="emails" class="audit" th:unless="${emails.isEmpty()}" th:attr="open=${emailMessage != null} ? 'open' : null"
+         th:with="waiting=${emails.?[status().name() == 'QUEUED'].size()}, failed=${emails.?[status().name() == 'FAILED'].size()}">
+    <summary>Emails <span class="muted" th:text="|${emails.size()} in all|">3</span>
+        <span th:if="${waiting > 0}" class="badge pending" th:text="|${waiting} waiting to send|">1 waiting</span>
+        <span th:if="${failed > 0}" class="badge failed" th:text="|${failed} failed|">1 failed</span></summary>
     <p class="problems" th:if="${emailMessage}" th:text="${emailMessage}" data-testid="email-message">message</p>
     <table>
         <tr><th>Email</th><th>To</th><th>Status</th><th>When</th></tr>
         <tr th:each="e : ${emails}" data-testid="email-row" th:attr="data-kind=${e.kind()},data-status=${e.status()}">
             <td>
-                <span th:text="${e.subject()}">subject</span>
+                <b th:text="${@labels.emailKind(e.kind())}">Invite</b>: <span th:text="${e.subject()}">subject</span>
                 <details><summary class="muted">text</summary><pre class="resume" th:text="${e.body()}">body</pre></details>
             </td>
             <td>
@@ -264,38 +333,21 @@
                     <button class="secondary">Cancel</button>
                 </form>
             </td>
-            <td class="muted" th:text="${e.sentAt() != null ? 'sent ' + e.sentAt()
-                    : (e.status().name() == 'QUEUED' ? (e.attempts() > 0 ? 'next try ' : 'due ') + e.sendAfter() : '')}">when</td>
+            <td class="muted" th:text="${e.sentAt() != null ? 'sent ' + @labels.time(e.sentAt())
+                    : (e.status().name() == 'QUEUED' ? (e.attempts() > 0 ? 'next try ' : 'due ') + @labels.time(e.sendAfter()) : '')}">when</td>
         </tr>
     </table>
-</th:block>
+</details>
 
-<th:block th:unless="${facts.isEmpty()}">
-    <h2>What the resume shows</h2>
-    <p class="muted">
-        Read by model <code th:text="${facts[0].model()}">fake</code>,
-        prompt <code th:text="${facts[0].promptVersion()}">v1</code>.
-        Every quote is checked against the resume text; a claim whose quote is not found is not counted.
+<details class="audit">
+    <summary>Resume text and round plan <span class="muted" th:text="${candidate.email()} ?: 'No email found'">email</span></summary>
+    <p class="muted" th:if="${stages.planVersion() != null}">
+        Round plan from role profile v<span th:text="${stages.planVersion()}">1</span>
+        <span th:if="${stages.plan().source().name() == 'DEFAULT'}">(the default plan: that version had none of its own)</span>
+        <span th:if="${candidate.roundPlanVersion() == null}">, fixed for this candidate once they enter round 1</span>.
     </p>
-    <table>
-        <tr><th>Criterion</th><th>Match</th><th>What the AI read</th><th>Evidence</th></tr>
-        <tr th:each="f : ${facts}">
-            <td th:text="${f.criterion()}">criterion</td>
-            <td><span class="badge" th:classappend="${f.match().name() == 'YES'} ? 'approved' : (${f.match().name() == 'PARTIAL'} ? 'pending' : '')"
-                      th:text="${f.match()}">YES</span></td>
-            <td th:text="${f.value()}">value</td>
-            <td>
-                <q th:if="${!f.evidenceQuote().isEmpty()}" th:text="${f.evidenceQuote()}">quote</q>
-                <div th:if="${f.match().name() != 'NO' and f.quoteVerified()}" class="muted">✓ found in resume</div>
-                <div th:if="${!f.isTrusted()}" class="problems">⚠ not found in resume, so not counted</div>
-            </td>
-        </tr>
-    </table>
-</th:block>
-
-<details>
-    <summary>Resume text</summary>
     <pre class="resume" th:text="${candidate.resumeText()}">text</pre>
 </details>
+</main>
 </body>
 </html>

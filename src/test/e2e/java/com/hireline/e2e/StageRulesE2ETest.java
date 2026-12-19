@@ -29,20 +29,20 @@ class StageRulesE2ETest extends E2eSupport {
             assertThat(move.locator("textarea[name=reason]")).hasAttribute("required", ANY);
             chooseInterviewer(move, "Kavya Menon");
             move.locator("button").click();
-            assertThat(currentStage()).hasText("ROUND_1");
+            assertThat(currentStage()).hasAttribute("data-stage", "ROUND_1");
         });
         step("without a reason the server refuses too", () -> {
             var response = postMove(id, "ROUND_1", "ROUND_2", null);
             assertThat(response.text()).contains("goes against the AI interview&#39;s recommendation");
             openCandidate(id);
-            assertThat(currentStage()).hasText("ROUND_1");
+            assertThat(currentStage()).hasAttribute("data-stage", "ROUND_1");
         });
         step("with a reason it moves and is saved as an override", () -> {
             Locator move = moveBox("ROUND_2");
             chooseInterviewer(move, "Kavya Menon");
             move.locator("textarea[name=reason]").fill("Strong references from her last manager.");
             move.locator("button").click();
-            assertThat(currentStage()).hasText("ROUND_2");
+            assertThat(currentStage()).hasAttribute("data-stage", "ROUND_2");
             assertThat(lastHistoryRow()).containsText("override of REJECT");
             assertThat(lastHistoryRow()).containsText("Strong references from her last manager.");
         });
@@ -56,20 +56,21 @@ class StageRulesE2ETest extends E2eSupport {
 
         step("reject without a reason does not submit", () -> {
             openCandidate(id);
+            moveBox("REJECTED").getByTestId("open-reject").click(); // Reject sits behind a link with its own reason box
             moveBox("REJECTED").locator("button").click();
-            assertThat(currentStage()).hasText("ROUND_1");
+            assertThat(currentStage()).hasAttribute("data-stage", "ROUND_1");
         });
         step("reject with a reason", () -> {
             moveBox("REJECTED").locator("textarea[name=reason]").fill("Not available to start this quarter.");
             moveBox("REJECTED").locator("button").click();
-            assertThat(currentStage()).hasText("REJECTED");
+            assertThat(currentStage()).hasAttribute("data-stage", "REJECTED");
             assertThat(rejectionEmail()).hasAttribute("data-status", "QUEUED");
         });
         step("undo the rejection: back to round 1 and the email is cancelled", () -> {
             Locator undo = moveBox("ROUND_1");
             undo.locator("textarea[name=reason]").fill("Rejected the wrong candidate.");
             undo.locator("button").click();
-            assertThat(currentStage()).hasText("ROUND_1");
+            assertThat(currentStage()).hasAttribute("data-stage", "ROUND_1");
             assertThat(rejectionEmail()).hasAttribute("data-status", "CANCELLED");
         });
     }
@@ -85,7 +86,7 @@ class StageRulesE2ETest extends E2eSupport {
         });
         step("the candidate is still screened, with no interview", () -> {
             openCandidate(id);
-            assertThat(currentStage()).hasText("SCREENED");
+            assertThat(currentStage()).hasAttribute("data-stage", "SCREENED");
             assertThat(page.getByTestId("interview-link")).hasCount(0);
         });
     }
@@ -113,7 +114,7 @@ class StageRulesE2ETest extends E2eSupport {
             Locator move = moveBox("ROUND_2");
             chooseInterviewer(move, "Kavya Menon");
             move.locator("button").click();
-            assertThat(currentStage()).hasText("ROUND_2");
+            assertThat(currentStage()).hasAttribute("data-stage", "ROUND_2");
             assertThat(lastHistoryRow()).not().containsText("override");
         });
     }

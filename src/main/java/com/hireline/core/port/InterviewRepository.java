@@ -2,6 +2,7 @@ package com.hireline.core.port;
 
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import com.hireline.core.interview.Decision;
@@ -26,6 +27,12 @@ public interface InterviewRepository {
 
     /** Newest first. */
     List<Interview> findByCandidate(long candidateId);
+
+    /**
+     * The rule's decision on each candidate's latest interview, for a goal's candidate board. A candidate whose
+     * latest interview is not scored yet (a re-invite) is left out: no recommendation until it is.
+     */
+    Map<Long, Decision> latestDecisions(long goalId);
 
     /** PENDING → IN_PROGRESS with the buyer's opening line, if the link has not expired. */
     boolean start(long id, TranscriptTurn opening);

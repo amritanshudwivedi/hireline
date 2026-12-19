@@ -36,3 +36,43 @@ button.secondary { background: #fff; border: 1px solid #aaa; border-radius: 4px;
 .progress { background: #eee; height: .8rem; border-radius: .4rem; overflow: hidden; max-width: 40rem; }
 .progress div { background: #1a7f37; height: 100%; }
 label.inline { display: inline-block; }
+
+/* Recruiter pages (docs/ui-declutter-plan.md): dark sidebar, one primary button, audit data in Details. */
+body.app { max-width: none; margin: 0; padding: 0; display: grid; grid-template-columns: 13rem 1fr; min-height: 100vh; }
+body.app > main { max-width: 1200px; padding: 1.5rem 2rem 3rem; }
+.sidebar { background: #1d2433; color: #c9d1e0; padding: 1.25rem 1rem; }
+.sidebar a { display: block; color: #c9d1e0; text-decoration: none; padding: .45rem .6rem; border-radius: 6px; margin: .15rem 0; }
+.sidebar a:hover { background: #2a3347; color: #fff; }
+.sidebar a.active { background: #3563c9; color: #fff; }
+.sidebar a.brand { font-size: 1.3rem; font-weight: 700; color: #fff; padding: 0 .6rem; }
+.sidebar a.brand:hover { background: none; }
+.sidebar .tagline { font-size: .8rem; color: #8a94a8; margin: .2rem .6rem 1.2rem; }
+.primary, a.primary { display: inline-block; background: #3563c9; color: #fff; border: 1px solid #3563c9; border-radius: 4px;
+    padding: .35rem .9rem; text-decoration: none; font-weight: 600; cursor: pointer; }
+button { cursor: pointer; }
+details.audit { border: 1px solid #e3e6ec; border-radius: 6px; padding: .3rem .8rem; margin: .6rem 0; }
+details.audit > summary { cursor: pointer; color: #444; }
+details.audit > summary .muted { margin-left: .4rem; }
+details.audit[open] > summary { margin-bottom: .4rem; }
+.summary-line { font-size: 1.05rem; margin: .4rem 0 1rem; }
+.timeline { list-style: none; padding: 0; margin: .5rem 0; display: flex; flex-wrap: wrap; gap: .3rem; }
+.timeline li { padding: .2rem .6rem; border-radius: 999px; background: #eef0f4; color: #667; font-size: .85rem; }
+.timeline li.done { background: #dde7fb; color: #2b4f9e; }
+.timeline li.current { background: #3563c9; color: #fff; font-weight: 600; }
+.timeline li.off { background: #fbd5d5; color: #8a1c1c; }
+.action-box { border: 1px solid #d6dcea; border-radius: 8px; padding: .8rem 1rem; margin: 1rem 0; background: #fafbfd; }
+.action-box details > summary { cursor: pointer; color: #a00; margin-top: .5rem; }
+.counts { display: flex; flex-wrap: wrap; gap: .4rem; margin: .6rem 0; padding: 0; list-style: none; }
+.counts li { background: #f1f3f7; border-radius: 6px; padding: .25rem .6rem; font-size: .9rem; }
+.counts li b { margin-left: .3rem; }
+.view-toggle a { margin-right: .3rem; padding: .2rem .7rem; border: 1px solid #ccd3e0; border-radius: 999px; text-decoration: none; color: #333; }
+.view-toggle a.active { background: #1d2433; color: #fff; border-color: #1d2433; }
+.board { display: flex; gap: .6rem; overflow-x: auto; padding-bottom: .5rem; align-items: flex-start; }
+.board .column { flex: 0 0 9rem; background: #f4f6fa; border-radius: 8px; padding: .5rem; }
+.board .column h3, .board .column summary { font-size: .85rem; margin: .1rem .2rem .5rem; }
+.board .column.rejected { background: #fbf1f1; }
+.board .card { display: block; background: #fff; border: 1px solid #e1e5ee; border-radius: 6px; padding: .4rem .5rem;
+    margin-bottom: .4rem; text-decoration: none; color: #222; font-size: .85rem; }
+.board .card:hover { border-color: #3563c9; }
+.board .card b { display: block; }
+.stage-move textarea { display: block; }

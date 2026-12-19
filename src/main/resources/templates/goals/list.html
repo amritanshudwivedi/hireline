@@ -5,22 +5,25 @@
     <title>HireLine · Goals</title>
     <link rel="stylesheet" href="/app.css">
 </head>
-<body>
-<p><strong>Goals</strong> · <a href="/dashboard" data-testid="nav-dashboard">Dashboard</a> · <a href="/jobs" target="_blank">Open jobs (what candidates see)</a></p>
+<body class="app">
+<nav th:replace="~{fragments/layout :: sidebar('goals')}"></nav>
+<main>
 <h1>Hiring goals</h1>
-<p><a href="/goals/new" data-testid="new-goal">+ New goal</a></p>
+<p class="next" data-testid="next" th:text="${rows.isEmpty()} ? 'Next: create your first hiring goal.'
+        : 'Next: open a goal to review its role profile or candidates.'">Next: …</p>
+<p><a class="primary" href="/goals/new" data-testid="new-goal">New goal</a></p>
 
-<p th:if="${rows.isEmpty()}">No goals yet.</p>
 <table th:unless="${rows.isEmpty()}">
-    <tr><th>Goal</th><th>Role</th><th>Target</th><th>Deadline</th><th>Status</th></tr>
+    <tr><th>Goal</th><th>Target</th><th>Deadline</th><th>Status</th></tr>
     <tr th:each="row : ${rows}" th:with="g=${row.goal()}">
-        <td><a th:href="@{/goals/{id}(id=${g.id()})}" th:text="${g.rawText()}">goal text</a></td>
-        <td th:text="${g.role()} ?: '—'">role</td>
+        <td><a th:href="@{/goals/{id}(id=${g.id()})}" th:text="${g.role()} ?: 'New hiring goal'">role</a>
+            <div class="muted" th:text="${g.rawText()}">goal text</div></td>
         <td th:text="${g.targetHires()} ?: '—'">20</td>
-        <td th:text="${g.deadline()} ?: '—'">2027-03-31</td>
+        <td th:text="${g.deadline() != null} ? ${@labels.day(g.deadline())} : '—'">31 Mar 2027</td>
         <td><span class="badge" th:classappend="${row.status().css()}"
                   th:text="${row.status().label()}">v1 draft · needs approval</span></td>
     </tr>
 </table>
+</main>
 </body>
 </html>

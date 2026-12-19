@@ -28,6 +28,8 @@ import com.hireline.app.email.RetryEmail;
 import com.hireline.app.interview.InviteToInterview;
 import com.hireline.app.interview.RetryInterviewScoring;
 import com.hireline.app.scheduling.BookingLinks;
+import com.hireline.core.profile.RoundPlan;
+import com.hireline.core.scoring.ResumeScore;
 import com.hireline.core.port.InterviewRepository;
 import com.hireline.core.candidate.Candidate;
 import com.hireline.core.candidate.Stage;
@@ -58,12 +60,15 @@ class CandidateController {
     private final InterviewRepository interviews;
     private final MoveStage moveStage;
     private final BookingLinks bookingLinks;
+    private final Labels labels;
 
     CandidateController(UploadResumes uploadResumes, GoalRepository goals, CandidateRepository candidates,
                         ResumeFactRepository facts, ResumeScoreRepository scores, RoleProfileRepository profiles,
                         EmailOutbox emails, RetryEmail retryEmail, RetryScreening retryScreening,
                         InviteToInterview inviteToInterview, RetryInterviewScoring retryInterviewScoring,
-                        InterviewRepository interviews, MoveStage moveStage, BookingLinks bookingLinks) {
+                        InterviewRepository interviews, MoveStage moveStage, BookingLinks bookingLinks,
+                        Labels labels) {
+        this.labels = labels;
         this.moveStage = moveStage;
         this.bookingLinks = bookingLinks;
         this.inviteToInterview = inviteToInterview;
@@ -124,7 +129,7 @@ class CandidateController {
         } catch (InvalidInputException e) {
             // Not failed any more: the page shows the current state.
         }
-        return "goal".equals(back) ? "redirect:/goals/" + candidate.goalId() + "#candidates" : "redirect:/candidates/" + id;
+        return "goal".equals(back) ? "redirect:/goals/" + candidate.goalId() + "?view=list#candidates" : "redirect:/candidates/" + id;
     }
 
     /** Stops an email that has not gone yet. Only this candidate's own emails. */
@@ -162,7 +167,7 @@ class CandidateController {
         } catch (InvalidInputException e) {
             redirect.addFlashAttribute("uploadProblems", e.problems());
         }
-        return "redirect:/goals/" + goalId + "#candidates";
+        return "redirect:/goals/" + goalId + "?view=list#candidates"; // the list shows the new resumes being read
     }
 
     @GetMapping("/candidates/{id}")
@@ -203,9 +208,18 @@ class CandidateController {
                 : inviteToInterview.link(candidateInterviews.getFirst()));
         MoveStage.Options stages = moveStage.options(id);
         model.addAttribute("stages", stages);
-        model.addAttribute("bookings", bookingLinks.forCandidate(id));
+        var bookings = bookingLinks.forCandidate(id);
+        model.addAttribute("bookings", bookings);
         model.addAttribute("history", history(stages.history(), bookingLinks.history(id)));
         model.addAttribute("stageProblems", stageProblems);
+        // Plain words (docs/ui-declutter-plan.md): the plan names the rounds; the Next line and timeline.
+        RoundPlan plan = stages.plan() == null ? null : stages.plan().plan();
+        ResumeScore score = (ResumeScore) model.getAttribute("score");
+        model.addAttribute("plan", plan);
+        model.addAttribute("next", CandidatePage.next(candidate, score,
+                candidateInterviews.isEmpty() ? null : candidateInterviews.getFirst(), stages,
+                bookings.isEmpty() ? null : bookings.getFirst(), plan, labels));
+        model.addAttribute("timeline", CandidatePage.timeline(candidate.stage(), plan, stages.history(), labels));
         return "candidates/view";
     }
 

@@ -182,7 +182,8 @@ abstract class E2eSupport {
             page.navigate("/goals/" + goalId);
             page.getByTestId("resume-files").setInputFiles(resume(email));
             page.getByTestId("upload-resumes").click();
-            Locator row = page.getByTestId("candidate-row").filter(new Locator.FilterOptions().setHasText(email));
+            // After an upload the goal page shows the list view; the email is an attribute, not shown text.
+            Locator row = page.locator("[data-testid=candidate-row][data-email='" + email + "']");
             assertThat(row).isVisible();
             assertThat(row.getByTestId("reading")).hasCount(0);
             id[0] = Long.parseLong(row.getAttribute("data-candidate-id"));
@@ -206,7 +207,7 @@ abstract class E2eSupport {
         step("screen the candidate", () -> {
             openCandidate(candidateId);
             moveBox("SCREENED").locator("button").click();
-            assertThat(currentStage()).hasText("SCREENED");
+            assertThat(currentStage()).hasAttribute("data-stage", "SCREENED");
         });
     }
 
@@ -216,7 +217,7 @@ abstract class E2eSupport {
         step("invite to the AI interview", () -> {
             openCandidate(candidateId);
             page.getByTestId("invite").click();
-            assertThat(currentStage()).hasText("ROUND_1");
+            assertThat(currentStage()).hasAttribute("data-stage", "ROUND_1");
             // The page shows an absolute link built from hireline.public-base-url (localhost:8080 by default,
             // which may be a recruiter's own running app). Keep only the path, so it opens on this test app.
             link[0] = java.net.URI.create(page.getByTestId("interview-link").getAttribute("href")).getPath();
