@@ -525,7 +525,12 @@ honest; FakeLlmClient stays the last safety net.
 
 ## Out of scope (mention as future work)
 
-Voice interviews, auto-posting to job sites, RAG, learning from outcomes, real job-portal integration.
+Voice interviews, auto-posting to job sites, RAG, real job-portal integration.
+Learning from past outcomes to suggest advance or reject (company, department, team, hiring manager, red flags,
+interview feedback; README "Later"). Not built on purpose: it can copy past bias (a legal risk in hiring), it sees
+outcomes only for people who were hired, and a new company has no history. The safe version: the AI suggests with
+reasons, a human decides (rule 3), bias is audited regularly, and it learns from how hires performed later, not only
+from past yes/no decisions.
 Internal candidates first: score existing employees against the same role profile before outside hiring,
 similar to PeopleStrong's Career Hub.
 Also: goal list sorting; history of every assumption round (only the latest is kept); duplicate-candidate

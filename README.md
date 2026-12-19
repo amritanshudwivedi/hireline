@@ -178,6 +178,20 @@ flowchart LR
 - Restore a booking when a reject is undone.
 - Budget-aware resume unlocking.
 
+## Later: learn from past outcomes to suggest advance or reject
+
+The biggest next step for the AI: predict from past hiring whether a candidate should move forward or be rejected,
+using the company, department, team, hiring manager, red flags and interview feedback. It is not built on purpose:
+
+- **It can copy past bias.** If earlier decisions were unfair, a model trained on them repeats the unfairness, faster
+  and at scale. In hiring that is also a legal risk.
+- **It sees only half the outcomes.** We learn how hired people turned out, never how the rejected ones would have.
+- **A new company has no history.** A new customer, or this demo, has nothing to learn from.
+
+The safe version keeps today's rules: the AI suggests and shows its reasons, a human decides (design rule 3), the
+suggestions are audited for bias regularly (pass rates by group), and it learns from how hires performed later, not
+only from past yes/no decisions.
+
 ## More detail
 
 - [CLAUDE.md](CLAUDE.md): design rules, tables, stage rules, decision rules and every phase.
