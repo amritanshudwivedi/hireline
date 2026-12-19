@@ -10,18 +10,29 @@
 <h1>Your interview rounds</h1>
 <p><b th:text="${me.name()}">Kavya Menon</b>, <span th:text="${me.role()}">Sales manager</span>
     <span class="muted" th:text="|(${me.department() ?: ''} · ${me.team() ?: ''})|">(Sales · SMB sales)</span></p>
-<p class="muted">The candidates below are in a round you run. Read the resume before the interview. Afterwards, send your
+<p class="muted">Your interviews: upcoming ones, earliest first, and completed ones. Read the resume before the interview. Afterwards, send your
     verdict, with notes and the transcript if you have one: the AI then writes a short summary for the recruiter.
     Your verdict is yours; the AI never sets it. This page is private: do not share its link.</p>
 
-<p th:if="${page.items().isEmpty()}" data-testid="no-rounds">No candidates are in your rounds right now.</p>
+<nav class="view-toggle" data-testid="schedule-tabs">
+    <a th:href="@{/interviewer/{t}(t=${token},tab='upcoming')}" data-testid="tab-upcoming"
+       th:classappend="${tab == 'UPCOMING'} ? 'active'" th:text="|Upcoming (${page.upcoming().size()})|">Upcoming (2)</a>
+    <a th:href="@{/interviewer/{t}(t=${token},tab='completed')}" data-testid="tab-completed"
+       th:classappend="${tab == 'COMPLETED'} ? 'active'" th:text="|Completed (${page.completed().size()})|">Completed (1)</a>
+</nav>
 
-<section th:each="item : ${page.items()}" class="interviewer-round" th:id="|c${item.candidate().id()}|"
-         data-testid="interviewer-round" th:with="c=${item.candidate()}">
+<p th:if="${items.isEmpty()}" data-testid="no-rounds"
+   th:text="${tab == 'UPCOMING'} ? 'No upcoming interviews.' : 'No completed interviews yet.'">No upcoming interviews.</p>
+
+<section th:each="item : ${items}" class="interviewer-round" th:id="|c${item.candidate().id()}|"
+         data-testid="interviewer-round" th:with="c=${item.candidate()}"
+         th:attr="data-candidate=${c.id()},data-in-round=${item.inRound()}">
     <h2><span th:text="${c.name()}">Aditya Joshi</span>
         <span class="muted" th:text="|· ${item.role() ?: 'Role'}, round ${item.stage().roundNumber()}${item.round() != null ? ': ' + item.round().name() : ''}|">· SDR, round 2</span></h2>
     <p th:if="${item.round() != null}" class="muted" th:text="|What this round checks: ${item.round().checks()}|">checks</p>
-    <p th:text="${item.when() != null} ? |Booked: ${item.when()} IST| : 'Not booked yet: the candidate picks a time from their link.'">Booked</p>
+    <p data-testid="interview-time" th:text="${item.when() != null} ? |${tab == 'UPCOMING' ? 'Booked' : 'Held'}: ${item.when()} IST| : 'Not booked yet: the candidate picks a time from their link.'">Booked</p>
+    <p th:unless="${item.inRound()}" class="muted" data-testid="moved-on">The candidate has left this round since; no
+        verdict can be sent now.</p>
     <details class="audit" data-testid="interviewer-resume"><summary>Resume</summary>
         <pre class="transcript" th:text="${c.resumeText() ?: 'No resume text.'}">resume</pre></details>
 
@@ -35,7 +46,7 @@
         </div>
     </div>
 
-    <form method="post" th:action="@{/interviewer/{t}/feedback(t=${token})}">
+    <form th:if="${item.inRound()}" method="post" th:action="@{/interviewer/{t}/feedback(t=${token})}">
         <input type="hidden" name="candidateId" th:value="${c.id()}">
         <input type="hidden" name="round" th:value="${item.stage().name()}">
         <ul class="problems" th:if="${problemsFor == c.id()}">

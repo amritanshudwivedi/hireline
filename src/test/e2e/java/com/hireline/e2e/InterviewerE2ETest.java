@@ -22,6 +22,7 @@ class InterviewerE2ETest extends E2eSupport {
 
     @Test
     void theInterviewerSendsTheirVerdictFromTheirOwnPage() {
+        String[] interviewerName = new String[1];
         long goalId = createApprovedGoal(3);
         long id = uploadResume(goalId, "interviewer.e2e@example.com");
         screen(id);
@@ -35,6 +36,8 @@ class InterviewerE2ETest extends E2eSupport {
             assertThat(move.getByTestId("interviewer-suggestion")).containsText("matches the round");
             assertThat(move.getByTestId("interviewer-suggestion")).containsText("in the next 7 days");
             assertThat(move.locator("select[name=interviewerId]")).not().hasValue("");
+            interviewerName[0] = move.locator("select[name=interviewerId] option:checked").textContent().strip()
+                    .split(" · ")[0];
             move.locator("button").click();
             assertThat(page.getByTestId("booking")).hasAttribute("data-state", "OPEN");
         });
@@ -47,6 +50,23 @@ class InterviewerE2ETest extends E2eSupport {
             page.getByTestId("slot").last().check();
             page.getByTestId("book").click();
             assertThat(page.getByTestId("booked")).containsText("IST");
+        });
+        step("the interviewer's page opens on Upcoming, with this candidate's booked time", () -> {
+            page.navigate(interviewerPage);
+            assertThat(page.getByTestId("tab-upcoming")).hasClass(java.util.regex.Pattern.compile("active"));
+            assertThat(page.locator("#c" + id)).isVisible();
+            page.getByTestId("tab-completed").click();
+            assertThat(page.locator("#c" + id)).hasCount(0);
+            page.getByTestId("tab-upcoming").click();
+        });
+        step("the recruiter picks the interviewer from the dropdown and sees the same schedule, read-only", () -> {
+            page.navigate("/interviewers");
+            Locator select = page.getByTestId("interviewer-select");
+            String value = select.locator("option").filter(new Locator.FilterOptions().setHasText(interviewerName[0]))
+                    .getAttribute("value");
+            select.selectOption(value); // submits on change
+            assertThat(page.locator("[data-testid=schedule-row][data-candidate=\"" + id + "\"]")).isVisible();
+            assertThat(page.getByTestId("send-verdict")).hasCount(0);
         });
         step("the interviewer sees the candidate and the resume, and sends a verdict with the transcript", () -> {
             page.navigate(interviewerPage);

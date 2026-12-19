@@ -1,6 +1,7 @@
 package com.hireline.adapter.web;
 
 import java.util.List;
+import java.util.Locale;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Controller;
@@ -46,17 +47,31 @@ class InterviewerController {
         this.suggest = suggest;
     }
 
+    /**
+     * Everyone, and below, one interviewer's schedule picked from a dropdown. Read-only for the recruiter: the verdict
+     * and notes are the interviewer's own, sent from their page.
+     */
     @GetMapping("/interviewers")
-    String list(Model model) {
+    String list(@RequestParam(required = false) Long interviewer, @RequestParam(required = false) String tab,
+                Model model) {
         var upcoming = suggest.upcoming();
         model.addAttribute("rows", interviewers.findAll().stream()
                 .map(i -> new Row(i, upcoming.getOrDefault(i.id(), 0), links.link(i))).toList());
+        model.addAttribute("selected", interviewer);
+        InterviewerRounds.Page schedule = interviewer == null ? null : rounds.forInterviewer(interviewer)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        model.addAttribute("schedule", schedule);
+        if (schedule != null) {
+            InterviewerRounds.Page.Tab shown = tab(tab);
+            model.addAttribute("tab", shown.name());
+            model.addAttribute("items", shown == InterviewerRounds.Page.Tab.UPCOMING ? schedule.upcoming() : schedule.completed());
+        }
         return "interviewers/list";
     }
 
     @GetMapping("/interviewer/{token}")
-    String page(@PathVariable String token, Model model) {
-        return render(token, null, List.of(), model);
+    String page(@PathVariable String token, @RequestParam(required = false) String tab, Model model) {
+        return render(token, tab(tab), null, List.of(), model);
     }
 
     @PostMapping("/interviewer/{token}/feedback")
@@ -65,15 +80,27 @@ class InterviewerController {
                     @RequestParam(required = false) String transcript, Model model) {
         try {
             send.send(token, candidateId, round, verdict, notes, transcript);
-            return "redirect:/interviewer/" + token + "#c" + candidateId;
+            return "redirect:/interviewer/" + token + "?tab=" + tabOf(token, candidateId).name().toLowerCase(Locale.ROOT)
+                    + "#c" + candidateId;
         } catch (InvalidInputException e) {
-            return render(token, candidateId, e.problems(), model);
+            return render(token, tabOf(token, candidateId), candidateId, e.problems(), model);
         }
     }
 
-    private String render(String token, Long problemsFor, List<String> problems, Model model) {
+    private InterviewerRounds.Page.Tab tabOf(String token, long candidateId) {
+        return rounds.forToken(token).map(page -> page.tabOf(candidateId)).orElse(InterviewerRounds.Page.Tab.UPCOMING);
+    }
+
+    /** "completed" → COMPLETED; anything else is the default, Upcoming. */
+    private static InterviewerRounds.Page.Tab tab(String tab) {
+        return "completed".equalsIgnoreCase(tab) ? InterviewerRounds.Page.Tab.COMPLETED : InterviewerRounds.Page.Tab.UPCOMING;
+    }
+
+    private String render(String token, InterviewerRounds.Page.Tab tab, Long problemsFor, List<String> problems, Model model) {
         var page = rounds.forToken(token).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
         model.addAttribute("page", page);
+        model.addAttribute("tab", tab.name());
+        model.addAttribute("items", tab == InterviewerRounds.Page.Tab.UPCOMING ? page.upcoming() : page.completed());
         model.addAttribute("token", token);
         model.addAttribute("verdicts", HireVerdict.values());
         model.addAttribute("problemsFor", problemsFor);

@@ -1,0 +1,149 @@
+package com.hireline.app.interviewer;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
+
+import java.time.Duration;
+import java.util.List;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.web.client.TestRestTemplate;
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.simple.JdbcClient;
+
+import com.hireline.HireLineIntegrationTest;
+import com.hireline.app.candidate.MoveStage;
+import com.hireline.app.goal.CreateGoal;
+import com.hireline.app.goal.ReviewRoleProfile;
+import com.hireline.app.interview.InviteToInterview;
+import com.hireline.app.scheduling.BookInterview;
+import com.hireline.core.candidate.Actor;
+import com.hireline.core.candidate.Stage;
+import com.hireline.core.candidate.StageEvent;
+import com.hireline.core.goal.AiDraftStatus;
+import com.hireline.core.interviewer.Interviewer;
+import com.hireline.core.port.BookingRepository;
+import com.hireline.core.port.CandidateRepository;
+import com.hireline.core.port.GoalRepository;
+import com.hireline.core.port.InterviewerRepository;
+import com.hireline.core.port.StageEventRepository;
+
+/**
+ * An interviewer's schedule: Upcoming (earliest booked first, then not booked yet) and Completed (newest first,
+ * including candidates who have left the round). The recruiter sees any interviewer's, read-only.
+ */
+@HireLineIntegrationTest
+class InterviewerScheduleTest {
+
+    @Autowired CreateGoal createGoal;
+    @Autowired ReviewRoleProfile review;
+    @Autowired GoalRepository goals;
+    @Autowired CandidateRepository candidates;
+    @Autowired StageEventRepository events;
+    @Autowired InterviewerRepository interviewers;
+    @Autowired MoveStage moveStage;
+    @Autowired InviteToInterview invite;
+    @Autowired BookInterview bookInterview;
+    @Autowired BookingRepository bookings;
+    @Autowired InterviewerRounds rounds;
+    @Autowired TestRestTemplate http;
+    @Autowired JdbcClient jdbc;
+
+    @Test
+    void upcomingIsEarliestFirstAndCompletedKeepsWhoHasMovedOn() {
+        Interviewer kavya = interviewer("Kavya Menon");
+        long later = inRoundTwo("sched.later@example.com", kavya);
+        long sooner = inRoundTwo("sched.sooner@example.com", kavya);
+        long unbooked = inRoundTwo("sched.unbooked@example.com", kavya);
+        long held = inRoundTwo("sched.held@example.com", kavya);
+        long left = inRoundTwo("sched.left@example.com", kavya);
+        book(later, true);
+        book(sooner, false);
+        bookInPast(held, 26);
+        bookInPast(left, 50);
+        moveStage.move(left, Stage.ROUND_2, Stage.REJECTED, "Not a fit for the team.", null);
+        List<Long> mine = List.of(later, sooner, unbooked, held, left);
+
+        var page = rounds.forToken(kavya.accessToken()).orElseThrow();
+        assertThat(ids(page.upcoming(), mine)).containsExactly(sooner, later, unbooked);
+        assertThat(ids(page.completed(), mine)).containsExactly(held, left); // newest first
+        assertThat(page.completed()).filteredOn(i -> i.candidate().id() == left).singleElement()
+                .satisfies(i -> assertThat(i.inRound()).isFalse());
+        assertThat(page.tabOf(held)).isEqualTo(InterviewerRounds.Page.Tab.COMPLETED);
+        assertThat(page.tabOf(sooner)).isEqualTo(InterviewerRounds.Page.Tab.UPCOMING);
+
+        // Their page: Upcoming by default, Completed on its tab; a verdict only while the candidate is in the round.
+        String upcoming = http.getForObject("/interviewer/" + kavya.accessToken(), String.class);
+        assertThat(upcoming).contains("id=\"c" + sooner + "\"").doesNotContain("id=\"c" + held + "\"");
+        assertThat(upcoming.indexOf("id=\"c" + sooner + "\"")).isLessThan(upcoming.indexOf("id=\"c" + later + "\""));
+        String completed = http.getForObject("/interviewer/" + kavya.accessToken() + "?tab=completed", String.class);
+        assertThat(completed).contains("id=\"c" + held + "\"").contains("id=\"c" + left + "\"")
+                .contains("data-testid=\"moved-on\"").doesNotContain("id=\"c" + sooner + "\"");
+        assertThat(section(completed, left)).doesNotContain("send-verdict");
+        assertThat(section(completed, held)).contains("send-verdict");
+
+        // Rohan's page shows none of them.
+        assertThat(ids(rounds.forToken(interviewer("Rohan Kapoor").accessToken()).orElseThrow().upcoming(), mine)).isEmpty();
+    }
+
+    @Test
+    void theRecruiterPicksAnInterviewerAndSeesTheirScheduleReadOnly() {
+        Interviewer kavya = interviewer("Kavya Menon");
+        long held = inRoundTwo("sched.recruiter@example.com", kavya);
+        bookInPast(held, 30);
+        String list = http.getForObject("/interviewers?interviewer=" + kavya.id() + "&tab=completed", String.class);
+        assertThat(list).contains("data-testid=\"interviewer-select\"").contains("data-testid=\"schedule-row\" data-candidate=\"" + held + "\"")
+                .contains("Waiting for feedback").doesNotContain("send-verdict").doesNotContain("name=\"verdict\"");
+        assertThat(http.getForObject("/interviewers", String.class)).doesNotContain("data-testid=\"schedule-row\"");
+        assertThat(http.getForEntity("/interviewers?interviewer=999999", String.class).getStatusCode())
+                .isEqualTo(HttpStatus.NOT_FOUND);
+    }
+
+    private static List<Long> ids(List<InterviewerRounds.Item> items, List<Long> mine) {
+        return items.stream().map(i -> i.candidate().id()).filter(mine::contains).toList();
+    }
+
+    private static String section(String page, long candidateId) {
+        int from = page.indexOf("id=\"c" + candidateId + "\"");
+        int to = page.indexOf("</section>", from);
+        return page.substring(from, to);
+    }
+
+    /** Books the earliest or the latest free time on the candidate's link. */
+    private void book(long candidateId, boolean latest) {
+        var link = bookings.findByCandidate(candidateId).getFirst();
+        var free = bookInterview.open(link.token()).orElseThrow().free();
+        bookInterview.book(link.token(), latest ? free.getLast().start() : free.getFirst().start());
+    }
+
+    /** A booked interview that has already happened (hours ago; a few seconds apart so times stay unique). */
+    private void bookInPast(long candidateId, int hoursAgo) {
+        book(candidateId, false);
+        jdbc.sql("""
+                UPDATE interview_booking
+                SET slot_start = now() - make_interval(hours => :h, secs => :s),
+                    slot_end = now() - make_interval(hours => :h - 1, secs => :s)
+                WHERE candidate_id = :id AND status = 'BOOKED'
+                """).param("h", hoursAgo).param("s", (int) (System.nanoTime() % 3000)).param("id", candidateId).update();
+    }
+
+    private long inRoundTwo(String email, Interviewer interviewer) {
+        long goal = createGoal.create("Hire 5 SDRs, schedule test " + System.nanoTime()).id();
+        await().atMost(Duration.ofSeconds(10)).until(() -> goals.find(goal).orElseThrow().aiDraftStatus() == AiDraftStatus.DONE);
+        review.approve(goal, "Alex Recruiter");
+        long id = candidates.create(goal, "Schedule " + email.substring(0, email.indexOf('@')), email, "f",
+                "Sold software to clinics.").id();
+        events.record(StageEvent.entry(id, Actor.RECRUITER, "Resume uploaded"));
+        moveStage.move(id, Stage.APPLIED, Stage.SCREENED, null, null);
+        invite.invite(id);
+        jdbc.sql("UPDATE interview SET status = 'COMPLETED', scoring_status = 'DONE', decision = 'ADVANCE' WHERE candidate_id = :id")
+                .param("id", id).update();
+        moveStage.move(id, Stage.ROUND_1, Stage.ROUND_2, null, interviewer.id());
+        return id;
+    }
+
+    private Interviewer interviewer(String name) {
+        return interviewers.findActive().stream().filter(i -> i.name().equals(name)).findFirst().orElseThrow();
+    }
+}

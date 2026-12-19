@@ -416,6 +416,13 @@ Candidate communication (added; built in this order, one step at a time):
      cancels it if unsent; "send again" only while the booking stands.
    - The Interviewers page (sidebar) lists everyone with department, team, email, their week and their link; the
      candidate page has "Copy interviewer link" for the round's interviewer.
+   - Schedule (after step 10): the interviewer's page has two tabs. Upcoming: candidates now in their rounds with a
+     booked time ahead, earliest first, then those not booked yet. Completed: booked times that have passed, newest
+     first, with their verdict or "waiting for feedback", including candidates who have left the round since (no
+     verdict form for them). A verdict is sent from either tab while the candidate is in the round. On the
+     Interviewers page the recruiter picks any interviewer from a dropdown and sees the same two tabs, read-only:
+     the verdict and notes stay the interviewer's own. Code: InterviewerRounds (forToken, forInterviewer),
+     BookingRepository.bookedFor.
    - Suggestion (code, no AI; core/interviewer InterviewerSuggestion): for a move into a human round, the active
      interviewers ranked by role fit (the round's "run by", same words rule as before), then skill words shared with
      what the round checks, then the fewest booked interviews in the next 7 days; the top one's reason is shown
