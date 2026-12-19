@@ -19,20 +19,28 @@ public final class ProfileRules {
     private ProfileRules() {
     }
 
-    /** @return problems found; empty means the draft is valid */
-    /** Must-haves a CV cannot show (spoken English, fluency, soft skills): checked on save and on approve. */
+    /**
+     * Must-haves a CV cannot show (spoken English, fluency, soft skills) are critical-to-hire instead, and
+     * critical-to-hire is only for those. Checked on save and on approve.
+     */
     public static List<String> mustHavesACvCanShow(List<Criterion> criteria) {
         List<String> problems = new ArrayList<>();
         for (Criterion criterion : criteria) {
-            if (criterion.importance() == Importance.MUST) {
-                NotOnACv.phrase(criterion.name()).ifPresent(phrase -> problems.add("'" + criterion.name()
-                        + "' cannot be a resume must-have: a CV cannot show it (\"" + phrase + "\"). Make it a"
-                        + " nice-to-have, or leave it to the AI interview, which tests communication."));
+            var phrase = NotOnACv.phrase(criterion.name());
+            if (criterion.importance() == Importance.MUST && phrase.isPresent()) {
+                problems.add("'" + criterion.name() + "' cannot be a resume must-have: a CV cannot show it (\""
+                        + phrase.get() + "\"). Mark it critical-to-hire: an interview round checks it instead.");
+            }
+            if (criterion.importance() == Importance.CRITICAL && phrase.isEmpty()) {
+                problems.add("'" + criterion.name() + "' is something a CV can show: make it a must-have or a"
+                        + " nice-to-have. Critical-to-hire is for what only an interview can check, such as"
+                        + " communication or a language.");
             }
         }
         return problems;
     }
 
+    /** @return problems found; empty means the draft is valid */
     public static List<String> check(ProfileDraft draft) {
         List<String> problems = new ArrayList<>();
 

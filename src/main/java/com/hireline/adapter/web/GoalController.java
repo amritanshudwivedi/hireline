@@ -27,6 +27,7 @@ import com.hireline.app.goal.RoundPlans;
 import com.hireline.app.interview.InterviewSpecs;
 import com.hireline.core.goal.AiDraftStatus;
 import com.hireline.core.goal.HiringGoal;
+import com.hireline.core.interview.CriticalToHire;
 import com.hireline.core.interview.InterviewStage;
 import com.hireline.core.port.CandidateRepository;
 import com.hireline.core.port.GoalRepository;
@@ -203,6 +204,8 @@ class GoalController {
         model.addAttribute("profile", profile);
         model.addAttribute("planInUse", profile == null ? null : roundPlans.inUse(profile));
         model.addAttribute("specInUse", profile == null ? null : specs.forProfile(profile));
+        model.addAttribute("criticalByRound", profile == null ? Map.of()
+                : CriticalToHire.byRound(profile.criteria(), specs.forProfile(profile), roundPlans.inUse(profile).plan()));
         model.addAttribute("parts", InterviewStage.PARTS);
         model.addAttribute("form", form);
         model.addAttribute("problems", problems);

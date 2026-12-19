@@ -129,7 +129,7 @@
             <tr><th>Criterion</th><th>Importance</th><th>Weight</th><th>Why</th></tr>
             <tr th:each="c : ${profile.criteria()}">
                 <td th:text="${c.name()}">name</td>
-                <td th:text="${c.importance().name() == 'MUST'} ? 'Must-have' : 'Nice-to-have'">MUST</td>
+                <td th:text="${c.importance().label()}">MUST</td>
                 <td th:text="${c.weight()}">5</td>
                 <td class="muted" th:text="${c.reason()}">reason</td>
             </tr>
@@ -144,7 +144,9 @@
                 <td th:text="${s.count}">1</td>
                 <td th:text="${r.name()}">name</td>
                 <td th:text="${r.owner().name() == 'AI'} ? 'AI interview' : ${r.ownerRole()}">role</td>
-                <td class="muted" th:text="${r.checks()}">checks</td>
+                <td class="muted"><span th:text="${r.checks()}">checks</span>
+                    <th:block th:if="${criticalByRound.containsKey(s.count)}"><br><b data-testid="critical-in-round"
+                        th:text="|Critical-to-hire: ${#strings.listJoin(criticalByRound.get(s.count), ', ')}|">x</b></th:block></td>
             </tr>
         </table>
         <h3>AI interview (round 1)</h3>
@@ -178,6 +180,7 @@
                     <select th:field="*{criteria[__${s.index}__].importance}">
                         <option value="MUST">Must-have</option>
                         <option value="NICE">Nice-to-have</option>
+                        <option value="CRITICAL">Critical-to-hire</option>
                     </select>
                 </td>
                 <td><input type="number" min="1" max="10" th:field="*{criteria[__${s.index}__].weight}"></td>
@@ -198,13 +201,17 @@
                 <td><input th:field="*{rounds[__${s.index}__].name}" size="22"></td>
                 <th:block th:if="${s.first}">
                     <td>AI interview</td>
-                    <td class="muted" th:text="${planInUse.plan().rounds().isEmpty() ? '' : planInUse.plan().round(1).checks()}">
-                        Fixed by the interview rubric</td>
+                    <td class="muted"><span th:text="${planInUse.plan().rounds().isEmpty() ? '' : planInUse.plan().round(1).checks()}">
+                        Fixed by the interview rubric</span>
+                        <th:block th:if="${criticalByRound.containsKey(1)}"><br><b data-testid="critical-in-round"
+                            th:text="|Critical-to-hire: ${#strings.listJoin(criticalByRound.get(1), ', ')}|">x</b></th:block></td>
                     <td></td>
                 </th:block>
                 <th:block th:unless="${s.first}">
                     <td><input th:field="*{rounds[__${s.index}__].ownerRole}" size="18" placeholder="e.g. Sales manager"></td>
-                    <td><input th:field="*{rounds[__${s.index}__].checks}" size="50"></td>
+                    <td><input th:field="*{rounds[__${s.index}__].checks}" size="50">
+                        <th:block th:if="${criticalByRound.containsKey(s.count)}"><br><b data-testid="critical-in-round"
+                            th:text="|Critical-to-hire: ${#strings.listJoin(criticalByRound.get(s.count), ', ')}|">x</b></th:block></td>
                     <td><button type="button" class="remove-round">Remove</button></td>
                 </th:block>
             </tr>
@@ -256,6 +263,7 @@
                     <select name="criteria[ROW_INDEX].importance">
                         <option value="MUST">Must-have</option>
                         <option value="NICE" selected>Nice-to-have</option>
+                        <option value="CRITICAL">Critical-to-hire</option>
                     </select>
                 </td>
                 <td><input type="number" min="1" max="10" name="criteria[ROW_INDEX].weight"></td>

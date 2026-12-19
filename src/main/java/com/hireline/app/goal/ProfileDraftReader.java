@@ -27,7 +27,7 @@ import com.hireline.core.profile.RoundOwner;
 import com.hireline.core.profile.RoundPlan;
 
 /**
- * Reads the AI's role-profile JSON (shape: prompts/draft-role-profile.v7.md) into an {@link AiProfileDraft}.
+ * Reads the AI's role-profile JSON (shape: prompts/draft-role-profile.v8.md) into an {@link AiProfileDraft}.
  * Tolerates common slips (aliases, "must-have", "8/10"), then applies the same {@link ProfileRules}
  * a recruiter's edit must pass.
  */
@@ -35,6 +35,7 @@ class ProfileDraftReader implements OutputReader<AiProfileDraft> {
 
     private static final Set<String> MUST_WORDS = Set.of("must", "musthave", "required", "mandatory");
     private static final Set<String> WHOLE_CALL = Set.of("wholecall", "throughout", "all", "every", "everypart");
+    private static final Set<String> CRITICAL_WORDS = Set.of("critical", "criticaltohire");
     private static final Set<String> NICE_WORDS = Set.of("nice", "nicetohave", "preferred", "optional", "bonus");
 
     /** Rounds the recruiter asked for; null to accept any valid count. */
@@ -67,12 +68,38 @@ class ProfileDraftReader implements OutputReader<AiProfileDraft> {
                     c.text("reason", "why", "rationale")));
         }
 
-        // Normalize before validating (design rule 6): what a CV cannot show is not a resume check. The AI is told
-        // so (prompt v7) but may still turn a recruiter correction such as "Fluent Hindi is a must" into one;
-        // code takes it out and moves it to the interview's communication skill (see moveToInterview).
-        List<Criterion> moved = criteria.stream().filter(c -> NotOnACv.phrase(c.name()).isPresent()).toList();
+        // Normalize before validating (design rule 6): what a CV cannot show is not a resume check (prompt v8).
+        // A must-have like that becomes critical-to-hire (an interview round checks it); a nice-to-have like that
+        // is taken out and added to the interview's communication skill (see moveToInterview). Critical-to-hire
+        // for something a CV can show becomes a must-have.
+        List<String> notes = new ArrayList<>();
+        List<String> relabelled = new ArrayList<>();
+        for (int i = 0; i < criteria.size(); i++) {
+            Criterion c = criteria.get(i);
+            boolean notOnACv = NotOnACv.phrase(c.name()).isPresent();
+            Importance fixed = c.importance() == Importance.MUST && notOnACv ? Importance.CRITICAL
+                    : c.importance() == Importance.CRITICAL && !notOnACv ? Importance.MUST : null;
+            // Critical-to-hire is not scored, so the AI may leave out its weight; any value in range will do.
+            int weight = (fixed == Importance.CRITICAL || fixed == null && c.importance() == Importance.CRITICAL)
+                    && (c.weight() < ProfileRules.MIN_WEIGHT || c.weight() > ProfileRules.MAX_WEIGHT)
+                    ? ProfileRules.MIN_WEIGHT : c.weight();
+            if (weight != c.weight() && fixed == null) {
+                criteria.set(i, new Criterion(c.name(), c.importance(), weight, c.reason()));
+            }
+            if (fixed != null) {
+                criteria.set(i, new Criterion(c.name(), fixed, weight, c.reason()));
+                relabelled.add(c.name().toLowerCase(Locale.ROOT));
+                notes.add(fixed == Importance.CRITICAL
+                        ? "'" + c.name() + "' is critical-to-hire: a CV cannot prove it, so an interview round checks"
+                                + " it and the resume score leaves it out."
+                        : "'" + c.name() + "' is a must-have: a CV can show it, so the resume is checked for it.");
+            }
+        }
+        List<Criterion> moved = criteria.stream()
+                .filter(c -> c.importance() == Importance.NICE && NotOnACv.phrase(c.name()).isPresent()).toList();
         criteria.removeAll(moved);
-        InterviewSpec spec = moveToInterview(spec(root.get("interview_spec", "interview", "spec")), moved);
+        InterviewSpec asDrafted = spec(root.get("interview_spec", "interview", "spec"));
+        InterviewSpec spec = tieCriticalToTheInterview(moveToInterview(asDrafted, moved), asDrafted, criteria);
 
         ProfileDraft draft = new ProfileDraft(
                 root.text("role", "job_title", "title"),
@@ -91,11 +118,13 @@ class ProfileDraftReader implements OutputReader<AiProfileDraft> {
         if (!problems.isEmpty()) {
             throw new InvalidLlmOutputException(String.join(" ", problems));
         }
-        // The AI's own line about a criterion code took out would contradict code's line: keep only code's.
-        List<String> movedNames = moved.stream().map(c -> c.name().toLowerCase(Locale.ROOT)).toList();
+        // The AI's own line about a criterion code changed would contradict code's line: keep only code's.
+        List<String> movedNames = new ArrayList<>(relabelled);
+        moved.forEach(c -> movedNames.add(c.name().toLowerCase(Locale.ROOT)));
         List<String> assumptions = new ArrayList<>(assumptions(root.get("assumptions")).stream()
                 .filter(line -> movedNames.stream().noneMatch(name -> line.toLowerCase(Locale.ROOT).contains(name)))
                 .toList());
+        assumptions.addAll(notes);
         moved.forEach(c -> assumptions.add("'" + c.name() + "' is not a resume criterion: a CV cannot show it, so"
                 + " the AI interview's communication skill checks it instead."));
         return new AiProfileDraft(draft, assumptions);
@@ -155,7 +184,9 @@ class ProfileDraftReader implements OutputReader<AiProfileDraft> {
             if (!wholeCall && part == null) {
                 throw new InvalidLlmOutputException("unknown part for skill '" + s.text("name") + "': " + testedIn);
             }
-            skills.add(new Skill(s.text("name", "skill"), importance(s), s.text("description", "what_it_shows"),
+            // A skill is MUST or NICE; "critical" on a skill means a must-have skill.
+            Importance importance = importance(s);
+            skills.add(new Skill(s.text("name", "skill"), importance == Importance.CRITICAL ? Importance.MUST : importance, s.text("description", "what_it_shows"),
                     part, fromCriterion(s.text("from_criterion", "criterion"))));
         }
         return new InterviewSpec(null, spec.text("title"), spec.text("persona_name", "name"),
@@ -217,14 +248,64 @@ class ProfileDraftReader implements OutputReader<AiProfileDraft> {
     }
 
     /**
-     * Prompt v7: the interview has at least one interview-only skill, the communication skill, which tests what
-     * a CV cannot show (criteria like that were taken out above; skills from them became interview-only).
+     * A skill from a critical-to-hire criterion is a must-have skill: the interview checks what the profile says
+     * is critical. If no skill comes from one yet, the AI's own interview-only communication skill is pointed at
+     * the first such criterion, so the AI interview (round 1) checks it; any others are left to the first human
+     * round (CriticalToHire).
+     */
+    private static InterviewSpec tieCriticalToTheInterview(InterviewSpec spec, InterviewSpec asDrafted,
+                                                           List<Criterion> criteria) {
+        Set<String> critical = new HashSet<>();
+        criteria.stream().filter(c -> c.importance() == Importance.CRITICAL)
+                .forEach(c -> critical.add(c.name().strip().toLowerCase(Locale.ROOT)));
+        if (critical.isEmpty()) {
+            return spec;
+        }
+        List<Skill> skills = new ArrayList<>(spec.skills());
+        Set<String> tied = new HashSet<>();
+        for (int i = 0; i < skills.size(); i++) {
+            Skill s = skills.get(i);
+            String from = s.fromCriterion() == null ? null : s.fromCriterion().strip().toLowerCase(Locale.ROOT);
+            if (from != null && critical.contains(from)) {
+                tied.add(from);
+                skills.set(i, new Skill(s.name(), Importance.MUST, s.description(), s.testedIn(), s.fromCriterion()));
+            }
+        }
+        if (tied.isEmpty()) {
+            String first = criteria.stream().filter(c -> c.importance() == Importance.CRITICAL).findFirst()
+                    .orElseThrow().name();
+            int target = -1; // the AI's communication skill; else one code made interview-only
+            for (int i = 0; i < skills.size() && target < 0; i++) {
+                if (asDrafted.skills().get(i).fromCriterion() == null) {
+                    target = i;
+                }
+            }
+            for (int i = 0; i < skills.size() && target < 0; i++) {
+                if (skills.get(i).fromCriterion() == null) {
+                    target = i;
+                }
+            }
+            if (target >= 0) {
+                Skill s = skills.get(target);
+                skills.set(target, new Skill(s.name(), Importance.MUST, s.description(), s.testedIn(), first));
+            }
+        }
+        return spec.withSkills(skills);
+    }
+
+    /**
+     * Prompt v8: the interview has a communication skill, interview-only or from a critical-to-hire criterion,
+     * which tests what a CV cannot show.
      * A recruiter's edit is held to the must-have part of the rule by ProfileRules.
      */
     private static List<String> communicationInTheInterview(ProfileDraft draft) {
         List<String> problems = new ArrayList<>();
-        long interviewOnly = draft.interviewSpec().skills().stream().filter(s -> s.fromCriterion() == null).count();
-        if (interviewOnly == 0) {
+        Set<String> critical = new HashSet<>();
+        draft.criteria().stream().filter(c -> c.importance() == Importance.CRITICAL)
+                .forEach(c -> critical.add(c.name().strip().toLowerCase(Locale.ROOT)));
+        long communication = draft.interviewSpec().skills().stream().filter(s -> s.fromCriterion() == null
+                || critical.contains(s.fromCriterion().strip().toLowerCase(Locale.ROOT))).count();
+        if (communication == 0) {
             problems.add("the interview needs a skill marked interview_only, for spoken or written communication.");
         }
         return problems;
@@ -305,7 +386,10 @@ class ProfileDraftReader implements OutputReader<AiProfileDraft> {
         if (NICE_WORDS.contains(word)) {
             return Importance.NICE;
         }
-        throw new InvalidLlmOutputException("importance should be MUST or NICE, got: " + value);
+        if (CRITICAL_WORDS.contains(word)) {
+            return Importance.CRITICAL;
+        }
+        throw new InvalidLlmOutputException("importance should be MUST, NICE or CRITICAL, got: " + value);
     }
 
     private static LocalDate date(String value) {

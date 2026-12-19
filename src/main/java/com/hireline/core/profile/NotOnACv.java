@@ -36,7 +36,14 @@ public final class NotOnACv {
             Pattern.compile("\\b(bilingual|multilingual)\\b"),
             Pattern.compile("\\bnative speaker\\b"),
             Pattern.compile("\\bsoft skills?\\b"),
-            Pattern.compile("\\binterpersonal skills?\\b"));
+            Pattern.compile("\\binterpersonal skills?\\b"),
+            // The soft skills prompt v8 names. "Energy" alone is not one: "Energy sector sales" must pass.
+            Pattern.compile("\\bconfiden(t|ce)\\b"),
+            Pattern.compile("\\battitude\\b"),
+            Pattern.compile("\\b(high|positive|great|good) energy\\b"),
+            Pattern.compile("\\benergetic\\b"),
+            Pattern.compile("\\benthusias(m|tic)\\b"),
+            Pattern.compile("\\b(empathy|empathetic)\\b"));
 
     private NotOnACv() {
     }

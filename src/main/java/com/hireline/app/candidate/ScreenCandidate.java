@@ -83,6 +83,7 @@ public class ScreenCandidate {
             List<ResumeFact> known = facts.findByCandidate(candidateId);
             Set<String> knownCriteria = known.stream().map(ResumeFact::criterion).collect(Collectors.toSet());
             List<String> missing = profile.criteria().stream()
+                    .filter(c -> c.importance().isResumeCheck()) // critical-to-hire: a CV cannot prove it
                     .map(Criterion::name)
                     .filter(name -> !knownCriteria.contains(name))
                     .toList();

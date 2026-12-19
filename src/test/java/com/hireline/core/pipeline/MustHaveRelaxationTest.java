@@ -44,6 +44,16 @@ class MustHaveRelaxationTest {
         assertThat(MustHaveRelaxation.options(oneMust, null, pool, 70)).isEmpty();
     }
 
+    /** Critical-to-hire is not a resume check, so relaxing it would add nobody: never offered. */
+    @Test
+    void neverOffersCriticalToHire() {
+        List<Criterion> criteria = List.of(A, B, new Criterion("Fluent Hindi", Importance.CRITICAL, 5, ""));
+        List<List<ResumeFact>> pool = List.of(List.of(fact("A", Match.YES, true), fact("B", Match.PARTIAL, true)));
+        assertThat(MustHaveRelaxation.options(criteria, null, pool, 70))
+                .extracting(MustHaveRelaxation.Option::criterion).containsExactly("B");
+        assertThat(MustHaveRelaxation.relax(criteria, null, "Fluent Hindi")).isEmpty();
+    }
+
     @Test
     void neverLeavesTheInterviewWithoutAMustHaveSkill() {
         Skill fromB = new Skill("Closing", Importance.MUST, "d", InterviewStage.CLOSE, "B");

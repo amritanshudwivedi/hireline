@@ -17,6 +17,10 @@
     <ul><li th:each="c : ${profile.criteria()}" th:if="${c.importance().name() == 'MUST'}" th:text="${c.name()}">x</li></ul>
     <p><b>Nice to have</b></p>
     <ul><li th:each="c : ${profile.criteria()}" th:if="${c.importance().name() == 'NICE'}" th:text="${c.name()}">x</li></ul>
+    <th:block th:if="${profile.criteria().?[importance().name() == 'CRITICAL'].size() > 0}">
+        <p><b>Checked in the interview</b> (not from your CV)</p>
+        <ul><li th:each="c : ${profile.criteria()}" th:if="${c.importance().name() == 'CRITICAL'}" th:text="${c.name()}">x</li></ul>
+    </th:block>
 
     <h2>Apply</h2>
     <ul class="problems" th:unless="${problems.isEmpty()}">

@@ -111,10 +111,10 @@
         <tr><th>Criterion</th><th>Importance</th><th>Weight</th><th>Match</th><th>Points</th><th></th></tr>
         <tr th:each="line : ${score.lines()}">
             <td th:text="${line.criterion()}">criterion</td>
-            <td th:text="${line.importance().name() == 'MUST'} ? 'Must-have' : 'Nice-to-have'">MUST</td>
-            <td th:text="${line.weight()}">8</td>
+            <td th:text="${line.importance().label()}">MUST</td>
+            <td th:text="${line.importance().isResumeCheck()} ? ${line.weight()} : '—'">8</td>
             <td th:text="${line.match()} ?: '—'">YES</td>
-            <td th:text="${#numbers.formatDecimal(line.points(), 1, 1)}">8.0</td>
+            <td th:text="${line.importance().isResumeCheck()} ? ${#numbers.formatDecimal(line.points(), 1, 1)} : '—'">8.0</td>
             <td class="muted" th:text="${line.note()}">note</td>
         </tr>
         <tfoot>
