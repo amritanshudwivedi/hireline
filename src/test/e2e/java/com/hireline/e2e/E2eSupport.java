@@ -114,14 +114,26 @@ abstract class E2eSupport {
         context.close();
     }
 
+    /**
+     * With {@code -De2e.screenshots=all}, every step also saves a screenshot of the page before and after it,
+     * for a walkthrough of the pages (the recruiter agent reads them). Off by default.
+     */
+    static final boolean EVERY_STEP = "all".equals(System.getProperty("e2e.screenshots"));
+
     /** Runs one named step; on failure saves a screenshot and reports the step and the screenshot path. */
     void step(String name, Runnable action) {
         stepNumber++;
+        String slug = name.toLowerCase().replaceAll("[^a-z0-9]+", "-");
+        if (EVERY_STEP) {
+            walkthrough(slug, "before");
+        }
         try {
             action.run();
+            if (EVERY_STEP) {
+                walkthrough(slug, "after");
+            }
         } catch (Throwable failure) {
-            Path shot = SCREENSHOTS.resolve(String.format("%s-%02d-%s.png", testName, stepNumber,
-                    name.toLowerCase().replaceAll("[^a-z0-9]+", "-")));
+            Path shot = SCREENSHOTS.resolve(String.format("%s-%02d-%s.png", testName, stepNumber, slug));
             try {
                 page.screenshot(new Page.ScreenshotOptions().setPath(shot).setFullPage(true));
             } catch (RuntimeException ignored) {
@@ -129,6 +141,18 @@ abstract class E2eSupport {
             }
             throw new AssertionError("Step " + stepNumber + " \"" + name + "\" failed: " + failure.getMessage()
                     + "\nScreenshot: " + shot.toAbsolutePath(), failure);
+        }
+    }
+
+    private void walkthrough(String slug, String when) {
+        if (page.url().equals("about:blank")) {
+            return; // nothing shown yet
+        }
+        try {
+            page.screenshot(new Page.ScreenshotOptions().setFullPage(true).setPath(SCREENSHOTS.resolve("walkthrough")
+                    .resolve(String.format("%s-%02d-%s-%s.png", testName, stepNumber, slug, when))));
+        } catch (RuntimeException ignored) {
+            // a walkthrough picture is a nice-to-have; never fail a test over it
         }
     }
 
