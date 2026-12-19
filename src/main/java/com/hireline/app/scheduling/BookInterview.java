@@ -173,12 +173,8 @@ public class BookInterview {
 
     private void confirm(Candidate candidate, Booking booking, Round round, Interviewer interviewer, Slot slot,
                          String intro, int changesSoFar) {
-        int left = settings.maxChanges() - changesSoFar;
-        String changeLine = left > 0
-                ? "Need another time? Change it from your booking page until " + hours(settings.changesCloseBefore())
-                        + " before the interview (" + (left == 1 ? "one more change" : left + " changes") + " left): "
-                        + publicBaseUrl + "/book/" + booking.token()
-                : "This time can no longer be changed online. If it does not work for you, reply to this email.";
+        String changeLine = changeLine(slot.start(), Instant.now(), settings.maxChanges() - changesSoFar,
+                settings.changesCloseBefore(), publicBaseUrl + "/book/" + booking.token());
         queueEmail.queue(candidate.id(), candidate.email(), EmailKind.BOOKING_CONFIRMED, booking.forStage(), Map.of(
                 "name", candidate.name(),
                 "role", goals.find(candidate.goalId()).map(g -> g.role()).orElse("this"),
@@ -190,6 +186,18 @@ public class BookInterview {
                 "when", slot.label(settings.zone()),
                 "changeLine", changeLine,
                 "deleteLink", publicBaseUrl + "/privacy/" + candidate.accessToken()), Duration.ZERO);
+    }
+
+    /**
+     * The confirmation's line on changing the time: the booking link with the changes left and the cutoff, or,
+     * when no change is left or the interview is already within the cutoff, to reply instead.
+     */
+    static String changeLine(Instant slotStart, Instant now, int changesLeft, Duration closesBefore, String link) {
+        if (changesLeft <= 0 || !now.isBefore(slotStart.minus(closesBefore))) {
+            return "This time can no longer be changed online. If it does not work for you, reply to this email.";
+        }
+        return "Need another time? Change it here until " + hours(closesBefore) + " before the interview ("
+                + (changesLeft == 1 ? "one more change" : changesLeft + " changes") + " left): " + link;
     }
 
     /** "24 hours", "2 days". */

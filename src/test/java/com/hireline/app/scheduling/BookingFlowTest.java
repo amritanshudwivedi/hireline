@@ -356,7 +356,7 @@ class BookingFlowTest {
         assertThat(http.getForObject("/book/" + token, String.class)).contains("data-testid=\"change-time\"")
                 .contains("2 changes left");
         assertThat(email(id, EmailKind.BOOKING_CONFIRMED).body()).contains("Your interview is booked.")
-                .contains("Change it from your booking page until 24 hours before the interview (2 changes left)")
+                .contains("Need another time? Change it here until 24 hours before the interview (2 changes left)")
                 .contains("/book/" + token);
 
         var form = new LinkedMultiValueMap<String, String>();
