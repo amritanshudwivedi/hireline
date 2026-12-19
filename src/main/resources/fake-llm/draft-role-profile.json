@@ -104,7 +104,7 @@
               "importance": "NICE",
               "description": "Explains technical points in plain words and checks understanding.",
               "tested_in": "whole_call",
-              "from_criterion": "Java or Kotlin in production"
+              "from_criterion": "interview_only"
             }
           ]
         },
@@ -133,10 +133,10 @@
             "reason": "The role is mostly generating new pipeline."
           },
           {
-            "name": "Clear spoken and written English",
+            "name": "Full-cycle sales (closing deals)",
             "importance": "MUST",
             "weight": 7,
-            "reason": "Every customer touch is a call or an email."
+            "reason": "SDRs here also close small deals, not only book meetings."
           },
           {
             "name": "Track record against a quota",
@@ -237,10 +237,10 @@
             },
             {
               "name": "Clarity of communication",
-              "importance": "NICE",
+              "importance": "MUST",
               "description": "Clear, concise, easy to follow; checks understanding.",
               "tested_in": "whole_call",
-              "from_criterion": "Clear spoken and written English"
+              "from_criterion": "interview_only"
             },
             {
               "name": "Asking for next steps",
@@ -272,10 +272,10 @@
             "reason": "The role is mostly generating new pipeline."
           },
           {
-            "name": "Clear spoken and written English",
+            "name": "Full-cycle sales (closing deals)",
             "importance": "MUST",
             "weight": 7,
-            "reason": "Every customer touch is a call or an email."
+            "reason": "SDRs here also close small deals, not only book meetings."
           },
           {
             "name": "Track record against a quota",
@@ -370,10 +370,10 @@
             },
             {
               "name": "Clarity of communication",
-              "importance": "NICE",
+              "importance": "MUST",
               "description": "Clear, concise, easy to follow; checks understanding.",
               "tested_in": "whole_call",
-              "from_criterion": "Clear spoken and written English"
+              "from_criterion": "interview_only"
             },
             {
               "name": "Asking for next steps",

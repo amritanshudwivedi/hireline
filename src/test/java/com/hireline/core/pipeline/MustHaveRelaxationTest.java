@@ -3,9 +3,13 @@ package com.hireline.core.pipeline;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.List;
+import java.util.Map;
 
 import org.junit.jupiter.api.Test;
 
+import com.hireline.core.interview.InterviewSpec;
+import com.hireline.core.interview.InterviewStage;
+import com.hireline.core.interview.Skill;
 import com.hireline.core.profile.Criterion;
 import com.hireline.core.profile.Importance;
 import com.hireline.core.resume.Match;
@@ -38,6 +42,16 @@ class MustHaveRelaxationTest {
         List<Criterion> oneMust = List.of(A, new Criterion("B", Importance.NICE, 5, ""));
         List<List<ResumeFact>> pool = List.of(List.of(fact("A", Match.PARTIAL, true), fact("B", Match.YES, true)));
         assertThat(MustHaveRelaxation.options(oneMust, null, pool, 70)).isEmpty();
+    }
+
+    @Test
+    void neverLeavesTheInterviewWithoutAMustHaveSkill() {
+        Skill fromB = new Skill("Closing", Importance.MUST, "d", InterviewStage.CLOSE, "B");
+        Skill fromA = new Skill("Discovery", Importance.NICE, "d", InterviewStage.EXPLORE, "A");
+        InterviewSpec spec = new InterviewSpec(null, "t", "Priya", "buyer", "s", "b", "o", List.of(fromA, fromB),
+                Map.of(), Map.of());
+        assertThat(MustHaveRelaxation.relax(CRITERIA, spec, "B")).isEmpty(); // Closing was the only MUST skill
+        assertThat(MustHaveRelaxation.relax(CRITERIA, spec, "A")).isPresent();
     }
 
     private static ResumeFact fact(String criterion, Match match, boolean verified) {

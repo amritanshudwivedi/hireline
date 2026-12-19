@@ -20,6 +20,19 @@ public final class ProfileRules {
     }
 
     /** @return problems found; empty means the draft is valid */
+    /** Must-haves a CV cannot show (spoken English, fluency, soft skills): checked on save and on approve. */
+    public static List<String> mustHavesACvCanShow(List<Criterion> criteria) {
+        List<String> problems = new ArrayList<>();
+        for (Criterion criterion : criteria) {
+            if (criterion.importance() == Importance.MUST) {
+                NotOnACv.phrase(criterion.name()).ifPresent(phrase -> problems.add("'" + criterion.name()
+                        + "' cannot be a resume must-have: a CV cannot show it (\"" + phrase + "\"). Make it a"
+                        + " nice-to-have, or leave it to the AI interview, which tests communication."));
+            }
+        }
+        return problems;
+    }
+
     public static List<String> check(ProfileDraft draft) {
         List<String> problems = new ArrayList<>();
 
@@ -34,6 +47,7 @@ public final class ProfileRules {
         } else if (draft.criteria().stream().noneMatch(c -> c.importance() == Importance.MUST)) {
             problems.add("At least one criterion must be a must-have.");
         }
+        problems.addAll(mustHavesACvCanShow(draft.criteria()));
 
         Set<String> seen = new HashSet<>();
         for (int i = 0; i < draft.criteria().size(); i++) {

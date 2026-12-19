@@ -33,5 +33,9 @@ public interface RoleProfileRepository {
     void replaceDraft(long profileId, List<Criterion> criteria, RoundPlan roundPlan, InterviewSpec interviewSpec,
                       String promptVersion, String model);
 
-    void approve(long profileId, String approvedBy);
+    /**
+     * Approves the draft, but only if its criteria are still {@code asChecked}: an edit that landed after the
+     * rules were checked makes this return false, and nothing is approved.
+     */
+    boolean approve(long profileId, String approvedBy, List<Criterion> asChecked);
 }

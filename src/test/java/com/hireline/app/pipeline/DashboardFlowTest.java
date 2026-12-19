@@ -97,14 +97,16 @@ class DashboardFlowTest {
         long goal = approvedGoal();
         review.relaxMustHave(goal, OUTBOUND);
 
-        // B2B is the source of the interview's last must-have skill: relaxing it too would leave none.
-        assertThatThrownBy(() -> review.relaxMustHave(goal, "B2B sales experience"))
+        // The interview keeps its must-have communication skill, so B2B can be relaxed too; the last must-have
+        // criterion cannot. (A spec left with no must-have skill is covered in MustHaveRelaxationTest.)
+        review.relaxMustHave(goal, "B2B sales experience");
+        assertThatThrownBy(() -> review.relaxMustHave(goal, "Full-cycle sales (closing deals)"))
                 .isInstanceOf(InvalidInputException.class).hasMessageContaining("cannot be relaxed");
         // Already relaxed in the draft: a second click is refused, not applied twice.
         assertThatThrownBy(() -> review.relaxMustHave(goal, OUTBOUND)).isInstanceOf(InvalidInputException.class);
 
         jdbc.sql("UPDATE hiring_goal SET ai_draft_status = 'DRAFTING' WHERE id = :id").param("id", goal).update();
-        assertThatThrownBy(() -> review.relaxMustHave(goal, "Clear spoken and written English"))
+        assertThatThrownBy(() -> review.relaxMustHave(goal, "Full-cycle sales (closing deals)"))
                 .isInstanceOf(InvalidInputException.class).hasMessageContaining("redrafting");
     }
 
@@ -144,7 +146,7 @@ class DashboardFlowTest {
         facts.addMissing(id, List.of(
                 fact("B2B sales experience", Match.YES),
                 fact(OUTBOUND, outbound),
-                fact("Clear spoken and written English", Match.YES),
+                fact("Full-cycle sales (closing deals)", Match.YES),
                 fact("Track record against a quota", Match.YES),
                 fact("SaaS product knowledge", outbound == Match.YES ? Match.NO : Match.YES),
                 fact("CRM tools (Salesforce, HubSpot)", Match.NO)));

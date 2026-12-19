@@ -61,6 +61,12 @@ public record InterviewSpec(String version, String title, String personaName, St
         fallbacks = fallbacks == null ? Map.of() : Map.copyOf(fallbacks);
     }
 
+    /** The same spec with other skills (code's normalizing of an AI draft; recruiters cannot edit skills). */
+    public InterviewSpec withSkills(List<Skill> newSkills) {
+        return new InterviewSpec(version, title, personaName, personaRole, scenario, candidateBrief, opening,
+                newSkills, stageGoals, fallbacks);
+    }
+
     public InterviewSpec withVersion(String newVersion) {
         return new InterviewSpec(newVersion, title, personaName, personaRole, scenario, candidateBrief, opening,
                 skills, stageGoals, fallbacks);

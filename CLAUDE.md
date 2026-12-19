@@ -98,7 +98,8 @@ Rule: core never imports from adapter or Spring. Dependencies point inward.
    criteria, edited and approved with them. Round 1 is the AI interview and its "what it checks" is written by code
    from the interview spec's skills. NULL on versions approved before round plans: code uses DefaultRoundPlan (4 rounds).
    interview_spec (JSON, step 5c): the AI interview for this version (title, persona, scenario, candidate brief,
-   opening line, a goal and fallback line per part, 3 to 5 skills each with its part and source criterion).
+   opening line, a goal and fallback line per part, 3 to 5 skills each with its part and source criterion;
+   the one communication skill is "interview only", with no criterion).
    Drafted by the AI with the criteria, text edited and approved with them; skills change only by a redraft,
    except that relaxing a must-have from the dashboard also makes the skills from that criterion nice-to-have.
    NULL on versions from before 5c: code uses the built-in default spec (sales-role-play.v3).
@@ -139,6 +140,12 @@ Forward one step at a time; only allowed moves pass, everything else is refused.
 
 ## Decision rules
 
+- Resume criteria are only what a CV can show. Communication, spoken or written English, fluency in any
+  language and soft skills (code: NotOnACv, language-aware phrases) are never a resume must-have: ProfileRules
+  refuses one on save and on approve (approve takes only the criteria it checked). If the AI drafts one anyway
+  (e.g. from the correction "Fluent Hindi is a must"), code takes it out, adds it to the interview's
+  communication skill ("Also listens for: …"), repoints skills tied to it, and says so in the assumptions.
+  The interview always has a skill marked interview_only, for communication (prompt draft-role-profile v7).
 - Resume: YES earns the criterion's weight, PARTIAL half, NO or an unverified quote nothing.
   Score = points / total weight × 100. A must-have is met only by a verified YES; missing one ranks the
   candidate below everyone who has them all.

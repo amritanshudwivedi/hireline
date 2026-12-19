@@ -55,21 +55,21 @@ class ScoringFlowTest {
         long goalId = approvedGoal("Hire 20 SDRs for scoring");
         long candidateId = uploadSample(goalId);
 
-        // v1, fake profile + fake reading: B2B 9 + outbound 8 + English 7×½ + quota 7 + SaaS 0 (quote not found) + CRM 4
+        // v1, fake profile + fake reading: B2B 9 + outbound 8 + full-cycle 7×½ + quota 7 + SaaS 0 (quote not found) + CRM 4
         ResumeScore v1 = awaitScore(candidateId, 1);
         assertThat(v1.score()).isEqualTo(78.8); // 31.5 / 40
         assertThat(v1.mustHavesMet()).isFalse();
-        assertThat(v1.missingMustHaves()).containsExactly("Clear spoken and written English"); // PARTIAL
+        assertThat(v1.missingMustHaves()).containsExactly("Full-cycle sales (closing deals)"); // PARTIAL
 
         // v2: the recruiter only changes must/nice and a weight → re-score from saved facts, no AI call.
         long cacheRowsBefore = cacheRows();
         approveNewVersion(goalId, criteria -> {
-            criteria.set(2, new Criterion("Clear spoken and written English", Importance.NICE, 7, ""));
+            criteria.set(2, new Criterion("Full-cycle sales (closing deals)", Importance.NICE, 7, ""));
             criteria.set(5, new Criterion("CRM tools (Salesforce, HubSpot)", Importance.NICE, 8, ""));
         });
         ResumeScore v2 = awaitScore(candidateId, 2);
         assertThat(v2.mustHavesMet()).isTrue();
-        assertThat(v2.score()).isEqualTo(80.7); // 35.5 / 44: CRM now weighs 8, English is nice-to-have
+        assertThat(v2.score()).isEqualTo(80.7); // 35.5 / 44: CRM now weighs 8, full-cycle is nice-to-have
         assertThat(cacheRows()).isEqualTo(cacheRowsBefore);
         assertThat(facts.findByCandidate(candidateId)).hasSize(6);
 
@@ -113,7 +113,7 @@ class ScoringFlowTest {
         String candidatePage = http.getForObject("/candidates/" + candidateId, String.class);
         assertThat(candidatePage)
                 .contains("Score <span>78.8</span> / 100")
-                .contains("Missing must-haves: <span>Clear spoken and written English</span>")
+                .contains("Missing must-haves: <span>Full-cycle sales (closing deals)</span>")
                 .contains("Quote not found in resume, so not counted")
                 .contains("31.5");
     }

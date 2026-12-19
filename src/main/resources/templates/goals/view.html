@@ -428,7 +428,7 @@
                 <div class="muted" th:text="${s.description()}">description</div></td>
             <td th:text="${s.importance().name() == 'MUST'} ? 'Must-have' : 'Nice-to-have'">MUST</td>
             <td th:text="${s.testedIn() != null} ? ${s.testedIn()} : 'whole call'">EXPLORE</td>
-            <td class="muted" th:text="${s.fromCriterion()} ?: '—'">criterion</td>
+            <td class="muted" th:text="${s.fromCriterion()} ?: 'interview only'">criterion</td>
         </tr>
     </table>
 </th:block>
