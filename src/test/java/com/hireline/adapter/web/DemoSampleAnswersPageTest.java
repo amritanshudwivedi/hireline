@@ -49,8 +49,10 @@ class DemoSampleAnswersPageTest {
         String page = page(interview.token(), "");
         assertThat(page).contains("data-testid=\"sample-good\"").contains("data-testid=\"sample-bad\"");
 
-        String good = samples.answer(interviews.find(interview.id()).orElseThrow(), "good").orElseThrow();
-        assertThat(page(interview.token(), "?sample=good")).contains(HtmlUtils.htmlEscape(good));
+        String good = samples.answer(interviews.find(interview.id()).orElseThrow(), "good").orElseThrow().text();
+        // The fake AI writes no samples, so the page says the fixed one was used.
+        assertThat(page(interview.token(), "?sample=good")).contains(HtmlUtils.htmlEscape(good))
+                .contains("data-testid=\"sample-source\"").contains("fixed sample");
         assertThat(interviews.find(interview.id()).orElseThrow().candidateTurns()).isZero(); // filled, not sent
 
         // Code review: while a reply is on its way the part is not known yet, so no links and no sample.
@@ -61,7 +63,7 @@ class DemoSampleAnswersPageTest {
 
         session.send(interview.token(), good);
         await().atMost(Duration.ofSeconds(10)).until(() -> !interviews.find(interview.id()).orElseThrow().awaitingBuyer());
-        String next = samples.answer(interviews.find(interview.id()).orElseThrow(), "good").orElseThrow();
+        String next = samples.answer(interviews.find(interview.id()).orElseThrow(), "good").orElseThrow().text();
         assertThat(next).isNotEqualTo(good); // the AI moved on to the next part, and so does the sample
         assertThat(page(interview.token(), "?sample=good")).contains(HtmlUtils.htmlEscape(next));
     }
