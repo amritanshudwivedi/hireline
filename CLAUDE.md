@@ -132,7 +132,8 @@ Rule: core never imports from adapter or Spring. Dependencies point inward.
    job_description (JSON, step 9: summary, responsibilities, looking_for): on the public job page; drafted by the
    AI with the profile, edited by the manager in the same form, approved with it (NULL on older versions: the job
    page shows the criteria only). intake: the goal's questions and answers this version was drafted from.
-   A new version copies both.
+   A new version copies both. context_docs (step 11): the company document versions the AI drafted this version
+   from (JSON, e.g. {"COMPANY": 1, "TEAM": 2}); set on an AI draft or redraft, NULL otherwise.
 3. `candidate`: goal_id, name, email, resume_file, resume_text, stage, AI reading status,
    source (UPLOAD/APPLIED), access_token (the private "delete my data" link),
    round_plan_version and round_plan_source (PROFILE/DEFAULT): the plan they follow, pinned when they enter round 1
@@ -173,6 +174,14 @@ Rule: core never imports from adapter or Spring. Dependencies point inward.
     Add-only: the newest for a round is the current one. Saved without a move.
 15. `booking_change`: booking_id, from_start, to_start, changed_at. Each time a candidate moved their booked time
     (self-service). Add-only; counts toward the limit on changes and shows in the History.
+16. `company_doc` (step 11): kind (COMPANY/DEPARTMENT/TEAM), version, title, body (at most 4000 characters),
+    created_at. Global, not per goal. Add-only: replacing one adds a version; the newest of each kind is used.
+    Made-up samples (resources/company) load when empty in the demo profile only (outside it a company starts with
+    none, so made-up facts never reach real candidates); the demo seed empties and reloads them.
+17. `candidate_question` (step 11): candidate_id, question, status (ANSWERING/ANSWERED/FOR_RECRUITER/
+    RECRUITER_REPLIED), answer, sources (the ids it cited), reason (why it went to the recruiter), prompt_version,
+    model, created_at, answered_at. At most 20 per candidate; one being answered at a time (a partial unique index,
+    so two sends at once save one).
 
 ## Stages (state machine)
 
@@ -417,6 +426,34 @@ Candidate communication (added; built in this order, one step at a time):
    Code: core/interviewer (Interviewer, InterviewerSuggestion), core/candidate (HireVerdict, RoundSummary),
    app/interviewer (InterviewerRounds, SendRoundFeedback, SummarizeRound, SuggestInterviewer), adapter/web
    (InterviewerController).
+11. ✓ Company context and the candidate Q&A (the P1 items below, cut down).
+   - Company documents: the company, its sales department and the team the hires join (company_doc; made-up
+     samples for "Medibook Labs", clinic booking software, matching the default role-play; demo profile only). The
+     Company page
+     (sidebar) shows them; "Replace" pastes new text as a new version (plain text, at most 4000 characters,
+     refused if it reads like an instruction to an AI). They go as JSON data into intake-turn v2 (do not ask what
+     they answer) and draft-role-profile v11 (criteria, the interview scenario and the JD fit the company; a value
+     may at most be a nice-to-have); each draft records the versions in role_profile.context_docs. Not given to the
+     live interview: it runs on the approved spec, which the AI drafted from them, so candidates stay comparable.
+   - Q&A page /ask/{token} (the candidate's own token, as for "delete my data"), linked in every email to a
+     candidate except the rejection (QueueEmail adds {{askLink}} in one place). One question at a time, 500
+     characters, at most 20. A question that reads like an instruction is refused before any AI call (CandidateInput).
+     In the background (rule 5), prompt answer-candidate-question v1 gets the approved sources as JSON data, each with
+     an id (company, department, team; job: the approved JD and requirements as on the job page; process: the round
+     plan the candidate is pinned to, or the latest approved one before round 1, and code's own limits), and the
+     question as a JSON string. No memory between questions.
+   - Nothing about any candidate reaches the AI (no name, resume, stage, score or interview), so it cannot leak them.
+     Code refuses an answer that cites no source or one not given, states the candidate's own result ("you passed",
+     "you have been shortlisted", "your score is"; narrower than the role-play's OutcomeTalk, since describing the
+     process is the point), or runs over 1200 characters: retry once, then the question goes to the recruiter. The AI passes salary, benefits, notice
+     period, joining dates and other policies to the recruiter. Cached on the input (rule 8).
+   - The candidate page lists the questions, the passed-on ones first with "N waiting for you" and a line added to
+     Next; the recruiter replies by email and presses "I replied by email". A restart while answering answers again.
+   - Demo seed: the three documents, and two questions from the candidate with an open booking link.
+   - Cut: file upload with Tika (paste text), an AI summary of the documents (they are short), per-goal team
+     documents, replying in the app.
+   Code: core/company, app/company (CompanyContext), app/qa (AskAboutTheJob, AnswerQuestion, QaSources, AnswerReader),
+   adapter/web (CompanyController, QuestionController).
 ✓ UI declutter (after 5c and 6, not a numbered phase): `docs/ui-declutter-plan.md`.
    Dark left sidebar (Goals, Dashboard) on the recruiter pages; plain stage names and IST times (adapter/web Labels);
    a "Next:" line on each recruiter page; audit data in Details. The goal page shows a read-only stage board
@@ -432,14 +469,11 @@ a "Why did the AI decide this?" page per candidate (each AI step with its eviden
 model, and who approved it; built from data we already store, no new AI calls);
 an AI-drafted interview theme approved by the recruiter (see below);
 (done in step 10, in code: the interviewer suggestion by round fit and load);
-company context from uploaded docs (see below);
+company context from uploaded docs (done in part in step 11: pasted text, no upload or summary; see below);
 restore a booking on undo (step 8): a reject frees the candidate's booked slot, and an undo does not bring it back,
 so after a mistaken reject someone else may take the time the candidate still holds a confirmation for. Undo should
 restore the booking if the slot is still ahead and free, else warn the recruiter to contact the candidate.
-Candidate Q&A bot: a link in candidate emails opens a chat where the candidate can ask about the job, company and
-interview. Answers only from approved sources (job page, role profile, interview format, company context docs). Never
-discusses the candidate's own evaluation or other candidates. When unsure (e.g. salary, policy), says it will pass the
-question to the recruiter instead of guessing. Same injection guard as the AI interview.
+Candidate Q&A bot: done in step 11. Left: the recruiter replying in the app, and per-goal team documents.
 Interviewer scorecards: a short per-skill scorecard on the interviewer's page (step 10 has the verdict, notes
 and transcript).
 LLM provider fallback: a FallbackLlmClient wraps two LlmClients; on a timeout, an error or invalid JSON after the one

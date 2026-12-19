@@ -46,4 +46,10 @@ public interface RoleProfileRepository {
 
     /** On a draft only: the questions and answers it was drafted from. */
     void setIntake(long profileId, Intake intake);
+
+    /** Which company document versions the AI drafted this version from (audit; JSON, null when none). */
+    void setContextDocs(long profileId, String versionsJson);
+
+    /** The company document versions a profile was drafted from, as saved by {@link #setContextDocs}. */
+    java.util.Optional<String> contextDocs(long profileId);
 }

@@ -133,6 +133,10 @@ flowchart LR
    alert and "lower the bar" suggestions showing how many hires each would add.
 7. **Pipeline agent** (`app/agent`): "Ask the agent" reads the forecast through fixed tools and proposes up to 3
    actions with a reason; nothing happens until the recruiter approves.
+8. **Company context and candidate Q&A** (`app/company`, `app/qa`): documents about the company, the sales
+   department and the team feed the intake and the profile draft. Candidates ask about the job from a link in their
+   emails; the AI answers only from those documents, the job page and the interview process, says which it used,
+   and passes the rest (salary, policies) to the recruiter. It is never given anything about a candidate.
 
 ## Assumptions
 
@@ -140,6 +144,8 @@ flowchart LR
   login, so the audit records the role, not the person.
 - One company, one app instance. The startup catch-up job and the email sender assume a single instance.
 - The 34 seeded candidates stand in for job-portal traffic; there is no real job-portal integration.
+- The hiring company, Medibook Labs, is made up; its documents are samples. In a real product, interviewers, teams
+  and the company profile would come from the HR system rather than being typed in.
 - Interviewer free times are made up (`SeededSlotSource`), the same on every run; there is no real calendar.
 - Times are shown in India time (IST), and the round-1 interview is a sales role-play by default.
 
@@ -156,9 +162,9 @@ flowchart LR
 ## Next (P1)
 
 - A "Why did the AI decide this?" page per candidate, built from data already stored.
-- Company context from uploaded documents, fed into the profile and interview prompts (no RAG).
+- Upload company documents as files (they are pasted text today), and team documents per goal.
 - An AI-drafted interview theme, approved and versioned like the profile.
-- A candidate Q&A bot linked from the emails, answering only from approved sources.
+- Replying to a candidate's passed-on question from the app (the recruiter replies by email today).
 - A per-skill scorecard on the interviewer's page.
 - An LLM provider fallback (a second provider on timeout or bad output).
 - Restore a booking when a reject is undone.

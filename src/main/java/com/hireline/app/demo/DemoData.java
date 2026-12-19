@@ -42,6 +42,16 @@ final class DemoData {
 
     static final String SEED = "seed";
     static final String RECRUITER = "Asha (demo recruiter)";
+    // Step 11: two questions on one candidate's Q&A page (the answer only from the team and process sources).
+    static final String QUESTION_ANSWERED = "What does a normal day look like in this team?";
+    static final String ANSWER = "You would join the Bengaluru inside-sales team: 12 SDRs today, led by a sales manager"
+            + " and two senior SDRs. A normal day is 50 to 70 calls and WhatsApp follow-ups to clinics, with about two"
+            + " booked demos and notes in the CRM after each call. Hours are Monday to Friday, 9:30 to 6:30, in the"
+            + " Indiranagar office.";
+    static final List<String> ANSWER_SOURCES = List.of("team");
+    static final String QUESTION_FOR_RECRUITER = "What is the salary range for this role?";
+    static final String FOR_RECRUITER_REASON = "The approved sources do not state the salary.";
+
     static final String RAW_TEXT = "Hire 20 SDRs for the Bengaluru inside-sales team in the next three months.";
     static final String ROLE = "Sales Development Representative";
 

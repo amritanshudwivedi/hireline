@@ -14,4 +14,5 @@ Best regards,
 The hiring team
 
 --
+Questions about the job, the team or the interviews? Ask here: {{askLink}}
 Changed your mind? Withdraw and delete your data: {{deleteLink}}

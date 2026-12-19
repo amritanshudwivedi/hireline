@@ -52,7 +52,7 @@ class GoalFlowTest {
         assertThat(v1.version()).isEqualTo(1);
         assertThat(v1.isApproved()).isFalse();
         assertThat(v1.model()).isEqualTo("fake");
-        assertThat(v1.promptVersion()).isEqualTo("v10");
+        assertThat(v1.promptVersion()).isEqualTo("v11");
         assertThat(v1.criteria()).hasSize(6);
         // Prompt v7: nothing a CV cannot show is a resume criterion; the interview tests communication instead.
         assertThat(v1.criteria()).noneMatch(c -> NotOnACv.phrase(c.name()).isPresent());

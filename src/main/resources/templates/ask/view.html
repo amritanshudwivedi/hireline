@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="utf-8">
+    <title>Questions about the job</title>
+    <link rel="stylesheet" href="/app.css">
+    <!-- Simple polling while the AI answers in the background. -->
+    <meta th:if="${page.answering()}" http-equiv="refresh" content="2">
+</head>
+<body>
+<h1>Questions about the job</h1>
+<p>Hi <span th:text="${page.candidate().name()}">Aditya</span>. Ask anything about the
+    <b th:text="${page.goal().role() ?: 'role'}">SDR</b> role, the company, the team or the interview process.</p>
+<p class="muted">Answers come from what the company has written about the job and the team, and say where they come
+    from. This page knows nothing about your application or your results. A question it cannot answer (pay, joining
+    dates, policies) goes to the recruiter, who replies by email. Please keep this link to yourself.</p>
+
+<div data-testid="qa-chat">
+    <th:block th:each="q, it : ${page.questions()}">
+        <div class="turn candidate" th:id="${it.last} ? 'latest' : null" data-testid="qa-question">
+            <b>You</b><div th:text="${q.question()}">What does a normal day look like?</div></div>
+        <div class="turn buyer" data-testid="qa-answer" th:attr="data-status=${q.status().name()}"
+             th:switch="${q.status().name()}">
+            <b>Answer</b>
+            <div th:case="'ANSWERING'" class="muted">Looking it up…</div>
+            <th:block th:case="'ANSWERED'">
+                <div th:text="${q.answer()}">answer</div>
+                <p class="muted" data-testid="qa-sources" th:text="|From: ${sourcesLine.apply(q)}|">From: team</p>
+            </th:block>
+            <div th:case="*" data-testid="qa-for-recruiter">We passed this question to the recruiter, who will reply by email.</div>
+        </div>
+    </th:block>
+</div>
+
+<ul th:unless="${problems.isEmpty()}" class="problems" data-testid="qa-problems">
+    <li th:each="p : ${problems}" th:text="${p}">problem</li>
+</ul>
+
+<form method="post" th:action="@{/ask/{t}(t=${token})}" th:unless="${page.left() == 0}">
+    <textarea name="question" rows="3" th:attr="maxlength=${maxLength}" data-testid="qa-input"
+              placeholder="e.g. What does a normal day look like in this team?" th:text="${question}"></textarea>
+    <p><button type="submit" class="primary" data-testid="qa-send" th:disabled="${page.answering()}">Ask</button>
+        <span class="muted" th:text="|${page.left()} questions left|">20 questions left</span></p>
+</form>
+<p th:if="${page.left() == 0}" class="muted">You have asked the most questions this page takes. For anything else,
+    reply to one of our emails.</p>
+</body>
+</html>

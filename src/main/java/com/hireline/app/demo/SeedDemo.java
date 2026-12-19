@@ -12,6 +12,7 @@ import java.util.Base64;
 import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.stream.Collectors;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -22,6 +23,9 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import com.hireline.app.company.CompanyContext;
+import com.hireline.core.candidate.CandidateQuestion;
+import com.hireline.core.port.CandidateQuestionRepository;
 import com.hireline.app.demo.DemoData.Row;
 import com.hireline.app.demo.DemoData.Script;
 import com.hireline.app.demo.DemoData.Style;
@@ -90,6 +94,8 @@ public class SeedDemo {
     private static final SecureRandom RANDOM = new SecureRandom();
     private static final List<InterviewStage> BUYER_PARTS = InterviewStage.PARTS;
 
+    private final CompanyContext company;
+    private final CandidateQuestionRepository questions;
     private final DemoDatabase db;
     private final GoalRepository goals;
     private final RoleProfileRepository profiles;
@@ -112,7 +118,9 @@ public class SeedDemo {
                     InterviewRepository interviews, StageEventRepository events, InterviewerRepository interviewers,
                     InterviewSpecs specs, RoundPlans roundPlans, InterviewSettings interviewSettings,
                     TransactionTemplate tx, BookingRepository bookings, SlotSource slots,
-                    RoundFeedbackRepository roundFeedback) {
+                    RoundFeedbackRepository roundFeedback, CompanyContext company, CandidateQuestionRepository questions) {
+        this.company = company;
+        this.questions = questions;
         this.roundFeedback = roundFeedback;
         this.bookings = bookings;
         this.slots = slots;
@@ -134,7 +142,7 @@ public class SeedDemo {
     /** Which candidate to open for each talking point of the demo. */
     public record Guide(long goalId, long lowScoringCommunicator, long advancedOnBorderline, List<Long> expiredInvites,
                         long hired, List<Long> bookedInterviews, long openBookingLink, long interviewerFeedback,
-                        String interviewerPage) {
+                        String interviewerPage, String askPage) {
 
         public List<String> lines() {
             return List.of(
@@ -151,7 +159,9 @@ public class SeedDemo {
                     "Booking link sent, no time picked yet (its booking page is linked there): /candidates/"
                             + openBookingLink,
                     "Interviewer's verdict, notes and the AI summary of their transcript: /candidates/"
-                            + interviewerFeedback + " (the interviewer's own page: " + interviewerPage + ")");
+                            + interviewerFeedback + " (the interviewer's own page: " + interviewerPage + ")",
+                    "Asked two questions on their Q&A page (one answered from the team document, one passed to you): /candidates/"
+                            + openBookingLink + " (their page: " + askPage + ")");
         }
     }
 
@@ -161,6 +171,7 @@ public class SeedDemo {
 
     private Guide load() {
         db.emptyAppTables();
+        company.loadSamplesIfEmpty();
         LocalDate deadline = DemoData.deadline(LocalDate.now());
         long goalId = goals.create(DemoData.RAW_TEXT, DemoData.PLAN.size()).id();
         goals.markDraftDone(goalId, DemoData.ROLE, DemoData.TARGET, deadline, DemoData.ASSUMPTIONS);
@@ -196,7 +207,25 @@ public class SeedDemo {
                         .toList(),
                 idOf(ids, r -> r.name().equals(DemoData.OPEN_BOOKING_LINK)),
                 interviewerFeedback(idOf(ids, r -> r.name().equals(DemoData.INTERVIEWER_FEEDBACK))),
-                "/interviewer/" + interviewerOf(idOf(ids, r -> r.name().equals(DemoData.INTERVIEWER_FEEDBACK))).accessToken());
+                "/interviewer/" + interviewerOf(idOf(ids, r -> r.name().equals(DemoData.INTERVIEWER_FEEDBACK))).accessToken(),
+                questionsAsked(idOf(ids, r -> r.name().equals(DemoData.OPEN_BOOKING_LINK))));
+    }
+
+    /**
+     * Step 11: the made-up company documents, and two questions on one candidate's Q&A page, written through the
+     * port as the app does: one answered from the team and process sources, one passed to the recruiter.
+     */
+    private String questionsAsked(long candidateId) {
+        Set<String> sources = company.current().stream().map(doc -> doc.kind().sourceId()).collect(Collectors.toSet());
+        sources.add("process");
+        require(sources.containsAll(DemoData.ANSWER_SOURCES), "cite only sources the Q&A has");
+        CandidateQuestion answered = questions.add(candidateId, DemoData.QUESTION_ANSWERED).orElseThrow();
+        require(questions.answered(answered.id(), DemoData.ANSWER, DemoData.ANSWER_SOURCES, "seed", "seed"),
+                "answer the seeded question");
+        CandidateQuestion passed = questions.add(candidateId, DemoData.QUESTION_FOR_RECRUITER).orElseThrow();
+        require(questions.forRecruiter(passed.id(), DemoData.FOR_RECRUITER_REASON, "seed", "seed"),
+                "pass the seeded question to the recruiter");
+        return "/ask/" + candidates.find(candidateId).orElseThrow().accessToken();
     }
 
     /**
