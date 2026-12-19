@@ -56,7 +56,7 @@ class SeedDemoTest {
         assertThat(count("candidate")).isEqualTo(34);
         assertThat(jdbc.sql("SELECT email FROM candidate").query(String.class).list()).allMatch(e -> e.endsWith("@example.com"));
         // Kept: the interviewers. Nothing sent, nothing cached, no AI called.
-        assertThat(count("interviewer")).isEqualTo(6);
+        assertThat(count("interviewer")).isEqualTo(7);
         assertThat(count("email_message")).isZero();
         assertThat(count("llm_cache")).isZero();
         assertThat(jdbc.sql("SELECT DISTINCT prompt_version FROM resume_fact").query(String.class).list()).containsExactly("seed");

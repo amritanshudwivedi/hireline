@@ -37,11 +37,21 @@ class BookingE2ETest extends E2eSupport {
             page.getByTestId("slot").first().check();
             page.getByTestId("book").click();
             assertThat(page.getByTestId("booked")).containsText("IST");
+            assertThat(page.getByTestId("booked")).containsText("with Arjun Bhatia");
         });
         step("the candidate page shows the booking and the history line", () -> {
             openCandidate(id);
             assertThat(page.getByTestId("booking")).hasAttribute("data-state", "BOOKED");
             assertThat(page.getByTestId("history-booking")).containsText("Candidate booked Round 2 with Arjun Bhatia");
+            assertThat(page.getByTestId("round-status")).hasAttribute("data-status", "BOOKED");
+            assertThat(page.getByTestId("round-status")).containsText("interview booked for");
+        });
+        step("the recruiter saves the interviewer's feedback without moving the candidate", () -> {
+            page.getByTestId("feedback-text").fill("Clear discovery questions; rushed the pricing objection.");
+            page.getByTestId("save-feedback").click();
+            assertThat(page.getByTestId("round-status")).hasAttribute("data-status", "FEEDBACK_IN");
+            assertThat(page.getByTestId("round-feedback")).containsText("rushed the pricing objection");
+            assertThat(page.getByTestId("current-stage")).hasAttribute("data-stage", "ROUND_2");
         });
     }
 }

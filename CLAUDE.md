@@ -141,7 +141,8 @@ Rule: core never imports from adapter or Spring. Dependencies point inward.
 8. `llm_cache`: hash of (prompt, version, model, input) → validated answer
 9. `email_message`: candidate_id, kind (THANK_YOU, INTERVIEW_INVITE, NEXT_ROUND, REJECTION, BOOKING_CONFIRMED), for_stage (the stage
    a stage email was for; NULL for THANK_YOU), to, subject, body, status, send_after, sent_at
-10. `interviewer`: name, role, skills (text), active. Shared by every goal; seeded with 6 made-up people.
+10. `interviewer`: name, role, skills (text), active. Shared by every goal; seeded with 7 made-up people
+    (the 7th, a Senior SDR, added later by V23 so a round run by a Senior SDR has someone to pick).
 11. `interview_booking` (step 8): candidate_id, for_stage (the human round), interviewer_id, token, status
     (OPEN/BOOKED/CLOSED; an OPEN link past expires_at reads as expired), expires_at, slot_start, slot_end, booked_at,
     closed_at. Unique (interviewer_id, slot_start) among BOOKED rows: no double booking. One OPEN link per candidate.
@@ -151,6 +152,9 @@ Rule: core never imports from adapter or Spring. Dependencies point inward.
 13. `agent_action` (Phase 7): run_id, goal_id, kind (RELAX_MUST_HAVE/INVITE_REMINDER), criterion or candidate_id,
     what (code-written), why (AI-written), status (PROPOSED/APPROVED/DISMISSED/STALE), result, decided_at.
     The same proposal is never PROPOSED twice on a goal (unique index).
+14. `round_feedback`: candidate_id, for_stage (a human round), interviewer_id (the one picked for the round),
+    feedback, created_at. The interviewer's feedback, typed in by the recruiter; internal, never shown to the
+    candidate or emailed. Add-only: the newest for a round is the current one. Saved without a move.
 
 ## Stages (state machine)
 
@@ -164,8 +168,14 @@ Forward one step at a time; only allowed moves pass, everything else is refused.
 - A reason is required for every reject, every undo, and every override: a move against the AI interview's
   recommendation (advancing a REJECT, rejecting an ADVANCE). BORDERLINE is the recruiter's call.
   An optional reason left empty is saved as "No reason given." (or "Followed the AI interview's recommendation").
-- A move into a human round needs one active interviewer; no other move takes one. For moves into human rounds
-  and OFFER the reason box holds optional round notes.
+- A move into a human round needs one active interviewer; no other move takes one. The page picks one by default
+  only when their role fits the round's "run by" (same words, or one contains the other); otherwise the recruiter
+  chooses. For moves into human rounds and OFFER the reason box holds optional notes on the decision; the
+  interviewer's feedback is saved on its own (round_feedback) while the candidate is in the round.
+- Inside a human round the page shows where the candidate is (code: RoundStatus, from the round's booking and its
+  feedback; not a stage, StageRules does not know it): waiting to book, link expired, interview booked,
+  waiting for feedback (the booked hour has passed, or there is no booking), feedback in, ready to decide.
+  On the candidate page (summary and Next line) and as a badge on the goal board's cards; not in the stage counts.
 - The move and its stage_event are saved together, and only if the candidate is still where the recruiter saw them.
 
 ## Decision rules
@@ -241,6 +251,8 @@ Candidate communication (added; built in this order, one step at a time):
    - ✓ 5a. Round plan drafted with the role profile (prompt draft-role-profile v5), edited and approved with it.
      The recruiter picks the number of rounds when creating the goal; the page stops adding rounds at 7.
    - ✓ 5b. Stages follow the candidate's round plan; recruiter moves with reason or round notes; interviewers.
+     Later: round notes became "notes on this decision", and interviewer feedback is saved on its own
+     (round_feedback), so a human round shows waiting for feedback / feedback in.
    - ✓ 5b.1. Candidate emails on stage moves (next round, rejection), Cancel on unsent emails, "demo" profile.
    - ✓ 5c. Interview per role: code owns a generic skeleton (OPENING, EXPLORE, CHALLENGE_1, CHALLENGE_2, CLOSE;
      Finish after CHALLENGE_1). The AI drafts an interview spec with the round plan (scenario, persona, 3 to 5
@@ -310,6 +322,8 @@ Candidate communication (added; built in this order, one step at a time):
      email only while its link is open or booked).
    - The booking shows on the candidate page (Interview booking) and in its History, from interview_booking (a
      booking is not a stage move, so it is not in stage_event).
+   - Sending a time again on a booked link (back button, double click) shows the booking ("You're booked: …, with
+     <interviewer>"), not an error.
    - No reschedule or cancel by the candidate yet (future work). Known limit: undoing a reject does not restore
      the booking it freed (P1). Code: core/scheduling, app/scheduling
      (BookingLinks, BookInterview), adapter/scheduling (SeededSlotSource), adapter/web (BookingController).
@@ -341,6 +355,8 @@ Candidate Q&A bot: a link in candidate emails opens a chat where the candidate c
 interview. Answers only from approved sources (job page, role profile, interview format, company context docs). Never
 discusses the candidate's own evaluation or other candidates. When unsure (e.g. salary, policy), says it will pass the
 question to the recruiter instead of guessing. Same injection guard as the AI interview.
+Interviewer scorecards: after a human round, send the interviewer a feedback link with a short per-skill
+scorecard, instead of the recruiter typing it in.
 LLM provider fallback: a FallbackLlmClient wraps two LlmClients; on a timeout, an error or invalid JSON after the one
 retry (rule 6), the same call goes to a second provider. Results already record the model used, so the audit stays
 honest; FakeLlmClient stays the last safety net.

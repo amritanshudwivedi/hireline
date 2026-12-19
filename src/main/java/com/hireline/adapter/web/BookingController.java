@@ -20,6 +20,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import com.hireline.app.InvalidInputException;
 import com.hireline.app.scheduling.BookInterview;
 import com.hireline.app.scheduling.SchedulingSettings;
+import com.hireline.core.scheduling.Booking;
 import com.hireline.core.scheduling.Slot;
 import com.hireline.core.scheduling.SlotTakenException;
 
@@ -53,7 +54,10 @@ class BookingController {
         } catch (DateTimeParseException e) {
             return render(token, false, List.of("Pick a time first."), model);
         } catch (InvalidInputException e) {
-            return render(token, false, e.problems(), model);
+            // Booked already (a double click, or back and submit again): show the booking, not an error.
+            boolean booked = bookInterview.open(token)
+                    .map(view -> view.booking().status() == Booking.Status.BOOKED).orElse(false);
+            return booked ? "redirect:/book/" + token : render(token, false, e.problems(), model);
         }
     }
 

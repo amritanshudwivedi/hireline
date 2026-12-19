@@ -27,6 +27,8 @@
     </th:block>
     <th:block th:if="${stages.recommendation() != null}">
         · AI interview: <b th:text="${stages.recommendation()}">ADVANCE</b></th:block>
+    <th:block th:if="${inRound != null}">
+        · <span data-testid="round-status" th:attr="data-status=${inRound.status()}" th:text="${inRound.text()}">Round 2: waiting for feedback</span></th:block>
 </p>
 <p class="next" data-testid="next" th:text="${next}">Next: …</p>
 
@@ -50,6 +52,21 @@
         AI interview recommendation (by the rule): <b th:text="${stages.recommendation()}">ADVANCE</b>
     </p>
     <p class="muted" th:if="${stages.moves().isEmpty()}">No moves from here.</p>
+
+    <!-- Interviewer feedback on the round they are in: saved without a move, so the page can say "feedback in". -->
+    <div th:if="${inRound != null}" class="round-feedback" data-testid="feedback-box">
+        <p th:unless="${roundFeedback.isEmpty()}" data-testid="round-feedback" th:with="f=${roundFeedback[0]}">
+            <b>Interviewer feedback</b> <span class="muted" th:text="|(${@labels.time(f.createdAt())})|">(19 Dec, 12:58)</span>:
+            <span th:text="${f.feedback()}">Strong on discovery, weak on pricing.</span></p>
+        <form method="post" th:action="@{/candidates/{id}/feedback(id=${candidate.id()})}">
+            <input type="hidden" name="round" th:value="${candidate.stage()}">
+            <label><span th:text="|Interviewer feedback from ${@labels.stage(candidate.stage(), plan)} (entered by the recruiter, internal; never shown to the candidate)|">Interviewer feedback</span>
+                <textarea name="feedback" rows="2" required data-testid="feedback-text"></textarea>
+            </label>
+            <button class="secondary" data-testid="save-feedback"
+                    th:text="${roundFeedback.isEmpty()} ? 'Save feedback' : 'Save newer feedback'">Save feedback</button>
+        </form>
+    </div>
     <p class="muted" th:if="${candidate.stage().name() == 'SCREENED' and stages.plan() == null}">
         Approve the role profile to plan the interview rounds.</p>
 
@@ -68,18 +85,19 @@
             <p th:if="${m.override()}" class="warning" data-testid="override-warning">
                 This goes against the AI interview's recommendation (<span th:text="${stages.recommendation()}">REJECT</span>).
                 It is saved as an override, with your reason.</p>
-            <p th:if="${m.round() != null}" class="muted">
+            <p th:if="${m.round() != null}" class="muted" data-testid="next-round">
+                <span th:text="|Next: ${@labels.stage(m.to(), plan)}.|">Next: Round 3: Mock cold call.</span>
                 <span th:if="${m.round().ownerRole() != null}" th:text="|Run by a ${m.round().ownerRole()}|">Run by</span>
                 · checks: <span th:text="${m.round().checks()}">what it checks</span></p>
             <label th:if="${m.needsInterviewer()}">Interviewer
-                <select name="interviewerId" required>
+                <select name="interviewerId" required th:with="suggested=${suggestedInterviewers[m.to()]}">
                     <option value="">Choose…</option>
-                    <option th:each="i : ${stages.interviewers()}" th:value="${i.id()}"
+                    <option th:each="i : ${stages.interviewers()}" th:value="${i.id()}" th:selected="${i.id() == suggested}"
                             th:text="|${i.name()} · ${i.role()} · ${i.skills()}|">name</option>
                 </select>
             </label>
             <label>
-                <span th:text="${m.needsReason()} ? 'Reason (required)' : (${m.roundNotes()} ? 'Round notes (optional)' : 'Reason (optional)')">Reason</span>
+                <span th:text="${m.needsReason()} ? 'Reason (required)' : (${m.roundNotes()} ? 'Notes on this decision (optional, internal)' : 'Reason (optional)')">Reason</span>
                 <textarea name="reason" rows="2" th:required="${m.needsReason()}"></textarea>
             </label>
             <button class="primary" th:text="${candidate.stage().name() == 'REJECTED'}
@@ -287,7 +305,7 @@
     <table>
         <tr><th>When</th><th>Move</th><th>Who</th><th>Interviewer</th><th>Reason or notes</th></tr>
         <tr th:each="row : ${history}" th:with="h=${row.move()}"
-            th:attr="data-testid=${h != null} ? 'history-row' : 'history-booking'">
+            th:attr="data-testid=${row.kind()}">
             <td class="muted" th:text="${@labels.time(row.at())}">19 Dec, 12:58</td>
             <td th:if="${h == null}" colspan="4" th:text="${row.booking()}">Candidate booked Round 2 with …</td>
             <th:block th:if="${h != null}">
