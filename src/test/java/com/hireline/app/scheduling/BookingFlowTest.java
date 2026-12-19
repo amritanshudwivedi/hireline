@@ -54,6 +54,8 @@ import com.hireline.core.scheduling.SlotTakenException;
 @HireLineIntegrationTest
 class BookingFlowTest {
 
+    private static final java.time.ZoneId IST = java.time.ZoneId.of("Asia/Kolkata");
+
     @Autowired CreateGoal createGoal;
     @Autowired ReviewRoleProfile review;
     @Autowired GoalRepository goals;
@@ -294,6 +296,125 @@ class BookingFlowTest {
 
         moveStage.move(id, Stage.ROUND_2, Stage.ROUND_3, null, interviewer("Rohan Kapoor"));
         assertThat(http.getForObject("/candidates/" + id, String.class)).contains("data-status=\"WAITING_TO_BOOK\"");
+    }
+
+    /** Two reminders to book go into the outbox with the next-round email; booking cancels them. */
+    @Test
+    void remindersToBookAreQueuedAndBookingCancelsThem() {
+        long id = inRoundTwo("book.remind@example.com", "Leela Iyer");
+        Booking link = latest(id);
+        List<EmailMessage> reminders = emails(id, EmailKind.BOOKING_REMINDER);
+        assertThat(reminders).hasSize(2).allMatch(e -> e.status() == EmailStatus.QUEUED)
+                .allMatch(e -> e.forStage() == Stage.ROUND_2).allMatch(e -> e.body().contains("/book/" + link.token()));
+        assertThat(reminders).extracting(EmailMessage::sendAfter).anySatisfy(at ->
+                assertThat(Duration.between(at, link.expiresAt()).toMinutes()).isBetween(2 * 24 * 60 - 2L, 2 * 24 * 60 + 2L));
+        assertThat(reminders).extracting(EmailMessage::sendAfter).anySatisfy(at ->
+                assertThat(Duration.between(at, link.expiresAt()).toMinutes()).isBetween(24 * 60 - 2L, 24 * 60 + 2L));
+        assertThat(reminders).extracting(EmailMessage::subject)
+                .anyMatch(s -> s.startsWith("Reminder: pick a time for round 2"))
+                .anyMatch(s -> s.startsWith("Last day to pick a time for round 2"));
+
+        // A reminder that failed is not sent again once the link is booked.
+        jdbc.sql("UPDATE email_message SET status = 'FAILED' WHERE id = :id").param("id", reminders.getFirst().id()).update();
+        Slot slot = bookInterview.open(link.token()).orElseThrow().free().getFirst();
+        bookInterview.book(link.token(), slot.start());
+        assertThat(emails(id, EmailKind.BOOKING_REMINDER)).filteredOn(e -> e.status() == EmailStatus.QUEUED).isEmpty();
+        assertThatThrownBy(() -> retryEmail.retry(id, reminders.getFirst().id()))
+                .isInstanceOf(InvalidInputException.class).hasMessageContaining("booked, closed or expired");
+
+        // Cancelling the unsent next-round email on the candidate page cancels its reminders too.
+        long cancelled = inRoundTwo("book.remind.cancelled@example.com", "Leela Iyer");
+        http.postForEntity("/candidates/" + cancelled + "/emails/" + email(cancelled, EmailKind.NEXT_ROUND).id() + "/cancel",
+                null, String.class);
+        assertThat(email(cancelled, EmailKind.NEXT_ROUND).status()).isEqualTo(EmailStatus.CANCELLED);
+        assertThat(emails(cancelled, EmailKind.BOOKING_REMINDER)).hasSize(2).allMatch(e -> e.status() == EmailStatus.CANCELLED);
+
+        // Any move cancels them too.
+        long other = inRoundTwo("book.remind.moved@example.com", "Leela Iyer");
+        moveStage.move(other, Stage.ROUND_2, Stage.REJECTED, "Not a fit", null);
+        assertThat(emails(other, EmailKind.BOOKING_REMINDER)).allMatch(e -> e.status() == EmailStatus.CANCELLED);
+    }
+
+    /** Self-service: the candidate moves their time from the same link, twice at most; the old time is freed. */
+    @Test
+    void theCandidateChangesTheirTimeFromTheSameLink() {
+        long id = inRoundTwo("book.change@example.com", "Kavya Menon");
+        jdbc.sql("UPDATE candidate SET ai_facts_status = 'DONE' WHERE id = :id").param("id", id).update();
+        String token = latest(id).token();
+        List<Slot> free = bookInterview.open(token).orElseThrow().free();
+        // Times at least two days out, so the 24-hour rule does not get in the way.
+        List<Slot> later = free.stream().filter(s -> s.start().isAfter(Instant.now().plus(Duration.ofDays(2)))).toList();
+        Slot first = later.get(0);
+        Slot second = later.get(1);
+        Slot third = later.get(2);
+        bookInterview.book(token, first.start());
+
+        BookInterview.View view = bookInterview.open(token).orElseThrow();
+        assertThat(view.changeable()).isTrue();
+        assertThat(view.changesLeft()).isEqualTo(2);
+        assertThat(view.free()).doesNotContain(first).contains(second);
+        assertThat(http.getForObject("/book/" + token, String.class)).contains("data-testid=\"change-time\"")
+                .contains("2 changes left");
+        assertThat(email(id, EmailKind.BOOKING_CONFIRMED).body()).contains("Your interview is booked.")
+                .contains("Need another time? Change it here until 24 hours before the interview (2 changes left)")
+                .contains("/book/" + token);
+
+        var form = new LinkedMultiValueMap<String, String>();
+        form.add("slot", second.start().toString());
+        assertThat(http.postForObject("/book/" + token + "/change", form, String.class)).contains("data-testid=\"booked\"");
+        assertThat(latest(id).slot()).isEqualTo(second);
+        assertThat(bookings.bookedStarts(interviewer("Kavya Menon"))).doesNotContain(first.start()).contains(second.start());
+        // Sending the same new time again (double click) changes nothing.
+        bookInterview.reschedule(token, second.start());
+        assertThat(bookings.changes(latest(id).id())).hasSize(1);
+        EmailMessage moved = emails(id, EmailKind.BOOKING_CONFIRMED).getFirst();
+        assertThat(moved.body()).contains("Your interview has moved to a new time (was " + first.label(IST) + ")")
+                .contains(second.label(IST)).contains("one more change");
+
+        bookInterview.reschedule(token, third.start());
+        assertThat(emails(id, EmailKind.BOOKING_CONFIRMED).getFirst().body()).contains("can no longer be changed online");
+        BookInterview.View done = bookInterview.open(token).orElseThrow();
+        assertThat(done.changeable()).isFalse();
+        assertThat(done.changeWhy()).contains("2 times, the most allowed");
+        assertThatThrownBy(() -> bookInterview.reschedule(token, first.start()))
+                .isInstanceOf(InvalidInputException.class).hasMessageContaining("the most allowed");
+        assertThat(http.getForObject("/book/" + token, String.class)).contains("data-testid=\"change-closed\"")
+                .doesNotContain("data-testid=\"change-time\"");
+
+        String page = http.getForObject("/candidates/" + id, String.class);
+        assertThat(page).contains("Candidate booked Round 2 with Kavya Menon on " + first.label(IST))
+                .contains("Candidate moved Round 2 with Kavya Menon from " + first.label(IST) + " to " + second.label(IST))
+                .contains("from " + second.label(IST) + " to " + third.label(IST));
+    }
+
+    @Test
+    void changesCloseADayBeforeAndATakenTimeCannotBeTaken() {
+        long id = inRoundTwo("book.change.late@example.com", "Rohan Kapoor");
+        String token = latest(id).token();
+        List<Slot> free = bookInterview.open(token).orElseThrow().free();
+        bookInterview.book(token, free.getFirst().start());
+
+        // Someone else holds the time this candidate wants: refused, and their own booking stays.
+        long other = inRoundTwo("book.change.other@example.com", "Rohan Kapoor");
+        Slot wanted = bookInterview.open(token).orElseThrow().free().getFirst();
+        bookInterview.book(latest(other).token(), wanted.start());
+        assertThatThrownBy(() -> bookInterview.reschedule(token, wanted.start())).isInstanceOf(SlotTakenException.class);
+        assertThatThrownBy(() -> bookings.reschedule(latest(id).id(), latest(id).slot(), wanted))
+                .isInstanceOf(SlotTakenException.class);
+        assertThat(latest(id).slot()).isEqualTo(free.getFirst());
+
+        // The interview is 20 hours away: too late to change online.
+        jdbc.sql("UPDATE interview_booking SET slot_start = now() + interval '20 hours', slot_end = now() + interval '21 hours' WHERE id = :id")
+                .param("id", latest(id).id()).update();
+        var form = new LinkedMultiValueMap<String, String>();
+        form.add("slot", free.get(3).start().toString());
+        assertThat(http.postForObject("/book/" + token + "/change", form, String.class))
+                .contains("Changes close 24 hours before the interview");
+        assertThat(bookings.changes(latest(id).id())).isEmpty();
+    }
+
+    private List<EmailMessage> emails(long candidateId, EmailKind kind) {
+        return outbox.findByCandidate(candidateId).stream().filter(e -> e.kind() == kind).toList();
     }
 
     private boolean tryBook(String token, Slot slot) {

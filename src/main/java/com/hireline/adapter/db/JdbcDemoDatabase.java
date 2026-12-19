@@ -25,7 +25,7 @@ class JdbcDemoDatabase implements DemoDatabase {
         // started on the old rows (an interview scored in the background) must not land on a new row with its id.
         jdbc.sql("""
                 TRUNCATE hiring_goal, role_profile, candidate, resume_fact, resume_score, interview, stage_event,
-                         llm_cache, email_message, interview_booking, agent_run, agent_action, round_feedback
+                         llm_cache, email_message, interview_booking, agent_run, agent_action, round_feedback, booking_change
                 """).update();
     }
 

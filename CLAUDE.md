@@ -139,7 +139,8 @@ Rule: core never imports from adapter or Spring. Dependencies point inward.
    recommendation (the AI interview's, when it applied), overrides_recommendation, interviewer_id,
    source (MANUAL; AGENT is kept for an agent action that moves a stage, and none does yet; NULL on older rows)
 8. `llm_cache`: hash of (prompt, version, model, input) → validated answer
-9. `email_message`: candidate_id, kind (THANK_YOU, INTERVIEW_INVITE, NEXT_ROUND, REJECTION, BOOKING_CONFIRMED), for_stage (the stage
+9. `email_message`: candidate_id, kind (THANK_YOU, INTERVIEW_INVITE, NEXT_ROUND, REJECTION, BOOKING_CONFIRMED,
+   BOOKING_REMINDER), for_stage (the stage
    a stage email was for; NULL for THANK_YOU), to, subject, body, status, send_after, sent_at
 10. `interviewer`: name, role, skills (text), active. Shared by every goal; seeded with 7 made-up people
     (the 7th, a Senior SDR, added later by V23 so a round run by a Senior SDR has someone to pick).
@@ -155,6 +156,8 @@ Rule: core never imports from adapter or Spring. Dependencies point inward.
 14. `round_feedback`: candidate_id, for_stage (a human round), interviewer_id (the one picked for the round),
     feedback, created_at. The interviewer's feedback, typed in by the recruiter; internal, never shown to the
     candidate or emailed. Add-only: the newest for a round is the current one. Saved without a move.
+15. `booking_change`: booking_id, from_start, to_start, changed_at. Each time a candidate moved their booked time
+    (self-service). Add-only; counts toward the limit on changes and shows in the History.
 
 ## Stages (state machine)
 
@@ -324,7 +327,20 @@ Candidate communication (added; built in this order, one step at a time):
      booking is not a stage move, so it is not in stage_event).
    - Sending a time again on a booked link (back button, double click) shows the booking ("You're booked: …, with
      <interviewer>"), not an error.
-   - No reschedule or cancel by the candidate yet (future work). Known limit: undoing a reject does not restore
+   - Self-service (after step 8): the candidate books and changes the time; the recruiter never does, and the
+     candidate page only offers "Copy booking link" (for a candidate who lost the email).
+     - Change: from the same link while booked, until hireline.scheduling.changes-close-before (24 h) before the
+       interview, at most max-changes (2) times (core: Booking.change). The new time comes from the free times;
+       the old one is freed in the same transaction (the unique index still stops a double booking); a booking_change
+       row is added; an unsent confirmation is cancelled and a new BOOKING_CONFIRMED says the time moved. Every
+       confirmation says how to change and how many changes are left, or that it can no longer be changed online.
+     - Reminders to book (BOOKING_REMINDER, a stage email for the round): queued in the outbox with the next-round
+       email, sent 2 days before the link expires and on its last day (reminders-before-expiry; one that would go
+       before the next-round email is left out). Booking, any move, or cancelling the unsent next-round email
+       cancels them; "send again" only while the
+       link in it is still open. Undoing a reject into a human round queues none (it sends no email).
+     - After expiry the page says the time to book has passed and to reply to reach the recruiter.
+   - No cancelling by the candidate (future work). Known limit: undoing a reject does not restore
      the booking it freed (P1). Code: core/scheduling, app/scheduling
      (BookingLinks, BookInterview), adapter/scheduling (SeededSlotSource), adapter/web (BookingController).
 9. Refine with chat (only if time allows): a "Refine with chat" box on the role-profile draft. The recruiter types
@@ -386,7 +402,7 @@ similar to PeopleStrong's Career Hub.
 Also: goal list sorting; history of every assumption round (only the latest is kept); duplicate-candidate
 detection; login and spam protection for the public pages; several app instances (the startup job and
 the email sender assume one); a real calendar behind interview scheduling (step 8 uses seeded slots), and
-candidates rescheduling or cancelling a booking; letting the recruiter choose which round checks a
+candidates cancelling a booking (they can change it); letting the recruiter choose which round checks a
 critical-to-hire item (code picks it now); panel load balancing; recruiter names on
 stage moves (there is no login, so the audit records the role, not the person).
 India hiring fields (from the recruiter review): city or location, notice period, and current and expected CTC

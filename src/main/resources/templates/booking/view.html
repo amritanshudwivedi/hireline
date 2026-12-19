@@ -28,6 +28,26 @@
     <p th:if="${b.status().name() == 'BOOKED'}" class="ok" data-testid="booked">
         ✓ You're booked: <strong th:text="${booked}">Tue 23 Dec 2026, 11:00 IST</strong>, with
         <span th:text="${view.interviewer().name()}">Kavya Menon</span>. A confirmation is on its way by email.</p>
+    <p th:if="${view.changeWhy() != null}" class="muted" data-testid="change-closed" th:text="${view.changeWhy()}">
+        Changes close 24 hours before the interview.</p>
+    <!-- Self-service: the candidate moves their own time; the old one is freed and a new confirmation goes out. -->
+    <details th:if="${view.changeable()}" data-testid="change-time" th:attr="open=${taken or !problems.isEmpty()} ? 'open' : null">
+        <summary th:text="|Need another time? Change it (${view.changesLeft() == 1 ? 'one more change' : view.changesLeft() + ' changes'} left)|">
+            Need another time?</summary>
+        <form method="post" th:action="@{/book/{t}/change(t=${b.token()})}">
+            <p>Pick a new time. Your current time is freed once you confirm. Times are in Indian Standard Time (IST).</p>
+            <p th:if="${days.isEmpty()}">There are no other free times in the next two weeks. Reply to your
+                confirmation email to reach the recruiter.</p>
+            <fieldset th:each="day : ${days}">
+                <legend th:text="${day.key}">Tue 23 Dec</legend>
+                <label class="inline" th:each="o : ${day.value}">
+                    <input type="radio" name="slot" th:value="${o.value()}" required data-testid="new-slot">
+                    <span th:text="${o.time()}">10:00</span>
+                </label>
+            </fieldset>
+            <button class="primary" th:unless="${days.isEmpty()}" data-testid="change">Change to this time</button>
+        </form>
+    </details>
 
     <p th:if="${!view.bookable() and view.why() != null}" data-testid="booking-closed" th:text="${view.why()}">
         This link is no longer active.</p>

@@ -1,5 +1,6 @@
 package com.hireline.core.scheduling;
 
+import java.time.Duration;
 import java.time.Instant;
 
 import com.hireline.core.candidate.Stage;
@@ -38,6 +39,31 @@ public record Booking(long id, long candidateId, Stage forStage, long interviewe
             case BOOKED -> State.BOOKED;
             case CLOSED -> slot == null ? State.CLOSED : State.RELEASED;
         };
+    }
+
+    /** Whether the candidate can move their booked time now, and if not, why. */
+    public enum Change {
+        ALLOWED,
+        /** Nothing is booked (or the booking was closed by a move). */
+        NOT_BOOKED,
+        /** The interview is too close: changes close some time before it. */
+        TOO_LATE,
+        /** They have changed it as often as allowed. */
+        NO_CHANGES_LEFT
+    }
+
+    /**
+     * @param closesBefore how long before the interview changes close (24 hours)
+     * @param maxChanges   how many times a booking can be moved (2)
+     */
+    public Change change(Instant now, Stage candidateStage, int changesSoFar, Duration closesBefore, int maxChanges) {
+        if (state(now) != State.BOOKED || candidateStage != forStage) {
+            return Change.NOT_BOOKED;
+        }
+        if (!now.isBefore(slot.start().minus(closesBefore))) {
+            return Change.TOO_LATE;
+        }
+        return changesSoFar >= maxChanges ? Change.NO_CHANGES_LEFT : Change.ALLOWED;
     }
 
     /** The candidate can book now: the link is open and they are still in the round it is for. */

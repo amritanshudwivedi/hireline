@@ -1,6 +1,7 @@
 package com.hireline.app.candidate;
 
 import java.time.Duration;
+import java.time.Instant;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Locale;
@@ -21,6 +22,7 @@ import com.hireline.core.port.EmailOutbox;
 import com.hireline.core.port.GoalRepository;
 import com.hireline.core.profile.Round;
 import com.hireline.core.scheduling.Booking;
+import com.hireline.core.scheduling.Slot;
 
 /**
  * Candidate emails on stage moves (design rule 11): template text, through the outbox, after a delay so a
@@ -42,7 +44,7 @@ public class StageEmails {
 
     /** Every move cancels these when unsent, the invite included (a re-sent invite must not reach someone rejected). */
     static final List<EmailKind> STAGE_KINDS = List.of(EmailKind.INTERVIEW_INVITE, EmailKind.NEXT_ROUND, EmailKind.REJECTION,
-            EmailKind.BOOKING_CONFIRMED);
+            EmailKind.BOOKING_CONFIRMED, EmailKind.BOOKING_REMINDER);
     private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.ENGLISH);
 
     private final QueueEmail queueEmail;
@@ -94,11 +96,39 @@ public class StageEmails {
                     "bookingLink", bookingLinks.link(bookingLink),
                     "bookingExpires", DAY.format(bookingLink.expiresAt().atZone(scheduling.zone())),
                     "deleteLink", deleteLink), nextRoundDelay);
+            queueReminders(candidate, to, round, interviewer, bookingLink, role, deleteLink);
         } else if (to == Stage.REJECTED && knowsTheyAreInOurProcess(candidate)) {
             queueEmail.queue(candidate.id(), candidate.email(), EmailKind.REJECTION, to, Map.of(
                     "name", candidate.name(),
                     "role", role,
                     "deleteLink", deleteLink), rejectionDelay);
+        }
+    }
+
+    /**
+     * Reminders to book (hireline.scheduling.reminders-before-expiry: 2 days before the link expires and on its
+     * last day). Queued now with their send time, so they show on the candidate page and can be cancelled;
+     * booking or any move cancels them. One that would go before the next-round email is left out.
+     */
+    private void queueReminders(Candidate candidate, Stage to, Round round, Interviewer interviewer, Booking link,
+                                String role, String deleteLink) {
+        Instant now = Instant.now();
+        for (Duration before : scheduling.remindersBeforeExpiry()) {
+            Duration delay = Duration.between(now, link.expiresAt().minus(before));
+            if (delay.compareTo(nextRoundDelay) <= 0) {
+                continue;
+            }
+            boolean lastDay = before.compareTo(Duration.ofDays(1)) <= 0;
+            queueEmail.queue(candidate.id(), candidate.email(), EmailKind.BOOKING_REMINDER, to, Map.of(
+                    "name", candidate.name(),
+                    "role", role,
+                    "headline", lastDay ? "Last day to pick a time" : "Reminder: pick a time",
+                    "roundNumber", String.valueOf(to.roundNumber()),
+                    "roundName", round.name(),
+                    "interviewerName", interviewer.name(),
+                    "bookingLink", bookingLinks.link(link),
+                    "bookingExpires", Slot.label(link.expiresAt(), scheduling.zone()),
+                    "deleteLink", deleteLink), delay);
         }
     }
 

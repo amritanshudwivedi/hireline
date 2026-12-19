@@ -49,6 +49,28 @@ class BookingTest {
                 .label(java.time.ZoneId.of("Asia/Kolkata"))).isEqualTo("Tue 22 Dec 2026, 11:00 IST");
     }
 
+    @Test
+    void aBookedTimeCanBeMovedUntil24HoursBeforeAndAtMostTwice() {
+        Duration closes = Duration.ofHours(24);
+        Slot inTwoDays = new Slot(NOW.plus(Duration.ofDays(2)), NOW.plus(Duration.ofDays(2)).plus(Duration.ofHours(1)));
+        Booking booked = booking(Booking.Status.BOOKED, NOW.plus(Duration.ofDays(7)), inTwoDays);
+        assertThat(booked.change(NOW, Stage.ROUND_2, 0, closes, 2)).isEqualTo(Booking.Change.ALLOWED);
+        assertThat(booked.change(NOW, Stage.ROUND_2, 1, closes, 2)).isEqualTo(Booking.Change.ALLOWED);
+        assertThat(booked.change(NOW, Stage.ROUND_2, 2, closes, 2)).isEqualTo(Booking.Change.NO_CHANGES_LEFT);
+        // Exactly 24 hours before is too late; a moment earlier is fine.
+        Instant cutoff = inTwoDays.start().minus(closes);
+        assertThat(booked.change(cutoff, Stage.ROUND_2, 0, closes, 2)).isEqualTo(Booking.Change.TOO_LATE);
+        assertThat(booked.change(cutoff.minusSeconds(1), Stage.ROUND_2, 0, closes, 2)).isEqualTo(Booking.Change.ALLOWED);
+        // Too late wins over "no changes left": the page says the more useful thing.
+        assertThat(booked.change(cutoff, Stage.ROUND_2, 2, closes, 2)).isEqualTo(Booking.Change.TOO_LATE);
+
+        assertThat(booked.change(NOW, Stage.ROUND_3, 0, closes, 2)).isEqualTo(Booking.Change.NOT_BOOKED);
+        assertThat(booking(Booking.Status.OPEN, NOW.plus(Duration.ofDays(7)), null).change(NOW, Stage.ROUND_2, 0, closes, 2))
+                .isEqualTo(Booking.Change.NOT_BOOKED);
+        assertThat(booking(Booking.Status.CLOSED, NOW.plus(Duration.ofDays(7)), inTwoDays).change(NOW, Stage.ROUND_2, 0, closes, 2))
+                .isEqualTo(Booking.Change.NOT_BOOKED);
+    }
+
     private static Booking booking(Booking.Status status, Instant expiresAt, Slot slot) {
         return new Booking(1, 2, Stage.ROUND_2, 3, "t", status, expiresAt, slot, slot == null ? null : NOW, null, NOW);
     }

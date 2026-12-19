@@ -8,6 +8,7 @@ import java.util.Set;
 
 import com.hireline.core.candidate.Stage;
 import com.hireline.core.scheduling.Booking;
+import com.hireline.core.scheduling.BookingChange;
 import com.hireline.core.scheduling.Slot;
 import com.hireline.core.scheduling.SlotTakenException;
 
@@ -35,6 +36,20 @@ public interface BookingRepository {
      * @throws SlotTakenException if the interviewer is already booked at that time
      */
     boolean book(long bookingId, Slot slot);
+
+    /**
+     * Moves a booked time and records the change. Call in a transaction.
+     *
+     * @return false when the booking is no longer booked at {@code from} (changed or closed meanwhile)
+     * @throws SlotTakenException someone else holds {@code to} with this interviewer
+     */
+    boolean reschedule(long bookingId, Slot from, Slot to);
+
+    /** Oldest first. */
+    List<BookingChange> changes(long bookingId);
+
+    /** Every change of the candidate's bookings, oldest first. */
+    List<BookingChange> changesForCandidate(long candidateId);
 
     /** For a stage move ({@link Booking#closesOnMove}): closes the candidate's open link and frees a booked slot still ahead. */
     int closeForMove(long candidateId);

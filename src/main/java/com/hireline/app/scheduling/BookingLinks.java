@@ -17,6 +17,7 @@ import com.hireline.core.interviewer.Interviewer;
 import com.hireline.core.port.BookingRepository;
 import com.hireline.core.port.InterviewerRepository;
 import com.hireline.core.scheduling.Booking;
+import com.hireline.core.scheduling.BookingChange;
 import com.hireline.core.scheduling.Slot;
 
 /**
@@ -83,16 +84,28 @@ public class BookingLinks {
     public record HistoryEntry(Instant at, String text) {
     }
 
-    /** "Booked …" for each booking, and "… released" for a slot a move freed. Oldest first. */
+    /**
+     * "Booked …" for each booking, "Candidate moved …" for each change of time, and "… released" for a slot a
+     * move freed. Oldest first.
+     */
     public List<HistoryEntry> history(long candidateId) {
         List<HistoryEntry> entries = new ArrayList<>();
+        List<BookingChange> changes = bookings.changesForCandidate(candidateId);
         for (Line line : forCandidate(candidateId)) {
             Booking b = line.booking();
             if (b.bookedAt() == null) {
                 continue;
             }
+            List<BookingChange> mine = changes.stream().filter(c -> c.bookingId() == b.id()).toList();
+            String first = mine.isEmpty() ? line.when() : Slot.label(mine.getFirst().fromStart(), settings.zone());
+            entries.add(new HistoryEntry(b.bookedAt(), "Candidate booked " + line.round() + " with " + line.interviewer()
+                    + " on " + first));
+            for (BookingChange c : mine) {
+                entries.add(new HistoryEntry(c.changedAt(), "Candidate moved " + line.round() + " with "
+                        + line.interviewer() + " from " + Slot.label(c.fromStart(), settings.zone()) + " to "
+                        + Slot.label(c.toStart(), settings.zone())));
+            }
             String what = line.round() + " with " + line.interviewer() + " on " + line.when();
-            entries.add(new HistoryEntry(b.bookedAt(), "Candidate booked " + what));
             if (line.state() == Booking.State.RELEASED) {
                 entries.add(new HistoryEntry(b.closedAt(), "Booking released (the candidate moved on): " + what));
             }

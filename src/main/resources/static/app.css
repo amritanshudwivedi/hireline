@@ -80,3 +80,4 @@ details.audit[open] > summary { margin-bottom: .4rem; }
 .agent-actions { list-style: none; padding: 0; }
 .agent-actions li { background: #fff; border: 1px solid #e1e5ee; border-radius: 6px; padding: .6rem .8rem; margin-bottom: .5rem; }
 .agent-actions li div { margin: .3rem 0; }
+input.copy-link { width: 30em; max-width: 100%; }
