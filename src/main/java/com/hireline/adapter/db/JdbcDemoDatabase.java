@@ -57,6 +57,14 @@ class JdbcDemoDatabase implements DemoDatabase {
     }
 
     @Override
+    public void backdateLatestFeedback(long candidateId, Duration ago) {
+        jdbc.sql("""
+                UPDATE round_feedback SET created_at = now() - make_interval(secs => :secs)
+                WHERE id = (SELECT max(id) FROM round_feedback WHERE candidate_id = :id)
+                """).param("secs", ago.toSeconds()).param("id", candidateId).update();
+    }
+
+    @Override
     public void backdateInterview(long interviewId, Duration ago, Duration validFor) {
         jdbc.sql("""
                 UPDATE interview SET

@@ -299,7 +299,14 @@ public class SeedDemo {
             at = to;
         }
         if (row.rejected()) {
-            move(ctx, row, id, at, Stage.REJECTED, row.note(), recommendation, days(row.daysAgo() - 3 * moves - 2));
+            Duration rejectedAt = days(row.daysAgo() - 3 * moves - 2);
+            if (StageRules.isHumanRound(ctx.plan(), at)) {
+                // A human round ends in the interviewer's verdict, then the recruiter's reject: "Do not hire" from
+                // the interviewer picked for the round, with the reject's reason as their notes, a day before it.
+                roundFeedback.addFromInterviewer(id, at, ctx.interviewers().get(at), HireVerdict.NO_HIRE, row.note(), null);
+                db.backdateLatestFeedback(id, rejectedAt.plusDays(1));
+            }
+            move(ctx, row, id, at, Stage.REJECTED, row.note(), recommendation, rejectedAt);
         }
         return id;
     }

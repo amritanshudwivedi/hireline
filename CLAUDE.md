@@ -519,7 +519,8 @@ Candidate communication (added; built in this order, one step at a time):
      what the round checks, then the fewest booked interviews in the next 7 days; the top one's reason is shown
      ("Kavya Menon: Sales manager, matches the round; skills: deal, review; 2 interviews in the next 7 days") and
      each option shows its week. Picked by default only when its role fits; the recruiter can pick anyone.
-   - Demo seed: Tanvi Kulkarni's round-3 interviewer sent a Strong hire with a transcript and a seeded summary.
+   - Demo seed: Tanvi Kulkarni's round-3 interviewer sent a Strong hire with a transcript and a seeded summary. The three people rejected after Round 2 got "Do not hire" from their round-2 interviewer a day before
+     the reject (notes: the reject's reason), so the dashboard's Biggest drop card has a real reason.
    - Cut: a per-skill scorecard; editing interviewers in the app.
    Code: core/interviewer (Interviewer, InterviewerSuggestion), core/candidate (HireVerdict, RoundSummary),
    app/interviewer (InterviewerRounds, SendRoundFeedback, SummarizeRound, SuggestInterviewer), adapter/web

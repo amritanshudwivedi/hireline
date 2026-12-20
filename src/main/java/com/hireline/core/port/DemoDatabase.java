@@ -23,6 +23,9 @@ public interface DemoDatabase {
     /** The candidate's newest stage event. */
     void backdateLatestStageEvent(long candidateId, Duration ago);
 
+    /** The candidate's newest round feedback. */
+    void backdateLatestFeedback(long candidateId, Duration ago);
+
     /**
      * The interview's creation, and from it its expiry (created + validFor) and, where set, its start
      * (an hour after creation) and completion (20 minutes after the start).
