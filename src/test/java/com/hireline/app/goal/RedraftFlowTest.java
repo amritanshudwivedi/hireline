@@ -100,6 +100,12 @@ class RedraftFlowTest {
         redraft.redraft(id, List.of(aiLine, "No age limit"));
         awaitDone(id);
         assertThat(goals.find(id).orElseThrow().recruiterAssumptions()).containsExactly(aiLine, "No age limit");
+
+        // Once kept, the line is resent by "Tell the AI what to change" even after the AI stops repeating it: it passes.
+        jdbc.sql("UPDATE hiring_goal SET ai_draft_assumptions = '[]'::jsonb WHERE id = :id").param("id", id).update();
+        redraft.change(id, "make it more senior");
+        awaitDone(id);
+        assertThat(goals.find(id).orElseThrow().recruiterAssumptions()).containsExactly(aiLine, "No age limit", "make it more senior");
     }
 
     /** "Discard draft" drops a draft over the live version; a goal's first version cannot be discarded. */
@@ -122,6 +128,15 @@ class RedraftFlowTest {
                 .isInstanceOf(InvalidInputException.class).hasMessageContaining("approved");
         assertThat(http.getForObject("/goals/" + id, String.class)).doesNotContain("data-testid=\"live-version\"")
                 .contains("data-testid=\"start-new-version\"");
+
+        // Not while the AI drafts; and a failed redraft of the dropped draft no longer shows once it is gone.
+        review.startNewVersion(id);
+        jdbc.sql("UPDATE hiring_goal SET ai_draft_status = 'DRAFTING' WHERE id = :id").param("id", id).update();
+        assertThatThrownBy(() -> review.discardDraft(id)).isInstanceOf(InvalidInputException.class);
+        jdbc.sql("UPDATE hiring_goal SET ai_draft_status = 'FAILED', ai_draft_error = 'test' WHERE id = :id").param("id", id).update();
+        review.discardDraft(id);
+        assertThat(goals.find(id).orElseThrow().aiDraftStatus()).isEqualTo(AiDraftStatus.DONE);
+        assertThat(profiles.findLatest(id)).contains(v1);
     }
 
     @Test

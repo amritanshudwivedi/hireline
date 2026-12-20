@@ -50,8 +50,10 @@ public class RedraftRoleProfile {
                     + " is approved and cannot change. Start a new version to redraft.");
         }
         // The box also sends back the AI's own assumptions, which may explain a refusal in the same words
-        // ("a male candidate under 28 was not turned into a criterion"): only what the recruiter wrote is checked.
-        List<String> traits = lines.stream().filter(line -> !goal.aiDraftAssumptions().contains(line))
+        // ("a male candidate under 28 was not turned into a criterion"), and lines already accepted by an earlier
+        // redraft (change() resends them): only new text the recruiter wrote is checked.
+        List<String> traits = lines.stream()
+                .filter(line -> !goal.aiDraftAssumptions().contains(line) && !goal.recruiterAssumptions().contains(line))
                 .flatMap(line -> ProtectedTrait.phrase(line).map(phrase -> traitProblem(line, phrase)).stream())
                 .toList();
         if (!traits.isEmpty()) {

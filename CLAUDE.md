@@ -131,7 +131,9 @@ Rule: core never imports from adapter or Spring. Dependencies point inward.
 2. `role_profile`: goal_id, version, criteria (JSON: name, must/nice/critical, weight), approved_by, approved_at.
    Approved versions never change; editing starts a new version. One draft per goal. A draft over an approved version
    can be discarded (Discard draft, with a confirm; never a goal's first version, never while the AI redrafts): the
-   row is deleted and the approved version stays live. The goal's assumption lines stay as they were (known limit).
+   row is deleted, the approved version stays live, and the goal's draft status goes back to DONE (a failed redraft
+   of the dropped draft no longer applies). Known limits: the goal's assumption lines, role, target hires and deadline
+   live on hiring_goal and keep what was saved in the draft (the confirm says so).
    While such a draft is open, the goal page says which version is live and the Next line calls the draft optional.
    round_plan (JSON, 3 to 7 rounds: name, owner AI/HUMAN, owner role, what it checks): drafted by the AI with the
    criteria, edited and approved with them. Round 1 is the AI interview and its "what it checks" is written by code
@@ -249,7 +251,7 @@ Forward one step at a time; only allowed moves pass, everything else is refused.
   with an assumption saying so, and the interview skills drawn from it go too (a draft left with fewer than 3 skills,
   or whose only must-have was such a criterion, fails its checks and is retried, as any draft the rules refuse). A correction or change
   request is refused the same way ("No age limit" passes: a trait after "no" or "without" is not one); the AI's own
-  assumption lines are not checked. A trait counts only as a requirement on
+  assumption lines, and lines an earlier redraft already accepted, are not checked. A trait counts only as a requirement on
   the candidate ("women only", "women-only", "gender: male"), never as a market ("selling to young people", "pregnancy clinics") or
   an equal-chances line ("regardless of gender, religion or caste", "women candidates are encouraged", "male and
   female candidates"; but a clause with "only" is a requirement: "only women can apply"); each clause is read on its own, and a match right after a market word ("selling to", "patients")
@@ -449,7 +451,8 @@ Candidate communication (added; built in this order, one step at a time):
      checked with the rest of the form and approved with it.
    - A correction or change request about who a person is ("male, under 28") is refused with the same message as a
      criterion (ProtectedTrait), before anything is sent; the AI's own assumption lines, sent back unchanged by the
-     box, are not checked (they may explain such a refusal).
+     box, are not checked (they may explain such a refusal), nor are lines an earlier redraft already accepted
+     ("Tell the AI what to change" resends them).
    - "Tell the AI what to change" (one line in the draft form, e.g. "make it more senior"): saves the form, then
      redrafts with the request as the last correction, after the manager's earlier ones (the AI's unconfirmed
      assumptions are not sent as corrections). Every redraft sends the current draft as saved (criteria, round plan,

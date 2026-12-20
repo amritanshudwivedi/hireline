@@ -200,7 +200,7 @@
             v<span th:text="${profile.version()}">2</span> is a draft until you approve it.
             <a th:href="@{/jobs/{id}(id=${goal.id()})}" target="_blank" rel="noopener">See the live version on the job page</a></p>
         <form th:if="${form != null}" method="post" th:action="@{/goals/{id}/profile/discard(id=${goal.id()})}"
-              onsubmit="return confirm('Discard this draft? Your edits to it are lost; the live version stays as it is.');">
+              onsubmit="return confirm('Discard this draft? Its criteria, rounds, interview and job description edits are lost and the live version stays. The role, target hires and deadline keep what you saved.');">
             <button class="secondary small" data-testid="discard-draft">Discard draft</button>
         </form>
     </div>

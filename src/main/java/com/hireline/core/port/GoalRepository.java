@@ -32,6 +32,12 @@ public interface GoalRepository {
     void markDraftFailed(long id, String error);
 
     /**
+     * After "Discard draft": the goal's draft status back to DONE (a failed redraft of the discarded draft no longer
+     * applies). Locks the goal row until the transaction ends; false while the AI is asking or drafting.
+     */
+    boolean settleDraftStatus(long id);
+
+    /**
      * Moves the AI intake on and saves its questions and answers, only from {@code from}.
      *
      * @return false when the goal is no longer in {@code from} (someone else moved it on)
