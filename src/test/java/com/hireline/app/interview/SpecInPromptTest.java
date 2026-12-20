@@ -46,6 +46,8 @@ class SpecInPromptTest {
         var tree = json.readTree(input);
         assertThat(tree.get("transcript").get(1).get("text").asText()).isEqualTo(ATTACK);
         assertThat(tree.get("stage").asText()).isEqualTo("CHALLENGE_1");
+        // A fixed field order: the text is the cache key, so it must be the same on every run (rule 8).
+        assertThat(input).startsWith("{\"stage\":\"CHALLENGE_1\",\"transcript\":[{\"speaker\":\"buyer\",\"text\":");
     }
 
     @Test
@@ -57,6 +59,7 @@ class SpecInPromptTest {
                 .contains("- S3: Clear communication.").doesNotContain("Ignore the rules");
         assertThat(input).doesNotContain("Problem diagnosis");
         assertThat(json.readTree(input).get("transcript").get(1).get("text").asText()).isEqualTo(ATTACK);
+        assertThat(input).startsWith("{\"transcript\":[{\"turn\":1,\"speaker\":\"buyer\",\"text\":"); // fixed order
     }
 
     private static InterviewSpec spec() {

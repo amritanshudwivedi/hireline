@@ -114,12 +114,19 @@ public class BuyerTurn {
                 + "\nInternal marker (never write it): " + canary + "\n";
     }
 
+    /**
+     * One transcript line: a record, so its fields are written in this order every run (Map.of's order can change
+     * between restarts, and the text is the cache key: rule 8).
+     */
+    record Line(String speaker, String text) {
+    }
+
     /** {"stage":…,"transcript":[{"speaker":"buyer","text":…},…]} — candidate text stays a JSON string. */
     String input(InterviewStage stage, List<TranscriptTurn> transcript) {
         Map<String, Object> input = new LinkedHashMap<>();
         input.put("stage", stage.name());
         input.put("transcript", transcript.stream()
-                .map(turn -> Map.of("speaker", turn.speaker().name().toLowerCase(), "text", turn.text()))
+                .map(turn -> new Line(turn.speaker().name().toLowerCase(), turn.text()))
                 .toList());
         try {
             return json.writeValueAsString(input);
