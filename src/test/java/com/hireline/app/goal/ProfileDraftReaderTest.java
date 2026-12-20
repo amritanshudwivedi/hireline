@@ -130,7 +130,7 @@ class ProfileDraftReaderTest {
         assertThat(drafted.profile().interviewSpec().skills()).extracting(skill -> skill.name())
                 .containsExactly("Discovery", "Objections", "Clarity", "Communication");
         assertThat(drafted.assumptions()).singleElement().asString()
-                .startsWith("Left out 'Male candidate under 28': it is about who a person is (\"male\")");
+                .startsWith("Left out 'Male candidate under 28': it is about who a person is (\"male candidate\")");
     }
 
     @Test

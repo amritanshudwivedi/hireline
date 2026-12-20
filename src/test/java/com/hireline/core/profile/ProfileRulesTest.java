@@ -30,7 +30,7 @@ class ProfileRulesTest {
         for (String name : List.of("Male candidate under 28", "Female only", "Women only", "Men only", "Age limit 28",
                 "Aged 22-28", "Below 30 years", "Max 28 yrs", "Candidates between 22 and 28 years",
                 "25 years old or younger", "Below 30 years of age", "Under 28", "Unmarried", "Hindu candidates preferred",
-                "Caste", "No kids", "Young candidates", "Fair complexion", "Gender: male", "Able-bodied")) {
+                "Caste: any", "No kids", "Young candidates", "Fair complexion", "Gender: male", "Able-bodied", "Male")) {
             assertThat(ProfileRules.check(new ProfileDraft("SDR", 20, null, List.of(B2B,
                     new Criterion(name, NICE, 5, "")), DefaultRoundPlan.PLAN))).as(name)
                     .singleElement().asString().startsWith("'" + name + "' is about who a person is")
@@ -42,7 +42,10 @@ class ProfileRulesTest {
                 "Average deal size above 5 lakh", "Agency experience", "Manages a team of 10", "Man management experience",
                 "Selling disability insurance", "Selling to young professionals", "Aged care sales",
                 "Managed a team of over 10", "Typing speed above 40", "Selling to religious institutions",
-                "Below 30 years of experience is fine", "Max 25 years in sales", "Under 25 calls a day")) {
+                "Below 30 years of experience is fine", "Max 25 years in sales", "Under 25 calls a day",
+                "Selling to the 18-25 age group", "Experience selling to young people",
+                "Experience selling to pregnancy and fertility clinics", "B2B sales experience (max 25 yrs)",
+                "Female health products sales")) {
             assertThat(ProfileRules.check(new ProfileDraft("SDR", 20, null, List.of(B2B,
                     new Criterion(name, NICE, 5, "")), DefaultRoundPlan.PLAN))).as(name).isEmpty();
         }
@@ -56,6 +59,10 @@ class ProfileRulesTest {
                 List.of("Two years of B2B sales", "Women candidates preferred"));
         assertThat(jd.problems()).singleElement().asString()
                 .startsWith("A line in \"What we look for\" is about who a person is (\"women candidates\")");
+        // An equal-chances line is welcome.
+        assertThat(new JobDescription("Join our SDR team. We hire regardless of gender, religion or caste.",
+                List.of("Book meetings with clinic owners", "Keep the CRM up to date"),
+                List.of("Two years of B2B sales", "Curiosity")).problems()).isEmpty();
     }
 
     /** A recruiter may keep spoken English as a nice-to-have, never as a resume must-have. */

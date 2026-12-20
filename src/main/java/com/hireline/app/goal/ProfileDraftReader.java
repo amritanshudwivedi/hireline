@@ -255,16 +255,24 @@ class ProfileDraftReader implements OutputReader<AiProfileDraft> {
      * added to the communication skill's description, so the interview really listens for them.
      */
     /**
-     * The interview skills drawn from a criterion that was left out go with it, while enough skills remain; otherwise
-     * the draft fails its checks and is retried, as any other draft the rules refuse.
+     * The interview skills drawn from a criterion that was left out go with it while enough skills remain; otherwise
+     * they stay as interview-only skills (no criterion), so the draft is never failed for it.
      */
     private static InterviewSpec withoutSkillsFrom(InterviewSpec spec, Set<String> leftOut) {
         if (leftOut.isEmpty()) {
             return spec;
         }
-        List<Skill> kept = spec.skills().stream().filter(skill -> skill.fromCriterion() == null
-                || !leftOut.contains(skill.fromCriterion().strip().toLowerCase(Locale.ROOT))).toList();
-        return kept.size() < InterviewSpec.MIN_SKILLS || kept.size() == spec.skills().size() ? spec : spec.withSkills(kept);
+        java.util.function.Predicate<Skill> orphan = skill -> skill.fromCriterion() != null
+                && leftOut.contains(skill.fromCriterion().strip().toLowerCase(Locale.ROOT));
+        List<Skill> kept = spec.skills().stream().filter(orphan.negate()).toList();
+        if (kept.size() == spec.skills().size()) {
+            return spec;
+        }
+        return spec.withSkills(kept.size() >= InterviewSpec.MIN_SKILLS ? kept : spec.skills().stream()
+                .map(skill -> orphan.test(skill)
+                        ? new Skill(skill.name(), skill.importance(), skill.description(), skill.testedIn(), null)
+                        : skill)
+                .toList());
     }
 
     private static InterviewSpec moveToInterview(InterviewSpec spec, List<Criterion> moved) {

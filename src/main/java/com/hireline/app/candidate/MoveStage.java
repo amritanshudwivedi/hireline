@@ -8,6 +8,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import com.hireline.app.InvalidInputException;
 import com.hireline.app.scheduling.BookingLinks;
 import com.hireline.app.goal.RoundPlans;
+import com.hireline.app.interview.BuyerTurn;
 import com.hireline.core.candidate.Actor;
 import com.hireline.core.candidate.Candidate;
 import com.hireline.core.candidate.RejectionFeedback;
@@ -47,10 +48,13 @@ public class MoveStage {
     private final StageEmails stageEmails;
     private final RejectionFeedbackDrafts feedbackDrafts;
     private final BookingLinks bookingLinks;
+    private final BuyerTurn buyer;
 
     public MoveStage(CandidateRepository candidates, RoleProfileRepository profiles, RoundPlans roundPlans,
                      InterviewRepository interviews, StageEventRepository events, InterviewerRepository interviewers,
-                     TransactionTemplate tx, StageEmails stageEmails, BookingLinks bookingLinks, RejectionFeedbackDrafts feedbackDrafts) {
+                     TransactionTemplate tx, StageEmails stageEmails, BookingLinks bookingLinks, RejectionFeedbackDrafts feedbackDrafts,
+                     BuyerTurn buyer) {
+        this.buyer = buyer;
         this.feedbackDrafts = feedbackDrafts;
         this.stageEmails = stageEmails;
         this.bookingLinks = bookingLinks;
@@ -126,7 +130,7 @@ public class MoveStage {
     }
 
     private void apply(long candidateId, Stage expectedFrom, Stage to, String reason, Long interviewerId, String feedback) {
-        tx.executeWithoutResult(status -> {
+        Long reopened = tx.execute(status -> {
             Candidate candidate = candidate(candidateId);
             if (candidate.stage() != expectedFrom) {
                 throw new InvalidInputException("This candidate is now in " + candidate.stage()
@@ -162,9 +166,14 @@ public class MoveStage {
                 // Round 1 is over for them: an unused or unfinished AI interview no longer opens (QA review, 20 Dec).
                 interviews.closeOpen(candidateId);
             } else if (expectedFrom == Stage.REJECTED && to == Stage.ROUND_1) {
-                interviews.reopenClosed(candidateId); // undoing a mistaken reject gives the interview back
+                return interviews.reopenClosed(candidateId).orElse(null); // undoing a mistaken reject gives it back
             }
+            return null;
         });
+        // After the commit: a message the reject left waiting for the buyer gets its reply.
+        if (reopened != null && interviews.find(reopened).map(Interview::awaitingBuyer).orElse(false)) {
+            buyer.replyInBackground(reopened);
+        }
     }
 
     /** Every audit line has a reason (design rule 4): when the box was optional and left empty, say so plainly. */

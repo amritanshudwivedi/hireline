@@ -220,6 +220,36 @@ class StageFlowTest {
         assertThat(interviews.findByCandidate(midway).getFirst().candidateTurns()).isZero();
     }
 
+    /** Code review: an undo gives back a started interview even after its invite link's date, and a message the
+     *  reject left waiting for the buyer gets its reply. */
+    @Test
+    void undoingARejectReopensAStartedInterviewAndItsPendingReply() {
+        long id = candidate(goal(3), "reopen-started@example.com");
+        moveStage.move(id, Stage.APPLIED, Stage.SCREENED, null, null);
+        invite.invite(id);
+        String token = interviews.findByCandidate(id).getFirst().token();
+        var start = new LinkedMultiValueMap<String, String>();
+        start.add("consent", "true");
+        http.postForObject("/interview/" + token + "/start", start, String.class);
+        long interview = interviews.findByCandidate(id).getFirst().id();
+        // The candidate's message is waiting for the buyer, and the invite link's date has passed since they started.
+        jdbc.sql("""
+                UPDATE interview SET awaiting_buyer = true, expires_at = now() - interval '1 day',
+                    transcript = transcript || jsonb_build_array(jsonb_build_object('speaker', 'CANDIDATE',
+                        'text', 'Hi, I would like to understand how you book patients today.', 'at', now()))
+                WHERE id = :id
+                """).param("id", interview).update();
+
+        moveStage.move(id, Stage.ROUND_1, Stage.REJECTED, "Clicked the wrong button", null);
+        assertThat(interviews.find(interview).orElseThrow().status()).isEqualTo(InterviewStatus.EXPIRED);
+        moveStage.move(id, Stage.REJECTED, Stage.ROUND_1, "Rejected by mistake", null);
+
+        assertThat(interviews.find(interview).orElseThrow().status()).isEqualTo(InterviewStatus.IN_PROGRESS);
+        await().atMost(Duration.ofSeconds(10)).until(() -> !interviews.find(interview).orElseThrow().awaitingBuyer());
+        assertThat(interviews.find(interview).orElseThrow().transcript().getLast().speaker())
+                .isEqualTo(com.hireline.core.interview.TranscriptTurn.Speaker.BUYER);
+    }
+
     @Test
     void anUnknownInterviewLinksChatIsNotFound() {
         assertThat(http.getForEntity("/interview/no-such-token/chat", String.class).getStatusCode().value())

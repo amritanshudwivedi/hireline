@@ -12,41 +12,52 @@ import java.util.regex.Pattern;
  * law in many places (the security review, 20 Dec 2026, saved one unchallenged), so code refuses it in the role
  * profile and in requests to the AI, whatever the AI or the recruiter writes.
  * <p>
- * Narrow on purpose, like {@link NotOnACv}: "Bachelor's degree", "Man management", "Selling disability insurance",
- * "Selling to young professionals", "Over 50 calls a day", "Managed a team of over 10" and "Under 10 years in B2B"
- * are real requirements and must pass. An age is caught as an upper bound or a range in years that is not
- * experience ("below 30 years", "max 28 yrs", "between 22 and 28 years"), or with an age word.
+ * Narrow on purpose, like {@link NotOnACv}: a trait is caught only as a requirement on the candidate ("women only",
+ * "male candidates", "gender: male", "Hindu candidates preferred"), never as a market or product ("Selling to young
+ * people", "pregnancy clinics", "the 18-25 age group", "disability insurance") or a statement of equal chances
+ * ("regardless of gender, religion or caste"). An age is caught as an upper bound or a range in years in text that is
+ * not about experience ("below 30 years", "max 28 yrs", "between 22 and 28 years"), or with an age word ("age limit").
  */
 public final class ProtectedTrait {
 
     /** An age a hiring ad would name (18 to 59), not a count of years of experience or of anything else. */
     private static final String AGE = "(1[89]|[2-5]\\d)";
     private static final String NOT_EXPERIENCE = "(?!\\s*(\\+|of\\b|in\\b|exp|experience|selling|sales))";
+    /** Who is wanted: the trait as a requirement on the candidate, never a market or a statement of equal chances. */
+    private static final String WANTED = "(only|candidates?|applicants?|preferred|required)";
+    private static final String GROUP = "(male|female|males|females|men|women|man|woman|boys|girls|ladies|gentlemen)";
+    private static final String FAITH = "(hindu|muslim|christian|sikh|jain|buddhist|parsi|brahmin|dalit)s?";
 
     private static final List<Pattern> PATTERNS = List.of(
             // gender
-            Pattern.compile("\\b(male|female|males|females|gender)\\b"),
-            Pattern.compile("\\b(men|women|man|woman|boys|girls|ladies|gentlemen) (only|candidates?|applicants?|preferred)\\b"),
-            Pattern.compile("\\bonly (men|women|boys|girls|ladies|gentlemen)\\b"),
-            // age: an upper bound or a range in years, or the word with a number or a limit
-            Pattern.compile("\\b(age|aged)\\s*(limit|bar|group|below|under|between|up to|upto|max|maximum|[:-]?\\s*" + AGE + "\\b)"),
+            Pattern.compile("\\b" + GROUP + " " + WANTED + "\\b"),
+            Pattern.compile("\\bonly " + GROUP + "\\b"),
+            Pattern.compile("^\\s*(male|female)\\s*$"),
+            Pattern.compile("\\bgender\\s*[:=-]\\s*\\w+"),
+            // religion and caste
+            Pattern.compile("\\b" + FAITH + " " + WANTED + "\\b"),
+            Pattern.compile("\\bonly " + FAITH + "\\b"),
+            Pattern.compile("\\b(religion|caste)\\s*[:=-]\\s*\\w+"),
+            Pattern.compile("\\b(same|upper|higher) caste\\b"),
+            // marital status and family plans
+            Pattern.compile("\\b(marital status|married|unmarried|not pregnant|no kids|no children|no family plans)\\b"),
+            // disability, sexual orientation, looks
+            Pattern.compile("\\b(able[- ]bodied|no disabilit(y|ies)|not (disabled|handicapped))\\b"),
+            Pattern.compile("\\b(heterosexual|straight) (only|candidates?|applicants?)\\b"),
+            Pattern.compile("\\b(fair skin(ned)?|fair complexion|good[- ]looking)\\b"),
+            // age in words
+            Pattern.compile("\\b(age|aged)\\s*(limit|bar|below|under|up to|upto|max|maximum|[:-]?\\s*" + AGE + "\\b)"),
             Pattern.compile("\\byears? old\\b"),
             Pattern.compile("\\byears? of age\\b"),
+            Pattern.compile("\\b(young|youthful) " + WANTED + "\\b"));
+
+    /** An age as an upper bound or a range in years: only when the text is not about experience at all. */
+    private static final List<Pattern> AGE_BOUNDS = List.of(
             Pattern.compile("\\b(under|below|less than|younger than|not more than|not above|max(imum)?|up to|upto)\\s+"
                     + AGE + "\\s*(years?|yrs?|y)\\b" + NOT_EXPERIENCE),
             Pattern.compile("\\b(under|below|younger than|not more than|max(imum)?)\\s+" + AGE + "\\s*$"),
-            Pattern.compile("\\bbetween\\s+" + AGE + "\\s*(and|to|-)\\s*" + AGE + "\\s*(years?|yrs?|y)\\b" + NOT_EXPERIENCE),
-            Pattern.compile("\\b(young|youthful) (candidates?|applicants?|people|men|women|boys|girls|graduates only)\\b"),
-            // religion and caste
-            Pattern.compile("\\b(religion|caste)\\b"),
-            Pattern.compile("\\b(hindu|muslim|christian|sikh|jain|buddhist|parsi|brahmin|dalit)s? (only|candidates?|applicants?|preferred)\\b"),
-            // marital status and family plans
-            Pattern.compile("\\b(marital|married|unmarried|spouse|pregnan(t|cy)|no kids|no children|family planning)\\b"),
-            // disability and sexual orientation
-            Pattern.compile("\\b(able[- ]bodied|no disabilit(y|ies)|not (disabled|handicapped))\\b"),
-            Pattern.compile("\\b(sexual orientation|heterosexual)\\b"),
-            // looks
-            Pattern.compile("\\b(fair skin(ned)?|fair complexion|good[- ]looking)\\b"));
+            Pattern.compile("\\bbetween\\s+" + AGE + "\\s*(and|to|-)\\s*" + AGE + "\\s*(years?|yrs?|y)\\b" + NOT_EXPERIENCE));
+    private static final Pattern EXPERIENCE = Pattern.compile("\\b(experience|exp|tenure|in sales|selling|quota|deals?)\\b");
 
     private ProtectedTrait() {
     }
@@ -57,7 +68,12 @@ public final class ProtectedTrait {
             return Optional.empty();
         }
         String lower = text.toLowerCase(Locale.ROOT);
-        for (Pattern pattern : PATTERNS) {
+        Optional<String> found = first(PATTERNS, lower);
+        return found.isPresent() || EXPERIENCE.matcher(lower).find() ? found : first(AGE_BOUNDS, lower);
+    }
+
+    private static Optional<String> first(List<Pattern> patterns, String lower) {
+        for (Pattern pattern : patterns) {
             Matcher matcher = pattern.matcher(lower);
             if (matcher.find()) {
                 return Optional.of(matcher.group().strip());

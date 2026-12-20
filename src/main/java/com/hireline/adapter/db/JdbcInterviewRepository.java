@@ -256,14 +256,19 @@ class JdbcInterviewRepository implements InterviewRepository {
     }
 
     @Override
-    public boolean reopenClosed(long candidateId) {
+    public Optional<Long> reopenClosed(long candidateId) {
         return jdbc.sql("""
-                UPDATE interview SET status = CASE WHEN started_at IS NULL THEN 'PENDING' ELSE 'IN_PROGRESS' END
+                UPDATE interview
+                SET status = CASE WHEN started_at IS NULL THEN 'PENDING' ELSE 'IN_PROGRESS' END,
+                    awaiting_buyer = started_at IS NOT NULL AND transcript -> -1 ->> 'speaker' = 'CANDIDATE'
                 WHERE id = (SELECT max(id) FROM interview WHERE candidate_id = :candidateId)
-                  AND status = 'EXPIRED' AND expires_at > now() AND scoring_status IS NULL
+                  AND status = 'EXPIRED' AND scoring_status IS NULL
+                  AND (started_at IS NOT NULL OR expires_at > now())
+                RETURNING id
                 """)
                 .param("candidateId", candidateId)
-                .update() == 1;
+                .query(Long.class)
+                .optional();
     }
 
     @Override
