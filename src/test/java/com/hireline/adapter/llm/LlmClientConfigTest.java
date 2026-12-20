@@ -49,9 +49,46 @@ class LlmClientConfigTest {
     }
 
     @Test
+    void noFallbackByDefault() {
+        context.run(ctx -> assertThat(ctx).doesNotHaveBean(com.hireline.core.port.FallbackLlm.class));
+    }
+
+    private static final String[] FALLBACK = {
+            "hireline.llm.fallback.provider=openai-compatible",
+            "hireline.llm.fallback.base-url=https://api.openai.com/v1",
+            "hireline.llm.fallback.max-tokens=4000",
+            "hireline.llm.fallback.token-limit-field=max_completion_tokens",
+            "hireline.llm.fallback.temperature=",
+            "hireline.llm.fallback.extra-body-json={}"};
+
+    @Test
+    void theFallbackNeedsAKeyAndAModel() {
+        context.withPropertyValues(FALLBACK).withPropertyValues("hireline.llm.fallback.model=openai-model")
+                .run(ctx -> assertThat(ctx).hasFailed()
+                        .getFailure().rootCause().hasMessageContaining("LLM_FALLBACK_API_KEY must be set"));
+        context.withPropertyValues(FALLBACK).withPropertyValues("hireline.llm.fallback.api-key=k")
+                .run(ctx -> assertThat(ctx).hasFailed()
+                        .getFailure().rootCause().hasMessageContaining("LLM_FALLBACK_MODEL must be set"));
+    }
+
+    @Test
+    void aConfiguredFallbackUsesItsOwnModelAndAnEmptyTemperatureIsLeftOut() {
+        context.withPropertyValues(FALLBACK)
+                .withPropertyValues("hireline.llm.fallback.api-key=k", "hireline.llm.fallback.model=openai-model")
+                .run(ctx -> {
+                    assertThat(ctx.getBean(com.hireline.core.port.FallbackLlm.class).client().model())
+                            .isEqualTo("openai-model");
+                    assertThat(ctx.getBean(FallbackLlmProperties.class).temperature()).isNull();
+                    assertThat(ctx.getBean(LlmClient.class)).isInstanceOf(FakeLlmClient.class); // main unchanged
+                });
+    }
+
+    @Test
     void propertiesNeverPrintTheKey() {
         var props = new LlmProperties("openai-compatible", "https://x", "secret-key", "m", 1, null, null, null);
 
         assertThat(props.toString()).doesNotContain("secret-key").contains("apiKey=<set>");
+        assertThat(new FallbackLlmProperties("openai-compatible", "https://x", "secret-key", "m", 1, "f", null, null)
+                .toString()).doesNotContain("secret-key").contains("apiKey=<set>");
     }
 }

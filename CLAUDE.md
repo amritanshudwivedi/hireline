@@ -27,7 +27,8 @@ so clarity and explainable decisions matter more than feature count.
 - Java 21, Spring Boot 3, Maven
 - Postgres (Docker Compose for local), Flyway for schema changes
 - Apache Tika to turn PDF/Word resumes into text
-- LLM calls behind one `LlmClient` interface, so the provider can be swapped
+- LLM calls behind one `LlmClient` interface, so the provider can be swapped; an optional second provider takes a
+  call the main one fails (see AI provider fallback)
 - Server-rendered pages (Thymeleaf), kept plain. This is a backend role.
 - End-to-end tests: Playwright (Java) in `src/test/e2e`, run with `mvn -Pe2e test` (a plain `mvn test` skips them).
   They start their own app (demo profile, fake LLM, throwaway Postgres, recording email sender) and select
@@ -504,6 +505,19 @@ Candidate communication (added; built in this order, one step at a time):
    - Cut: per-goal totals, budgets and alerts, a time filter, cached-token discounts some providers give.
    Code: core/usage (Feature, Price, LlmUsage, UsageLine), app/usage (UsageMeter, UsageReport), adapter/web
    (UsageController).
+✓ AI provider fallback (after AI usage, not a numbered phase; was a P1 item).
+   - An optional second provider (hireline.llm.fallback, LLM_FALLBACK_*; off by default), any OpenAI-format API; the
+     defaults point at OpenAI. In StructuredLlmCall, not a wrapping client: when the main provider fails after its
+     retry (an error, a timeout, a billed reply we cannot use, or an answer our checks refuse twice, rule 6), the same
+     call goes to the fallback, with its own retry; both failing fails the call as before, with every reason.
+   - The main provider is asked first on every call (no memory of an outage). The cache key holds the model that
+     answered, so a fallback answer is cached under the fallback's model and never credited to the main one; the
+     saved result, AI usage (its own model and price) and the logs say which provider answered.
+   - OpenAI differences are settings: the answer's length field (max_completion_tokens) and temperature (0, or empty
+     for models that accept only their default). Its key and model are required when it is on (checked at startup).
+   - The fake AI is never a live fallback: canned answers must not reach real candidates.
+   - Cut: a circuit breaker (skip a provider that keeps failing), more than one fallback, a fallback for the fake AI.
+   Code: core/port (FallbackLlm), adapter/llm (LlmClientConfig, FallbackLlmProperties), app/llm (StructuredLlmCall).
 ✓ UI declutter (after 5c and 6, not a numbered phase): `docs/ui-declutter-plan.md`.
    Dark left sidebar (Goals, Dashboard) on the recruiter pages; plain stage names and IST times (adapter/web Labels);
    a "Next:" line on each recruiter page; audit data in Details. The goal page shows a read-only stage board
@@ -526,9 +540,7 @@ restore the booking if the slot is still ahead and free, else warn the recruiter
 Candidate Q&A bot: done in step 11 (with the recruiter replying in the app). Left: per-goal team documents.
 Interviewer scorecards: a short per-skill scorecard on the interviewer's page (step 10 has the verdict, notes
 and transcript).
-LLM provider fallback: a FallbackLlmClient wraps two LlmClients; on a timeout, an error or invalid JSON after the one
-retry (rule 6), the same call goes to a second provider. Results already record the model used, so the audit stays
-honest; FakeLlmClient stays the last safety net.
+LLM provider fallback: done (AI provider fallback, below the AI usage section).
 
 ### P1: Company context from uploaded docs
 - Company docs are global, not per goal. Admin uploads company docs (PDF, DOCX, TXT) once. Extract text with Tika (reuse the ResumeTextExtractor port).
