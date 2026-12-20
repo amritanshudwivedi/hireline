@@ -106,8 +106,10 @@ class GoalController {
     @GetMapping("/goals")
     String list(Model model) {
         Map<Long, RoleProfile> latest = profiles.findLatestPerGoal();
+        Map<Long, Integer> hired = candidates.countHiredPerGoal();
         model.addAttribute("rows", goals.findAll().stream()
-                .map(goal -> new GoalRow(goal, GoalStatus.of(goal, latest.get(goal.id()))))
+                .map(goal -> new GoalRow(goal, hired.getOrDefault(goal.id(), 0),
+                        GoalStatus.of(goal, latest.get(goal.id()))))
                 .toList());
         return "goals/list";
     }

@@ -3,7 +3,9 @@ package com.hireline.adapter.db;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.OffsetDateTime;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -104,6 +106,15 @@ class JdbcCandidateRepository implements CandidateRepository {
     @Override
     public void delete(long id) {
         jdbc.sql("DELETE FROM candidate WHERE id = :id").param("id", id).update();
+    }
+
+    @Override
+    public Map<Long, Integer> countHiredPerGoal() {
+        Map<Long, Integer> hired = new HashMap<>();
+        jdbc.sql("SELECT goal_id, count(*) AS n FROM candidate WHERE stage = 'HIRED' GROUP BY goal_id")
+                .query((rs, i) -> hired.put(rs.getLong("goal_id"), rs.getInt("n")))
+                .list();
+        return hired;
     }
 
     @Override
