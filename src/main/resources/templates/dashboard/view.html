@@ -99,8 +99,8 @@
 
     <section id="agent" class="agent-box" data-testid="agent">
         <h2>Pipeline agent</h2>
-        <p class="muted">It reads this forecast, the "lower the bar" options and expired invites, then proposes up to
-            3 actions with its reasons. Nothing happens until you approve one.</p>
+        <p class="muted">It reads this forecast, the biggest drop, the "lower the bar" options and expired invites, then
+            proposes up to 3 actions with its reasons. Nothing happens until you approve one.</p>
         <form method="post" action="/dashboard/agent" th:unless="${agentRun != null and agentRun.status().name() == 'RUNNING'}">
             <input type="hidden" name="goal" th:value="${f.goal().id()}">
             <button class="secondary" data-testid="ask-agent">Ask the agent</button>

@@ -13,6 +13,7 @@ import org.springframework.test.context.ActiveProfiles;
 
 import com.hireline.HireLineIntegrationTest;
 import com.hireline.app.pipeline.BarRelaxation;
+import com.hireline.app.pipeline.DropReport;
 import com.hireline.app.pipeline.PipelineForecast;
 import com.hireline.core.candidate.Stage;
 import com.hireline.core.interview.Interview;
@@ -36,6 +37,7 @@ class SeedDemoTest {
     @Autowired SeedDemo seedDemo;
     @Autowired PipelineForecast pipeline;
     @Autowired BarRelaxation barRelaxation;
+    @Autowired DropReport drops;
     @Autowired CandidateRepository candidates;
     @Autowired InterviewRepository interviews;
     @Autowired ResumeScoreRepository scores;
@@ -81,6 +83,16 @@ class SeedDemoTest {
         });
         assertThat(http.getForObject("/dashboard?goal=" + guide.goalId(), String.class))
                 .contains("Early estimate, based on assumed rates for 2 of 6 steps.");
+        // The Biggest drop card has a real reason: everyone rejected after Round 2 got "Do not hire" from its interviewer.
+        DropReport.Card drop = drops.forGoal(guide.goalId()).orElseThrow();
+        assertThat(drop.from()).isEqualTo(Stage.ROUND_2);
+        assertThat(drop.why()).isEqualTo("3 of 3 rejected here got a \"Do not hire\" verdict.");
+        // Code review: the notes are in each rejected candidate's History (they had no booking, so they are not on
+        // the interviewer's page), and the card says so.
+        assertThat(drop.fix()).startsWith("Read the interviewers' notes in those candidates' History");
+        long rejected = jdbc.sql("SELECT id FROM candidate WHERE name = 'Aarti Mishra'").query(Long.class).single();
+        assertThat(http.getForObject("/candidates/" + rejected, String.class))
+                .contains("Interviewer feedback from Round 2").contains("Do not hire. Deal review: could not run the negotiation.");
         // Backdated history: the first moves happened weeks ago.
         assertThat(jdbc.sql("SELECT count(*) FROM stage_event WHERE created_at < now() - interval '25 days'")
                 .query(Integer.class).single()).isPositive();
