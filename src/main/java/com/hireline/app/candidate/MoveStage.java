@@ -161,6 +161,8 @@ public class MoveStage {
             if (expectedFrom == Stage.ROUND_1) {
                 // Round 1 is over for them: an unused or unfinished AI interview no longer opens (QA review, 20 Dec).
                 interviews.closeOpen(candidateId);
+            } else if (expectedFrom == Stage.REJECTED && to == Stage.ROUND_1) {
+                interviews.reopenClosed(candidateId); // undoing a mistaken reject gives the interview back
             }
         });
     }

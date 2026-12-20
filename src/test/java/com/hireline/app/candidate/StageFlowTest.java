@@ -200,6 +200,9 @@ class StageFlowTest {
         assertThat(http.postForObject("/interview/" + token + "/start", start, String.class))
                 .contains("This link has already been used or has expired.");
         assertThat(interviews.findByCandidate(unused).getFirst().status()).isEqualTo(InterviewStatus.EXPIRED);
+        // Undoing the reject gives the link back (code review).
+        moveStage.move(unused, Stage.REJECTED, Stage.ROUND_1, "Rejected by mistake", null);
+        assertThat(interviews.findByCandidate(unused).getFirst().status()).isEqualTo(InterviewStatus.PENDING);
 
         // Moved on in the middle of the interview: it ends unscored and takes no more messages.
         long midway = candidate(goal, "closed-midway@example.com");

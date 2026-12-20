@@ -27,21 +27,35 @@ class ProfileRulesTest {
     /** Who a person is is never a requirement (security review, 20 Dec): refused, whatever the importance. */
     @Test
     void protectedTraitsAreNeverRequirements() {
-        for (String name : List.of("Male candidate under 28", "Female only", "Women only", "Age 22-28",
-                "Below 30 years of age", "25 years old or younger", "Unmarried", "Hindu", "Brahmin preferred",
-                "No kids", "Young and hungry", "Fair complexion", "Men", "Gender: male")) {
+        for (String name : List.of("Male candidate under 28", "Female only", "Women only", "Men only", "Age limit 28",
+                "Aged 22-28", "Below 30 years", "Max 28 yrs", "Candidates between 22 and 28 years",
+                "25 years old or younger", "Below 30 years of age", "Under 28", "Unmarried", "Hindu candidates preferred",
+                "Caste", "No kids", "Young candidates", "Fair complexion", "Gender: male", "Able-bodied")) {
             assertThat(ProfileRules.check(new ProfileDraft("SDR", 20, null, List.of(B2B,
                     new Criterion(name, NICE, 5, "")), DefaultRoundPlan.PLAN))).as(name)
                     .singleElement().asString().startsWith("'" + name + "' is about who a person is")
                     .contains("cannot be hiring requirements");
         }
-        // Real requirements that share a word or a number pass.
+        // Real requirements that share a word or a number pass (code review).
         for (String name : List.of("Bachelor's degree", "Single sign-on (SSO) sales", "Over 50 calls a day",
                 "3+ years in B2B sales", "Over 10 years in enterprise sales", "Selling to women's health clinics",
-                "Average deal size above 5 lakh", "Agency experience", "Manages a team of 10")) {
+                "Average deal size above 5 lakh", "Agency experience", "Manages a team of 10", "Man management experience",
+                "Selling disability insurance", "Selling to young professionals", "Aged care sales",
+                "Managed a team of over 10", "Typing speed above 40", "Selling to religious institutions",
+                "Below 30 years of experience is fine", "Max 25 years in sales", "Under 25 calls a day")) {
             assertThat(ProfileRules.check(new ProfileDraft("SDR", 20, null, List.of(B2B,
                     new Criterion(name, NICE, 5, "")), DefaultRoundPlan.PLAN))).as(name).isEmpty();
         }
+    }
+
+    /** The job description is public: a protected trait there is refused too (code review). */
+    @Test
+    void theJobDescriptionNeverAsksForAProtectedTrait() {
+        JobDescription jd = new JobDescription("Join our SDR team in Pune.",
+                List.of("Book meetings with clinic owners", "Keep the CRM up to date"),
+                List.of("Two years of B2B sales", "Women candidates preferred"));
+        assertThat(jd.problems()).singleElement().asString()
+                .startsWith("A line in \"What we look for\" is about who a person is (\"women candidates\")");
     }
 
     /** A recruiter may keep spoken English as a nice-to-have, never as a resume must-have. */

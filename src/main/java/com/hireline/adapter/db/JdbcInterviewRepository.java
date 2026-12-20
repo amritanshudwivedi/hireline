@@ -256,6 +256,17 @@ class JdbcInterviewRepository implements InterviewRepository {
     }
 
     @Override
+    public boolean reopenClosed(long candidateId) {
+        return jdbc.sql("""
+                UPDATE interview SET status = CASE WHEN started_at IS NULL THEN 'PENDING' ELSE 'IN_PROGRESS' END
+                WHERE id = (SELECT max(id) FROM interview WHERE candidate_id = :candidateId)
+                  AND status = 'EXPIRED' AND expires_at > now() AND scoring_status IS NULL
+                """)
+                .param("candidateId", candidateId)
+                .update() == 1;
+    }
+
+    @Override
     public List<Interview> findInterrupted() {
         return jdbc.sql("""
                 SELECT * FROM interview

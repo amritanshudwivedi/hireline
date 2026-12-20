@@ -77,8 +77,12 @@ class ProfileDraftReader implements OutputReader<AiProfileDraft> {
         List<String> notes = new ArrayList<>();
         List<String> relabelled = new ArrayList<>();
         // Who a person is (gender, age, religion, …) is never a requirement: left out, and the assumptions say so.
-        criteria.removeIf(c -> ProtectedTrait.phrase(c.name()).map(phrase -> notes.add("Left out '" + c.name()
-                + "': it is about who a person is (\"" + phrase + "\"), which cannot be a hiring requirement.")).orElse(false));
+        Set<String> leftOut = new HashSet<>();
+        criteria.removeIf(c -> ProtectedTrait.phrase(c.name()).map(phrase -> {
+            leftOut.add(c.name().strip().toLowerCase(Locale.ROOT));
+            return notes.add("Left out '" + c.name() + "': it is about who a person is (\"" + phrase
+                    + "\"), which cannot be a hiring requirement.");
+        }).orElse(false));
         for (int i = 0; i < criteria.size(); i++) {
             Criterion c = criteria.get(i);
             boolean notOnACv = NotOnACv.phrase(c.name()).isPresent();
@@ -103,7 +107,7 @@ class ProfileDraftReader implements OutputReader<AiProfileDraft> {
         List<Criterion> moved = criteria.stream()
                 .filter(c -> c.importance() == Importance.NICE && NotOnACv.phrase(c.name()).isPresent()).toList();
         criteria.removeAll(moved);
-        InterviewSpec asDrafted = spec(root.get("interview_spec", "interview", "spec"));
+        InterviewSpec asDrafted = withoutSkillsFrom(spec(root.get("interview_spec", "interview", "spec")), leftOut);
         InterviewSpec spec = tieCriticalToTheInterview(moveToInterview(asDrafted, moved), asDrafted, criteria);
 
         ProfileDraft draft = new ProfileDraft(
@@ -250,6 +254,19 @@ class ProfileDraftReader implements OutputReader<AiProfileDraft> {
      * Skills the AI took from a criterion code removed become interview-only, and the removed requirements are
      * added to the communication skill's description, so the interview really listens for them.
      */
+    /**
+     * The interview skills drawn from a criterion that was left out go with it, while enough skills remain; otherwise
+     * the draft fails its checks and is retried, as any other draft the rules refuse.
+     */
+    private static InterviewSpec withoutSkillsFrom(InterviewSpec spec, Set<String> leftOut) {
+        if (leftOut.isEmpty()) {
+            return spec;
+        }
+        List<Skill> kept = spec.skills().stream().filter(skill -> skill.fromCriterion() == null
+                || !leftOut.contains(skill.fromCriterion().strip().toLowerCase(Locale.ROOT))).toList();
+        return kept.size() < InterviewSpec.MIN_SKILLS || kept.size() == spec.skills().size() ? spec : spec.withSkills(kept);
+    }
+
     private static InterviewSpec moveToInterview(InterviewSpec spec, List<Criterion> moved) {
         if (moved.isEmpty()) {
             return spec;

@@ -84,6 +84,13 @@ public interface InterviewRepository {
      */
     int closeOpen(long candidateId);
 
+    /**
+     * An undo back into round 1: the candidate's latest interview, if a move closed it while its link was still valid,
+     * opens again as it was (PENDING if never started, else IN_PROGRESS; the time limit still runs from its start, so
+     * one past it is ended and scored as usual). Returns true if one was reopened.
+     */
+    boolean reopenClosed(long candidateId);
+
     /** For the startup catch-up: replies or scoring that a restart interrupted. */
     List<Interview> findInterrupted();
 }

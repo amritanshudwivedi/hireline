@@ -39,6 +39,8 @@ public record JobDescription(String summary, List<String> responsibilities, List
         check(problems, "What you will do", responsibilities);
         check(problems, "What we look for", lookingFor);
         phrase(summary).ifPresent(found -> problems.add(instruction("The job summary", found)));
+        // The job page is public: who a person is is never asked for there either (review, 20 Dec).
+        ProtectedTrait.phrase(summary).ifPresent(found -> problems.add(ProtectedTrait.problem("The job summary", found)));
         return problems;
     }
 
@@ -51,6 +53,7 @@ public record JobDescription(String summary, List<String> responsibilities, List
                 problems.add("A line in \"" + label + "\" is over " + MAX_LINE + " characters: \"" + line.substring(0, 40) + "…\"");
             }
             phrase(line).ifPresent(found -> problems.add(instruction("\"" + label + "\"", found)));
+            ProtectedTrait.phrase(line).ifPresent(found -> problems.add(ProtectedTrait.problem("A line in \"" + label + "\"", found)));
         }
     }
 

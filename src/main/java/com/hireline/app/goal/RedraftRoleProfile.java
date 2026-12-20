@@ -10,7 +10,6 @@ import com.hireline.core.goal.AiDraftStatus;
 import com.hireline.core.goal.HiringGoal;
 import com.hireline.core.port.GoalRepository;
 import com.hireline.core.port.RoleProfileRepository;
-import com.hireline.core.profile.ProtectedTrait;
 import com.hireline.core.profile.RoleProfile;
 
 /**
@@ -75,9 +74,6 @@ public class RedraftRoleProfile {
         if (instruction.strip().length() > MAX_LINE_LENGTH) {
             throw new InvalidInputException("Keep the request under " + MAX_LINE_LENGTH + " characters.");
         }
-        ProtectedTrait.phrase(instruction).ifPresent(phrase -> {
-            throw new InvalidInputException(ProtectedTrait.problem("This request", phrase));
-        });
     }
 
     private static void check(List<String> lines) {
@@ -90,9 +86,6 @@ public class RedraftRoleProfile {
         }
         if (lines.stream().anyMatch(line -> line.length() > MAX_LINE_LENGTH)) {
             problems.add("Keep each line under " + MAX_LINE_LENGTH + " characters.");
-        }
-        for (String line : lines) {
-            ProtectedTrait.phrase(line).ifPresent(phrase -> problems.add(ProtectedTrait.problem("'" + line + "'", phrase)));
         }
         if (!problems.isEmpty()) {
             throw new InvalidInputException(problems);
