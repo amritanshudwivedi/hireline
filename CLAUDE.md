@@ -213,7 +213,7 @@ Forward one step at a time; only allowed moves pass, everything else is refused.
 - Leaving ROUND_1 (a forward move or a reject) closes the candidate's unused or unfinished AI interview (EXPIRED):
   the link no longer starts or takes messages, and an unfinished one is not scored. Undoing a reject back to ROUND_1
   reopens the latest one if a move closed it (interview.closed_by_move; never one that ended on its own), as it was ( a never-started one only while its link is valid; a
-  started one past the time limit is then ended and scored as usual; a message left waiting gets the buyer's reply, one at its message limit ends and is scored, and a buyer reply lands
+  started one past the time limit is then ended and scored as usual; a message left waiting gets the buyer's reply, one past its time or at its message limit ends and is scored, and a buyer reply lands
   only while one is awaited). (V34 closed the ones older moves left open.)
 - The AI interview's recommendation is the rule's verdict on the candidate's latest interview only. After a re-invite,
   until the new interview is scored, there is no recommendation.
@@ -233,8 +233,10 @@ Forward one step at a time; only allowed moves pass, everything else is refused.
 ## Decision rules
 
 - Never a requirement: who a person is (code: ProtectedTrait; gender, age, religion, caste, marital status or family
-  plans, disability, sexual orientation, looks). ProfileRules refuses such a criterion, round ("what it checks") or
-  interview skill on save and on approve, and JobDescription such a line (the job page is public; on approve too); an AI draft leaves the criterion out,
+  plans, disability, sexual orientation, looks). ProfileRules refuses such a criterion on save and on approve, and a
+  round ("what it checks"), interview skill or interview text (scenario, brief, lines) when the recruiter saves or
+  approves (not on the AI's draft, which they review first); JobDescription refuses such a line (the job page is
+  public; on approve too); an AI draft leaves the criterion out,
   with an assumption saying so, and the interview skills drawn from it go too (a draft left with fewer than 3 skills,
   or whose only must-have was such a criterion, fails its checks and is retried, as any draft the rules refuse). Correction text is not
   checked ("No age limit" is a fine request): what the AI drafts from it is. A trait counts only as a requirement on
@@ -242,7 +244,7 @@ Forward one step at a time; only allowed moves pass, everything else is refused.
   an equal-chances line ("regardless of gender, religion or caste", "women candidates are encouraged", "male and
   female candidates"; but a clause with "only" is a requirement: "only women can apply"); each clause is read on its own, and a match right after a market word ("selling to", "patients")
   or before a place ("women-only studios") is passed over; an age is an upper bound or range in years that is not
-  experience ("below 30 years", "max 28 yrs"), or "aged 25" about the candidate. A heuristic like NotOnACv: it catches
+  experience ("below 30 years", "max 28 yrs"), or "aged 25" about the candidate; "no age limit" is not one. A heuristic like NotOnACv: it catches
   the usual wordings, not every one.
 - Resume criteria are only what a CV can show. Communication, spoken or written English, fluency in any
   language and soft skills (code: NotOnACv, language-aware phrases) are never a resume must-have.

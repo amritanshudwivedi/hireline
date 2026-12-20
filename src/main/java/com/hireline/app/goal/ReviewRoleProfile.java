@@ -64,6 +64,7 @@ public class ReviewRoleProfile {
         InterviewSpec spec = spec(draft, edited.interviewSpec());
         ProfileDraft checked = edited.withInterviewSpec(spec);
         List<String> problems = new java.util.ArrayList<>(ProfileRules.check(checked));
+        problems.addAll(ProfileRules.protectedTraitsIn(checked.roundPlan(), checked.interviewSpec()));
         if (jobDescription != null) {
             problems.addAll(jobDescription.problems());
         }

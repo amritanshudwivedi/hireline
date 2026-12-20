@@ -36,6 +36,7 @@ public final class ProtectedTrait {
             Pattern.compile("\\b" + GROUP + "[\\s-]+" + WANTED + "\\b"),
             Pattern.compile("\\bonly[\\s-]+" + GROUP + "(?![\\w'’])"),
             Pattern.compile("^\\s*(male|female)\\s*$"),
+            Pattern.compile("\\b" + GROUP + "(\\s+\\w+){0,2}\\s+(required|needed|wanted|preferred)\\b"),
             Pattern.compile("\\b(preferabl[ey]|preference for|prefer)[\\s:-]+" + GROUP + "\\b"),
             Pattern.compile("\\bgender\\s*[:=]\\s*" + GROUP + "\\b"),
             // religion and caste
@@ -56,7 +57,8 @@ public final class ProtectedTrait {
     /** An age, in words or as an upper bound or range in years: only in a clause that is not about experience. */
     private static final List<Pattern> AGES = List.of(
             Pattern.compile("\\bage\\s*[:-]?\\s*(limit|bar|below|under|up to|upto|max|maximum|" + AGE + "\\b)"),
-            Pattern.compile("\\byears? of age\\b"),
+            Pattern.compile("\\b(under|below|less than|younger than|not more than|max(imum)?|up to|upto)\\s+" + AGE
+                    + "\\s*years? of age\\b"),
             Pattern.compile("\\b(under|below|less than|younger than|not more than|not above|max(imum)?|up to|upto)\\s+"
                     + AGE + "\\s*(years?|yrs?|y)\\b" + NOT_EXPERIENCE),
             Pattern.compile("^\\s*(under|below|younger than|not more than|max(imum)?)\\s+" + AGE + "\\s*$"),
@@ -72,7 +74,7 @@ public final class ProtectedTrait {
 
     /** A clause stating equal chances ("regardless of gender", "women candidates are encouraged"): never a requirement. */
     private static final Pattern EQUAL_CHANCES = Pattern.compile("\\b(encouraged|welcome[ds]?|regardless|equal opportunit"
-            + "(y|ies)|divers(e|ity)|inclusive|any gender|all genders|can apply)\\b");
+            + "(y|ies)|inclusive|any gender|all genders)\\b");
     /** "Only …" turns any clause into a requirement, an equal-chances word in it notwithstanding ("only women can apply"). */
     private static final Pattern ONLY = Pattern.compile("\\bonly\\b");
     /** Just before a match: the trait describes a market or other people ("selling to women", "patients aged 40"). */
@@ -81,6 +83,8 @@ public final class ProtectedTrait {
     /** Just after a match: a place or product, not people ("women-only fitness studios"). */
     private static final Pattern MARKET_AFTER = Pattern.compile("^[\\s-]+(\\w+\\s+)?(studios?|gyms?|clinics?|stores?|salons?"
             + "|hostels?|colleges?|schools?|events?|products?|brands?|segments?|markets?)\\b");
+    /** Said not to apply ("no age limit", "without a gender preference"). */
+    private static final Pattern NEGATED_BEFORE = Pattern.compile("\\b(no|without|not any|never)\\s+(a\\s+|an\\s+)?$");
     /** Both genders named: inclusive ("male and female candidates"). */
     private static final Pattern BOTH_BEFORE = Pattern.compile("\\b" + GROUP + "\\s+(and|or|&|/)\\s*$");
     /** Clauses: a requirement and a market often share one line ("B2B sales experience, women only"). */
@@ -128,7 +132,7 @@ public final class ProtectedTrait {
                 String before = clause.substring(0, matcher.start());
                 String after = clause.substring(matcher.end());
                 if (!MARKET_BEFORE.matcher(before).find() && !MARKET_AFTER.matcher(after).find()
-                        && !BOTH_BEFORE.matcher(before).find()) {
+                        && !BOTH_BEFORE.matcher(before).find() && !NEGATED_BEFORE.matcher(before).find()) {
                     return Optional.of(matcher.group().strip());
                 }
             }

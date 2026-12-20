@@ -3,6 +3,7 @@ package com.hireline.core.profile;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.Locale;
 import java.util.Set;
 
@@ -50,7 +51,11 @@ public final class ProfileRules {
         return problems;
     }
 
-    /** Nor is it checked in an interview round or scored as an interview skill. Checked on save and on approve. */
+    /**
+     * Nor is it checked in an interview round, scored as an interview skill or told to the candidate in the interview's
+     * text. Checked when the recruiter saves and approves (ReviewRoleProfile), not on the AI's draft, which the recruiter
+     * reviews first: an AI repeating the manager's wording there should not fail the whole draft.
+     */
     public static List<String> protectedTraitsIn(RoundPlan plan, com.hireline.core.interview.InterviewSpec spec) {
         List<String> problems = new ArrayList<>();
         if (plan != null) {
@@ -64,6 +69,11 @@ public final class ProfileRules {
                 ProtectedTrait.phrase(skill.name() + ". " + skill.description()).ifPresent(phrase ->
                         problems.add(ProtectedTrait.problem("Interview skill '" + skill.name() + "'", phrase)));
             }
+            List<String> texts = new ArrayList<>(List.of(spec.scenario(), spec.candidateBrief(), spec.opening()));
+            texts.addAll(spec.stageGoals().values());
+            texts.addAll(spec.fallbacks().values());
+            texts.stream().filter(java.util.Objects::nonNull).map(ProtectedTrait::phrase).flatMap(Optional::stream)
+                    .findFirst().ifPresent(phrase -> problems.add(ProtectedTrait.problem("The interview's text", phrase)));
         }
         return problems;
     }
@@ -85,8 +95,6 @@ public final class ProfileRules {
         }
         problems.addAll(mustHavesACvCanShow(draft.criteria()));
         problems.addAll(protectedTraits(draft.criteria()));
-        problems.addAll(protectedTraitsIn(draft.roundPlan(), draft.interviewSpec()));
-
         Set<String> seen = new HashSet<>();
         for (int i = 0; i < draft.criteria().size(); i++) {
             Criterion c = draft.criteria().get(i);

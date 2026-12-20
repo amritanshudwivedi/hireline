@@ -37,7 +37,8 @@ class ProfileRulesTest {
                 "Female candidates from a SaaS company", "Under 28 years with 2 years sales experience",
                 "Candidates aged 22-28", "Only women can apply", "Only male candidates welcome",
                 "Preference for female candidates", "Open to men only", "Role is for males only", "Preferably male",
-                "Age: below 30")) {
+                "Age: below 30", "Male sales executive required", "Female telecaller needed",
+                "Candidates below 28 years can apply", "Female candidates preferred for team diversity")) {
             assertThat(ProfileRules.check(new ProfileDraft("SDR", 20, null, List.of(B2B,
                     new Criterion(name, NICE, 5, "")), DefaultRoundPlan.PLAN))).as(name)
                     .singleElement().asString().startsWith("'" + name + "' is about who a person is")
@@ -55,7 +56,8 @@ class ProfileRulesTest {
                 "Female health products sales", "Sold only women's health products", "Response time under 30",
                 "Gender-neutral writing", "Experience selling to women-only fitness studios",
                 "Selling to clinics for patients aged 40 and above", "Both male and female candidates can apply",
-                "Selling to doctors, mostly men aged 40-60")) {
+                "Selling to doctors, mostly men aged 40-60", "No age limit", "There is no age bar for this role",
+                "Applicants must be 18 years of age or above")) {
             assertThat(ProfileRules.check(new ProfileDraft("SDR", 20, null, List.of(B2B,
                     new Criterion(name, NICE, 5, "")), DefaultRoundPlan.PLAN))).as(name).isEmpty();
         }
@@ -67,8 +69,10 @@ class ProfileRulesTest {
         RoundPlan plan = new RoundPlan(List.of(DefaultRoundPlan.PLAN.round(1),
                 new Round("Team fit", RoundOwner.HUMAN, "Sales manager", "Female candidates preferred for this team"),
                 DefaultRoundPlan.PLAN.round(3), DefaultRoundPlan.PLAN.round(4)));
-        assertThat(ProfileRules.check(new ProfileDraft("SDR", 20, null, List.of(B2B, CRM), plan)))
+        assertThat(ProfileRules.protectedTraitsIn(plan, null))
                 .singleElement().asString().startsWith("Round 'Team fit' is about who a person is");
+        // Not on the AI's draft itself: the recruiter is told when they save it.
+        assertThat(ProfileRules.check(new ProfileDraft("SDR", 20, null, List.of(B2B, CRM), plan))).isEmpty();
     }
 
     /** The job description is public: a protected trait there is refused too (code review). */

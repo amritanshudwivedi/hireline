@@ -100,12 +100,14 @@ public class InterviewSession {
     }
 
     /**
-     * After an undo reopened an interview (MoveStage): one already at the message limit ends and is scored as it would
-     * have been; a message left waiting gets the buyer's reply. Call after the reopen is committed.
+     * After an undo reopened an interview (MoveStage): one past its time or at its message limit ends and is scored as
+     * it would have been; a message left waiting gets the buyer's reply. Call after the reopen is committed.
      */
     public void resume(long interviewId) {
         interviews.find(interviewId).filter(i -> i.status() == InterviewStatus.IN_PROGRESS).ifPresent(interview -> {
-            if (interview.candidateTurns() >= settings.maxCandidateTurns()) {
+            if (interviews.isOverTime(interview.id(), settings.maxDuration())) {
+                end(interview, EndedBy.TIME_LIMIT); // no paid reply for an interview whose time ran out
+            } else if (interview.candidateTurns() >= settings.maxCandidateTurns()) {
                 end(interview, EndedBy.TURN_LIMIT);
             } else if (interview.awaitingBuyer()) {
                 buyer.replyInBackground(interview.id());
