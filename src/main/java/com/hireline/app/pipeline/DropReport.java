@@ -148,7 +148,7 @@ public class DropReport {
             return noCommonReason();
         }
         return new Reason(noHire + " of " + rejected.size() + " rejected here got a \"Do not hire\" verdict.",
-                "Read the interviewers' notes on their pages: if they point to one gap, check that screening looks for it.",
+                "Read the interviewers' notes in those candidates' History: if they point to one gap, check that screening looks for it.",
                 FixKind.REVIEW_ROUND, null);
     }
 

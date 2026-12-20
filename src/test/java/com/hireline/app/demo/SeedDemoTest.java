@@ -87,6 +87,12 @@ class SeedDemoTest {
         DropReport.Card drop = drops.forGoal(guide.goalId()).orElseThrow();
         assertThat(drop.from()).isEqualTo(Stage.ROUND_2);
         assertThat(drop.why()).isEqualTo("3 of 3 rejected here got a \"Do not hire\" verdict.");
+        // Code review: the notes are in each rejected candidate's History (they had no booking, so they are not on
+        // the interviewer's page), and the card says so.
+        assertThat(drop.fix()).startsWith("Read the interviewers' notes in those candidates' History");
+        long rejected = jdbc.sql("SELECT id FROM candidate WHERE name = 'Aarti Mishra'").query(Long.class).single();
+        assertThat(http.getForObject("/candidates/" + rejected, String.class))
+                .contains("Interviewer feedback from Round 2").contains("Do not hire. Deal review: could not run the negotiation.");
         // Backdated history: the first moves happened weeks ago.
         assertThat(jdbc.sql("SELECT count(*) FROM stage_event WHERE created_at < now() - interval '25 days'")
                 .query(Integer.class).single()).isPositive();
