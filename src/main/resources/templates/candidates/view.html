@@ -5,6 +5,7 @@
     <title>HireLine · Candidate</title>
     <link rel="stylesheet" href="/app.css">
     <meta th:if="${candidate.aiFactsStatus().name() == 'EXTRACTING'}" http-equiv="refresh" content="2">
+    <script th:src="@{/copy.js}" src="/copy.js"></script>
 </head>
 <body class="app">
 <nav th:replace="~{fragments/layout :: sidebar('goals')}"></nav>
@@ -138,7 +139,7 @@
                         <input type="hidden" th:value="${l.link()}" data-testid="booking-link">
                         <button type="button" class="secondary small" data-testid="copy-booking-link"
                                 title="For the candidate, if they lost the email"
-                                onclick="navigator.clipboard.writeText(this.previousElementSibling.value).then(() => this.textContent = 'Copied')">Copy booking link</button></span>
+                                onclick="copyLink(this)">Copy booking link</button></span>
                     <b th:case="'BOOKED'" th:text="|Booked for ${l.when()}|">Booked for Tue 23 Dec 2026, 11:00 IST</b>
                     <span th:case="'EXPIRED'">The booking link expired unused.</span>
                     <span th:case="'RELEASED'" th:text="|${l.when()} was booked; the slot was freed when the candidate moved on.|">released</span>
@@ -154,7 +155,7 @@
                 <span class="muted" th:text="${roundInterviewer.email()}">kavya@example.com</span>
                 <input type="hidden" data-testid="interviewer-link" th:value="${interviewerLink}">
                 <button type="button" class="secondary small" title="They send their verdict from their own page"
-                        onclick="navigator.clipboard.writeText(this.previousElementSibling.value).then(() => this.textContent = 'Copied')">Copy their link</button></dd>
+                        onclick="copyLink(this)">Copy their link</button></dd>
         </th:block>
     </dl>
 
@@ -366,7 +367,7 @@
         never sees anything about the candidate; what it can't answer comes to you here and by email.
         <input type="hidden" data-testid="ask-link" th:value="${askLink}">
         <button type="button" class="secondary small"
-                onclick="navigator.clipboard.writeText(this.previousElementSibling.value).then(() => this.textContent = 'Copied')">Copy their Q&amp;A link</button>
+                onclick="copyLink(this)">Copy their Q&amp;A link</button>
         · <a href="/questions">All questions</a></p>
     <div th:if="${replyProblems != null}" class="problems" data-testid="reply-problems">
         <ul><li th:each="p : ${replyProblems}" th:text="${p}">Already replied</li></ul>

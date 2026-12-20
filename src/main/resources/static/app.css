@@ -125,7 +125,7 @@ body.app > main > p:first-child > a { text-decoration: none; color: var(--ink-3)
 body.app > main > p:first-child > a:hover { color: var(--blue); }
 
 /* A card: anything the recruiter reads or acts on as one unit. */
-.card-box, .action-box, .agent-box, body.app section { background: var(--card); border: 1px solid var(--line);
+.card-box, .action-box, .agent-box, body.app section:not(.alert) { background: var(--card); border: 1px solid var(--line);
     border-radius: var(--radius); padding: 1rem 1.25rem; margin: 1rem 0; }
 body.app section > h2:first-child, .card-box > h2:first-child { margin-top: 0; }
 body.app section table th { background: transparent; }

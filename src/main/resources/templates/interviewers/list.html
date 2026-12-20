@@ -4,6 +4,7 @@
     <meta charset="utf-8">
     <title>HireLine · Interviewers</title>
     <link rel="stylesheet" href="/app.css">
+    <script th:src="@{/copy.js}" src="/copy.js"></script>
 </head>
 <body class="app">
 <nav th:replace="~{fragments/layout :: sidebar('interviewers')}"></nav>
@@ -21,7 +22,7 @@
         <td th:text="${i.active()} ? |${row.upcoming()} booked| : 'inactive'">2 booked</td>
         <td><input type="hidden" th:value="${row.link()}" data-testid="interviewer-page-link">
             <button type="button" class="secondary small"
-                    onclick="navigator.clipboard.writeText(this.previousElementSibling.value).then(() => this.textContent = 'Copied')">Copy link</button>
+                    onclick="copyLink(this)">Copy link</button>
             <a th:href="${row.link()}" target="_blank">Open</a></td>
     </tr>
 </table>
