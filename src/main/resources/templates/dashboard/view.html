@@ -89,7 +89,8 @@
         <p th:if="${agentRun != null and agentRun.status().name() == 'RUNNING'}" data-testid="agent-running">
             <b>The agent is looking at this goal…</b> <span class="muted">This page refreshes on its own.</span></p>
         <p th:if="${agentRun != null and agentRun.status().name() == 'DONE' and agentRun.summary() != null}">
-            <span class="badge">AI-written</span> <span th:text="${agentRun.summary()}" data-testid="agent-summary">summary</span></p>
+            <span class="badge">AI-written</span> <span th:text="${agentRun.summary()}" data-testid="agent-summary">summary</span>
+            <span class="muted" th:text="|(${agentRun.stopReason()})|" data-testid="agent-saved">(Finished. 2 proposals saved.)</span></p>
         <p th:if="${agentRun != null and agentRun.status().name() == 'FAILED'}" class="problems" data-testid="agent-failed"
            th:text="|The last run failed: ${agentRun.stopReason()}|">failed</p>
 

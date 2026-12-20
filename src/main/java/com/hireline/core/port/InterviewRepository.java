@@ -50,7 +50,7 @@ public interface InterviewRepository {
     /** Takes the candidate's turn: appends the message and marks the buyer busy, only if IN_PROGRESS and not busy. */
     boolean addCandidateMessage(long id, TranscriptTurn message);
 
-    /** Appends the buyer's reply and frees the candidate to answer. */
+    /** Appends the buyer's reply and frees the candidate to answer, only while a reply is awaited (so never twice). */
     void addBuyerReply(long id, TranscriptTurn reply);
 
     /** True if the interview started longer ago than the limit (database clock). */
@@ -77,6 +77,22 @@ public interface InterviewRepository {
 
     /** In progress with no answers when the time ran out → EXPIRED. */
     void markExpired(long id);
+
+    /**
+     * The candidate left round 1 (a forward move or a reject): their unused or unfinished interview is closed
+     * (PENDING or IN_PROGRESS → EXPIRED, marked as closed by a move), so the link no longer starts or takes messages.
+     * Returns how many.
+     */
+    int closeOpen(long candidateId);
+
+    /**
+     * An undo back into round 1: the candidate's latest interview, if a move closed it (never one that ended on its
+     * own), opens again as it was
+     * (PENDING if never started and its link is still valid, else IN_PROGRESS; the time limit still runs from its
+     * start, so one past it is ended and scored as usual). If the candidate's message was waiting for the buyer, it
+     * waits again. Returns the reopened interview's id.
+     */
+    Optional<Long> reopenClosed(long candidateId);
 
     /** For the startup catch-up: replies or scoring that a restart interrupted. */
     List<Interview> findInterrupted();

@@ -3,6 +3,7 @@ package com.hireline.core.profile;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.Locale;
 import java.util.Set;
 
@@ -40,6 +41,43 @@ public final class ProfileRules {
         return problems;
     }
 
+    /** A requirement about who a person is (gender, age, religion, …) is never allowed. Checked on save and on approve. */
+    public static List<String> protectedTraits(List<Criterion> criteria) {
+        List<String> problems = new ArrayList<>();
+        for (Criterion criterion : criteria) {
+            ProtectedTrait.phrase(criterion.name()).ifPresent(phrase ->
+                    problems.add(ProtectedTrait.problem("'" + criterion.name() + "'", phrase)));
+        }
+        return problems;
+    }
+
+    /**
+     * Nor is it checked in an interview round, scored as an interview skill or told to the candidate in the interview's
+     * text. Checked when the recruiter saves and approves (ReviewRoleProfile), not on the AI's draft, which the recruiter
+     * reviews first: an AI repeating the manager's wording there should not fail the whole draft.
+     */
+    public static List<String> protectedTraitsIn(RoundPlan plan, com.hireline.core.interview.InterviewSpec spec) {
+        List<String> problems = new ArrayList<>();
+        if (plan != null) {
+            for (Round round : plan.rounds()) {
+                ProtectedTrait.phrase(round.name() + ". " + round.checks()).ifPresent(phrase ->
+                        problems.add(ProtectedTrait.problem("Round '" + round.name() + "'", phrase)));
+            }
+        }
+        if (spec != null) {
+            for (var skill : spec.skills()) {
+                ProtectedTrait.phrase(skill.name() + ". " + skill.description()).ifPresent(phrase ->
+                        problems.add(ProtectedTrait.problem("Interview skill '" + skill.name() + "'", phrase)));
+            }
+            List<String> texts = new ArrayList<>(List.of(spec.scenario(), spec.candidateBrief(), spec.opening()));
+            texts.addAll(spec.stageGoals().values());
+            texts.addAll(spec.fallbacks().values());
+            texts.stream().filter(java.util.Objects::nonNull).map(ProtectedTrait::phrase).flatMap(Optional::stream)
+                    .findFirst().ifPresent(phrase -> problems.add(ProtectedTrait.problem("The interview's text", phrase)));
+        }
+        return problems;
+    }
+
     /** @return problems found; empty means the draft is valid */
     public static List<String> check(ProfileDraft draft) {
         List<String> problems = new ArrayList<>();
@@ -56,7 +94,7 @@ public final class ProfileRules {
             problems.add("At least one criterion must be a must-have.");
         }
         problems.addAll(mustHavesACvCanShow(draft.criteria()));
-
+        problems.addAll(protectedTraits(draft.criteria()));
         Set<String> seen = new HashSet<>();
         for (int i = 0; i < draft.criteria().size(); i++) {
             Criterion c = draft.criteria().get(i);

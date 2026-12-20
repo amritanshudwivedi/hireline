@@ -34,7 +34,8 @@
     <ul class="problems" th:unless="${problems.isEmpty()}">
         <li th:each="p : ${problems}" th:text="${p}">problem</li>
     </ul>
-    <form method="post" enctype="multipart/form-data" th:action="@{/jobs/{id}(id=${goal.id()})}">
+    <form method="post" enctype="multipart/form-data" th:action="@{/jobs/{id}(id=${goal.id()})}"
+          onsubmit="this.querySelector('button').disabled = true">
         <label>Your name <input name="name" th:value="${name}" required maxlength="200" size="40"></label>
         <label>Email <input type="email" name="email" th:value="${email}" required maxlength="254" size="40"></label>
         <label>Resume <input type="file" name="resume" required accept=".pdf,.doc,.docx,.txt">

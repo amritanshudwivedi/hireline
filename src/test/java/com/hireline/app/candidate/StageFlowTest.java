@@ -23,6 +23,7 @@ import com.hireline.core.candidate.Stage;
 import com.hireline.core.candidate.StageEvent;
 import com.hireline.core.goal.AiDraftStatus;
 import com.hireline.core.interview.Decision;
+import com.hireline.core.interview.InterviewStatus;
 import com.hireline.core.interviewer.Interviewer;
 import com.hireline.core.port.CandidateRepository;
 import com.hireline.core.port.GoalRepository;
@@ -182,6 +183,94 @@ class StageFlowTest {
         StageEvent event = events.findByCandidate(id).getLast().event();
         assertThat(event.recommendation()).isEqualTo(Decision.ADVANCE);
         assertThat(event.overridesRecommendation()).isFalse();
+    }
+
+    @Test
+    void leavingRoundOneClosesTheOpenAiInterview() {
+        long goal = goal(3);
+        // Rejected before opening the link: the link no longer starts an interview.
+        long unused = candidate(goal, "closed-unused@example.com");
+        moveStage.move(unused, Stage.APPLIED, Stage.SCREENED, null, null);
+        invite.invite(unused);
+        String token = interviews.findByCandidate(unused).getFirst().token();
+        moveStage.move(unused, Stage.ROUND_1, Stage.REJECTED, "Not a fit after all", null);
+        assertThat(interviews.findByCandidate(unused).getFirst().status()).isEqualTo(InterviewStatus.EXPIRED);
+        var start = new LinkedMultiValueMap<String, String>();
+        start.add("consent", "true");
+        assertThat(http.postForObject("/interview/" + token + "/start", start, String.class))
+                .contains("This link has already been used or has expired.");
+        assertThat(interviews.findByCandidate(unused).getFirst().status()).isEqualTo(InterviewStatus.EXPIRED);
+        // Undoing the reject gives the link back (code review).
+        moveStage.move(unused, Stage.REJECTED, Stage.ROUND_1, "Rejected by mistake", null);
+        assertThat(interviews.findByCandidate(unused).getFirst().status()).isEqualTo(InterviewStatus.PENDING);
+
+        // Moved on in the middle of the interview: it ends unscored and takes no more messages.
+        long midway = candidate(goal, "closed-midway@example.com");
+        moveStage.move(midway, Stage.APPLIED, Stage.SCREENED, null, null);
+        invite.invite(midway);
+        String running = interviews.findByCandidate(midway).getFirst().token();
+        http.postForObject("/interview/" + running + "/start", start, String.class);
+        assertThat(interviews.findByCandidate(midway).getFirst().status()).isEqualTo(InterviewStatus.IN_PROGRESS);
+        moveStage.move(midway, Stage.ROUND_1, Stage.ROUND_2, null, interviewer("Kavya Menon"));
+        assertThat(interviews.findByCandidate(midway).getFirst().status()).isEqualTo(InterviewStatus.EXPIRED);
+        var message = new LinkedMultiValueMap<String, String>();
+        message.add("message", "Hello, thanks for your time today.");
+        assertThat(http.postForObject("/interview/" + running + "/messages", message, String.class))
+                .contains("This interview has ended.");
+        assertThat(interviews.findByCandidate(midway).getFirst().candidateTurns()).isZero();
+    }
+
+    /** Code review: an undo gives back a started interview even after its invite link's date, and a message the
+     *  reject left waiting for the buyer gets its reply. */
+    @Test
+    void undoingARejectReopensAStartedInterviewAndItsPendingReply() {
+        long id = candidate(goal(3), "reopen-started@example.com");
+        moveStage.move(id, Stage.APPLIED, Stage.SCREENED, null, null);
+        invite.invite(id);
+        String token = interviews.findByCandidate(id).getFirst().token();
+        var start = new LinkedMultiValueMap<String, String>();
+        start.add("consent", "true");
+        http.postForObject("/interview/" + token + "/start", start, String.class);
+        long interview = interviews.findByCandidate(id).getFirst().id();
+        // The candidate's message is waiting for the buyer, and the invite link's date has passed since they started.
+        jdbc.sql("""
+                UPDATE interview SET awaiting_buyer = true, expires_at = now() - interval '1 day',
+                    transcript = transcript || jsonb_build_array(jsonb_build_object('speaker', 'CANDIDATE',
+                        'text', 'Hi, I would like to understand how you book patients today.', 'at', now()))
+                WHERE id = :id
+                """).param("id", interview).update();
+
+        moveStage.move(id, Stage.ROUND_1, Stage.REJECTED, "Clicked the wrong button", null);
+        assertThat(interviews.find(interview).orElseThrow().status()).isEqualTo(InterviewStatus.EXPIRED);
+        moveStage.move(id, Stage.REJECTED, Stage.ROUND_1, "Rejected by mistake", null);
+
+        assertThat(interviews.find(interview).orElseThrow().status()).isEqualTo(InterviewStatus.IN_PROGRESS);
+        await().atMost(Duration.ofSeconds(10)).until(() -> !interviews.find(interview).orElseThrow().awaitingBuyer());
+        assertThat(interviews.find(interview).orElseThrow().transcript().getLast().speaker())
+                .isEqualTo(com.hireline.core.interview.TranscriptTurn.Speaker.BUYER);
+    }
+
+    /** Code review: an interview that ended on its own (time ran out, no answers) stays ended after a reject and undo. */
+    @Test
+    void anUndoNeverReopensAnInterviewThatEndedOnItsOwn() {
+        long id = candidate(goal(3), "ended-own@example.com");
+        moveStage.move(id, Stage.APPLIED, Stage.SCREENED, null, null);
+        invite.invite(id);
+        var start = new LinkedMultiValueMap<String, String>();
+        start.add("consent", "true");
+        http.postForObject("/interview/" + interviews.findByCandidate(id).getFirst().token() + "/start", start, String.class);
+        long interview = interviews.findByCandidate(id).getFirst().id();
+        interviews.markExpired(interview); // the time limit, with no answers
+
+        moveStage.move(id, Stage.ROUND_1, Stage.REJECTED, "No answers", null);
+        moveStage.move(id, Stage.REJECTED, Stage.ROUND_1, "Undo", null);
+        assertThat(interviews.find(interview).orElseThrow().status()).isEqualTo(InterviewStatus.EXPIRED);
+    }
+
+    @Test
+    void anUnknownInterviewLinksChatIsNotFound() {
+        assertThat(http.getForEntity("/interview/no-such-token/chat", String.class).getStatusCode().value())
+                .isEqualTo(404);
     }
 
     @Test

@@ -23,6 +23,7 @@ import com.hireline.core.profile.NotOnACv;
 import com.hireline.core.profile.JobDescription;
 import com.hireline.core.profile.ProfileDraft;
 import com.hireline.core.profile.ProfileRules;
+import com.hireline.core.profile.ProtectedTrait;
 import com.hireline.core.profile.Round;
 import com.hireline.core.profile.RoundOwner;
 import com.hireline.core.profile.RoundPlan;
@@ -75,6 +76,13 @@ class ProfileDraftReader implements OutputReader<AiProfileDraft> {
         // for something a CV can show becomes a must-have.
         List<String> notes = new ArrayList<>();
         List<String> relabelled = new ArrayList<>();
+        // Who a person is (gender, age, religion, …) is never a requirement: left out, and the assumptions say so.
+        Set<String> leftOut = new HashSet<>();
+        criteria.removeIf(c -> ProtectedTrait.phrase(c.name()).map(phrase -> {
+            leftOut.add(c.name().strip().toLowerCase(Locale.ROOT));
+            return notes.add("Left out '" + c.name() + "': it is about who a person is (\"" + phrase
+                    + "\"), which cannot be a hiring requirement.");
+        }).orElse(false));
         for (int i = 0; i < criteria.size(); i++) {
             Criterion c = criteria.get(i);
             boolean notOnACv = NotOnACv.phrase(c.name()).isPresent();
@@ -99,7 +107,7 @@ class ProfileDraftReader implements OutputReader<AiProfileDraft> {
         List<Criterion> moved = criteria.stream()
                 .filter(c -> c.importance() == Importance.NICE && NotOnACv.phrase(c.name()).isPresent()).toList();
         criteria.removeAll(moved);
-        InterviewSpec asDrafted = spec(root.get("interview_spec", "interview", "spec"));
+        InterviewSpec asDrafted = withoutSkillsFrom(spec(root.get("interview_spec", "interview", "spec")), leftOut);
         InterviewSpec spec = tieCriticalToTheInterview(moveToInterview(asDrafted, moved), asDrafted, criteria);
 
         ProfileDraft draft = new ProfileDraft(
@@ -246,6 +254,17 @@ class ProfileDraftReader implements OutputReader<AiProfileDraft> {
      * Skills the AI took from a criterion code removed become interview-only, and the removed requirements are
      * added to the communication skill's description, so the interview really listens for them.
      */
+    /**
+     * The interview skills drawn from a criterion that was left out go with it: the interview never scores who a person
+     * is. If fewer than the minimum are left, the spec's own checks fail the draft (retried once, as any draft the
+     * rules refuse).
+     */
+    private static InterviewSpec withoutSkillsFrom(InterviewSpec spec, Set<String> leftOut) {
+        List<Skill> kept = spec.skills().stream().filter(skill -> skill.fromCriterion() == null
+                || !leftOut.contains(skill.fromCriterion().strip().toLowerCase(Locale.ROOT))).toList();
+        return kept.size() == spec.skills().size() ? spec : spec.withSkills(kept);
+    }
+
     private static InterviewSpec moveToInterview(InterviewSpec spec, List<Criterion> moved) {
         if (moved.isEmpty()) {
             return spec;

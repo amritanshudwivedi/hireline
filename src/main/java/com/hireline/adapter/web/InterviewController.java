@@ -8,10 +8,12 @@ import java.util.Optional;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.server.ResponseStatusException;
 
 import com.hireline.app.InvalidInputException;
 import com.hireline.app.interview.InterviewSession;
@@ -58,6 +60,9 @@ class InterviewController {
     /** Just the chat (and the Finish button), refreshed by the page while the AI is replying. */
     @GetMapping("/interview/{token}/chat")
     String chat(@PathVariable String token, Model model) {
+        if (session.open(token).isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND); // the fragment has nothing to show
+        }
         return render(token, List.of(), "", model, "interview/view :: chat");
     }
 

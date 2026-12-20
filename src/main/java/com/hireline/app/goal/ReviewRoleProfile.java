@@ -64,6 +64,7 @@ public class ReviewRoleProfile {
         InterviewSpec spec = spec(draft, edited.interviewSpec());
         ProfileDraft checked = edited.withInterviewSpec(spec);
         List<String> problems = new java.util.ArrayList<>(ProfileRules.check(checked));
+        problems.addAll(ProfileRules.protectedTraitsIn(checked.roundPlan(), checked.interviewSpec()));
         if (jobDescription != null) {
             problems.addAll(jobDescription.problems());
         }
@@ -95,9 +96,14 @@ public class ReviewRoleProfile {
         }
         RoleProfile draft = currentDraft(goalId);
         // A draft saved before the CV rule (prompt v6, spoken English as a must-have) cannot go live unchanged.
-        // Only that rule: other checks ran when the draft was saved, and older drafts (e.g. with no round plan)
-        // were approvable before and stay so.
-        List<String> problems = ProfileRules.mustHavesACvCanShow(draft.criteria());
+        // Only that rule and protected traits: other checks ran when the draft was saved, and older drafts (e.g. with
+        // no round plan) were approvable before and stay so.
+        List<String> problems = new java.util.ArrayList<>(ProfileRules.mustHavesACvCanShow(draft.criteria()));
+        problems.addAll(ProfileRules.protectedTraits(draft.criteria())); // a draft saved before this rule, too
+        problems.addAll(ProfileRules.protectedTraitsIn(draft.roundPlan(), draft.interviewSpec()));
+        if (draft.jobDescription() != null) { // and its job description, which goes on the public job page
+            problems.addAll(draft.jobDescription().protectedTraitProblems());
+        }
         if (!problems.isEmpty()) {
             throw new InvalidInputException(problems);
         }

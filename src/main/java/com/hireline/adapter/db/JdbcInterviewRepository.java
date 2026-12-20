@@ -142,7 +142,7 @@ class JdbcInterviewRepository implements InterviewRepository {
         jdbc.sql("""
                 UPDATE interview
                 SET transcript = transcript || jsonb_build_array(CAST(:turn AS jsonb)), awaiting_buyer = false
-                WHERE id = :id AND status = 'IN_PROGRESS'
+                WHERE id = :id AND status = 'IN_PROGRESS' AND awaiting_buyer -- one reply per candidate message
                 """)
                 .param("id", id)
                 .param("turn", toJson(reply))
@@ -243,6 +243,33 @@ class JdbcInterviewRepository implements InterviewRepository {
         jdbc.sql("UPDATE interview SET status = 'EXPIRED', awaiting_buyer = false WHERE id = :id AND status = 'IN_PROGRESS'")
                 .param("id", id)
                 .update();
+    }
+
+    @Override
+    public int closeOpen(long candidateId) {
+        return jdbc.sql("""
+                UPDATE interview SET status = 'EXPIRED', awaiting_buyer = false, closed_by_move = true
+                WHERE candidate_id = :candidateId AND status IN ('PENDING', 'IN_PROGRESS')
+                """)
+                .param("candidateId", candidateId)
+                .update();
+    }
+
+    @Override
+    public Optional<Long> reopenClosed(long candidateId) {
+        return jdbc.sql("""
+                UPDATE interview
+                SET status = CASE WHEN started_at IS NULL THEN 'PENDING' ELSE 'IN_PROGRESS' END,
+                    awaiting_buyer = started_at IS NOT NULL AND transcript -> -1 ->> 'speaker' = 'CANDIDATE',
+                    closed_by_move = false
+                WHERE id = (SELECT max(id) FROM interview WHERE candidate_id = :candidateId)
+                  AND status = 'EXPIRED' AND closed_by_move AND scoring_status IS NULL
+                  AND (started_at IS NOT NULL OR expires_at > now())
+                RETURNING id
+                """)
+                .param("candidateId", candidateId)
+                .query(Long.class)
+                .optional();
     }
 
     @Override

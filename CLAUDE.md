@@ -210,6 +210,11 @@ round plan. Any stage except HIRED → REJECTED; HIRED is final. REJECTED → ba
 Forward one step at a time; only allowed moves pass, everything else is refused. Code: `StageRules`.
 - Entering ROUND_1 is the AI interview invite, and only the invite can do it (a direct SCREENED → ROUND_1 move is
   refused); it pins the candidate's round plan (profile version and source).
+- Leaving ROUND_1 (a forward move or a reject) closes the candidate's unused or unfinished AI interview (EXPIRED):
+  the link no longer starts or takes messages, and an unfinished one is not scored. Undoing a reject back to ROUND_1
+  reopens the latest one if a move closed it (interview.closed_by_move; never one that ended on its own), as it was ( a never-started one only while its link is valid; a
+  started one past the time limit is then ended and scored as usual; a message left waiting gets the buyer's reply, one past its time or at its message limit ends and is scored, and a buyer reply lands
+  only while one is awaited). (V34 closed the ones older moves left open.)
 - The AI interview's recommendation is the rule's verdict on the candidate's latest interview only. After a re-invite,
   until the new interview is scored, there is no recommendation.
 - A reason is required for every reject, every undo, and every override: a move against the AI interview's
@@ -227,6 +232,20 @@ Forward one step at a time; only allowed moves pass, everything else is refused.
 
 ## Decision rules
 
+- Never a requirement: who a person is (code: ProtectedTrait; gender, age, religion, caste, marital status or family
+  plans, disability, sexual orientation, looks). ProfileRules refuses such a criterion on save and on approve, and a
+  round ("what it checks"), interview skill or interview text (scenario, brief, lines) when the recruiter saves or
+  approves (not on the AI's draft, which they review first); JobDescription refuses such a line (the job page is
+  public; on approve too); an AI draft leaves the criterion out,
+  with an assumption saying so, and the interview skills drawn from it go too (a draft left with fewer than 3 skills,
+  or whose only must-have was such a criterion, fails its checks and is retried, as any draft the rules refuse). Correction text is not
+  checked ("No age limit" is a fine request): what the AI drafts from it is. A trait counts only as a requirement on
+  the candidate ("women only", "women-only", "gender: male"), never as a market ("selling to young people", "pregnancy clinics") or
+  an equal-chances line ("regardless of gender, religion or caste", "women candidates are encouraged", "male and
+  female candidates"; but a clause with "only" is a requirement: "only women can apply"); each clause is read on its own, and a match right after a market word ("selling to", "patients")
+  or before a place ("women-only studios") is passed over; an age is an upper bound or range in years that is not
+  experience ("below 30 years", "max 28 yrs"), or "aged 25" about the candidate; "no age limit" is not one. A heuristic like NotOnACv: it catches
+  the usual wordings, not every one.
 - Resume criteria are only what a CV can show. Communication, spoken or written English, fluency in any
   language and soft skills (code: NotOnACv, language-aware phrases) are never a resume must-have.
 - Critical-to-hire (Importance.CRITICAL): a must-have a CV cannot prove stays on the role profile with that label.
@@ -345,8 +364,11 @@ Candidate communication (added; built in this order, one step at a time):
      from our template, rule 11; the AI never writes email text). If it no longer holds (the candidate moved, the
      suggestion went away), nothing runs and it is STALE with the reason. Neither action moves a stage, so no
      stage_event has source AGENT yet: agent_action is the record.
-   - A run always ends (DONE or FAILED), even on an unexpected error, so a goal is never left blocked.
-   - The fake AI plays two steps: step 1 reads all three tools, step 2 proposes E1 and R1 and finishes.
+   - A run always ends (DONE or FAILED), even on an unexpected error, so a goal is never left blocked. Its stop reason
+     (code's, shown beside the AI's summary) says how many proposals were saved and how many code refused, since the
+     summary may describe ones that were refused.
+   - The fake AI plays two steps: step 1 reads all three tools, step 2 proposes the options it was given (E1 and R1,
+     or R1 alone) and finishes; with none, it finishes with nothing to propose.
    - Cut (future work): running on a schedule (button only), a separate reminder email template (a reminder is a
      fresh invite), other action kinds (reopen applications, chase a candidate stuck in a round), all goals in one
      run, memory across runs. Known limit: until a relaxation's draft is approved, a new run can propose the same
@@ -597,7 +619,9 @@ Candidate communication (added; built in this order, one step at a time):
      only once it is scored (after a re-invite an old result no longer counts). Every call of a step runs before the
      reply ends the turn, and a reply sent in the same step as a read is dropped (it was written before the results)
      until the last step; handles in the reply become names (the manager never sees one, as they change between
-     answers); the line "N proposals wait for your confirmation below" is code's, from what was saved. The prompt
+     answers); the line "N proposals wait for your confirmation below" is code's, from what was saved (and when code refused
+     every proposal the AI tried, "No proposal was saved, so nothing waits for your confirmation.", or how many earlier
+     proposals still wait). The prompt
      treats tool results (quotes a candidate wrote) as data, like the manager's message.
    - The manager decides: each proposal shows under the chat with a reason box (required, 500 characters) and
      Confirm / Dismiss. Confirm records it (manager_decision CONFIRMED, with the stage the candidate was in) and emails

@@ -86,7 +86,7 @@ class AgentFlowTest {
         AgentRun run = askAgent.ask(goal);
         AgentRun done = awaitRun(run.id());
         assertThat(done.status()).isEqualTo(AgentRun.Status.DONE);
-        assertThat(done.stopReason()).isEqualTo("Finished.");
+        assertThat(done.stopReason()).isEqualTo("Finished. 2 proposals saved.");
         assertThat(done.steps()).isEqualTo(2); // read, then propose: the numbers reach the AI before its "why"
         assertThat(done.model()).isEqualTo("fake"); // one model answered every step: named once
         assertThat(done.promptVersion()).isEqualTo("v1");
@@ -165,7 +165,7 @@ class AgentFlowTest {
         AgentRun looping = runScripted(goal, "{\"calls\": [{\"tool\": \"get_forecast\"}]}");
         assertThat(looping.status()).isEqualTo(AgentRun.Status.DONE);
         assertThat(looping.steps()).isEqualTo(5);
-        assertThat(looping.stopReason()).isEqualTo("Stopped at the limit of 5 steps.");
+        assertThat(looping.stopReason()).isEqualTo("Stopped at the limit of 5 steps. No proposals saved.");
 
         // An option it made up, or one it never read, is refused: nothing is saved.
         AgentRun madeUp = runScripted(goal, """
@@ -174,7 +174,8 @@ class AgentFlowTest {
                            {"tool": "propose", "option": "E7", "why": "Made up."},
                            {"tool": "finish", "summary": "Done."}]}
                 """);
-        assertThat(madeUp.stopReason()).isEqualTo("Finished.");
+        // Code's line says so, whatever the AI's summary claims (review, 20 Dec).
+        assertThat(madeUp.stopReason()).isEqualTo("Finished. No proposals saved (2 refused by code's checks).");
         assertThat(jdbc.sql("SELECT trace::text FROM agent_run WHERE id = :id").param("id", madeUp.id()).query(String.class).single())
                 .contains("Unknown option 'R1'").contains("Unknown option 'E7'");
         assertThat(agent.recentActions(goal, 10)).isEmpty();
