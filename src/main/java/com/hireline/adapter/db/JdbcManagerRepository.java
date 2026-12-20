@@ -75,13 +75,16 @@ class JdbcManagerRepository implements ManagerRepository {
     }
 
     @Override
-    public int forget(long candidateId) {
+    public int forget(long candidateId, long goalId, String name) {
         return jdbc.sql("""
                 UPDATE manager_turn SET message = '(Removed: a candidate in it deleted their data.)',
                        answer = CASE WHEN answer IS NULL THEN NULL ELSE '(Removed: a candidate in it deleted their data.)' END,
                        trace = NULL, candidate_ids = '{}'
                 WHERE :id = ANY(candidate_ids)
-                """).param("id", candidateId).update();
+                   OR (goal_id = :goalId AND :name <> '' AND (position(lower(:name) IN lower(message)) > 0
+                       OR position(lower(:name) IN lower(coalesce(answer, ''))) > 0))
+                """).param("id", candidateId).param("goalId", goalId).param("name", name == null ? "" : name.strip())
+                .update();
     }
 
     @Override
@@ -121,7 +124,9 @@ class JdbcManagerRepository implements ManagerRepository {
 
     @Override
     public List<ManagerDecision> decisionsFor(long candidateId) {
-        return jdbc.sql("SELECT * FROM manager_decision WHERE candidate_id = :id ORDER BY id DESC").param("id", candidateId)
+        // Newest decided first (a later proposal may be confirmed earlier), then the waiting ones.
+        return jdbc.sql("SELECT * FROM manager_decision WHERE candidate_id = :id ORDER BY decided_at DESC NULLS LAST, id DESC")
+                .param("id", candidateId)
                 .query(this::decision).list();
     }
 

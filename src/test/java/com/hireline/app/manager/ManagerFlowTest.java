@@ -162,6 +162,9 @@ class ManagerFlowTest {
         long gone = candidate(goal, "Rahul Leaving", Match.YES);
         ManagerTurn turn = awaitAnswer(send.send(goal, "Who are the top candidates?"));
         assertThat(trace(turn.id())).contains("Rahul Leaving");
+        // A turn that only names them (no tool returned them, e.g. they were rejected) is cleared too.
+        ManagerTurn named = manager.startTurn(goal, "Why was rahul leaving rejected?").orElseThrow();
+        manager.finishTurn(named.id(), ManagerTurn.Status.DONE, "No idea.", null, "[]", "v1", "fake", List.of());
 
         assertThat(deleteMyData.delete(candidates.find(gone).orElseThrow().accessToken())).isTrue();
         ManagerTurn cleared = manager.findTurn(turn.id()).orElseThrow();
@@ -169,6 +172,30 @@ class ManagerFlowTest {
         assertThat(cleared.answer()).startsWith("(Removed");
         assertThat(jdbc.sql("SELECT trace IS NULL FROM manager_turn WHERE id = :id").param("id", turn.id())
                 .query(Boolean.class).single()).isTrue();
+        assertThat(manager.findTurn(named.id()).orElseThrow().message()).startsWith("(Removed");
+    }
+
+    /** One proposal waits per candidate, and a decision already confirmed is not proposed again. */
+    @Test
+    void neverAShortlistAndAPassSideBySide() {
+        long goal = goal();
+        long top = candidate(goal, "Priya Top", Match.YES);
+        ManagerTurn both = scripted(goal, "Shortlist Priya, no wait, pass on Priya", """
+                {"calls": [{"tool": "list_candidates"},
+                           {"tool": "propose_decision", "candidate": "C1", "decision": "shortlist", "reason": ""},
+                           {"tool": "propose_decision", "candidate": "C1", "decision": "pass", "reason": ""},
+                           {"tool": "reply", "text": "Done."}]}
+                """);
+        assertThat(trace(both.id())).contains("already waiting");
+        ManagerDecision waiting = manager.decisionsFor(top).getFirst();
+        decide.confirm(goal, waiting.id(), "Good fit");
+        ManagerTurn again = scripted(goal, "Shortlist Priya", """
+                {"calls": [{"tool": "list_candidates"},
+                           {"tool": "propose_decision", "candidate": "C1", "decision": "shortlist", "reason": ""},
+                           {"tool": "reply", "text": "Done."}]}
+                """);
+        assertThat(trace(again.id())).contains("already shortlisted");
+        assertThat(manager.decisionsFor(top)).hasSize(1);
     }
 
     @Test

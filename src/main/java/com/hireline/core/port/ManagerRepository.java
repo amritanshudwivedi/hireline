@@ -25,8 +25,11 @@ public interface ManagerRepository {
     void finishTurn(long id, ManagerTurn.Status status, String answer, String error, String trace, String promptVersion,
                     String model, java.util.Collection<Long> candidateIds);
 
-    /** "Delete my data": every turn whose tools returned this candidate loses its message, answer and trace. */
-    int forget(long candidateId);
+    /**
+     * "Delete my data": every turn whose tools returned this candidate, or whose message or answer names them, loses
+     * its message, answer and trace.
+     */
+    int forget(long candidateId, long goalId, String name);
 
     /** At startup: a turn the restart cut off is FAILED, so the manager can ask again. */
     int failInterrupted();

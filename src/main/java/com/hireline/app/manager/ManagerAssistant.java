@@ -123,7 +123,7 @@ public class ManagerAssistant {
         }
         String model = models.isEmpty() ? null : String.join(", ", models);
         if (failure != null) {
-            manager.finishTurn(turnId, ManagerTurn.Status.FAILED, null, failure, text(trace), promptVersion, model, tools.seen());
+            finish(turn, ManagerTurn.Status.FAILED, null, failure, text(trace), promptVersion, model, tools.seen());
             return;
         }
         String answer = tools.reply() != null ? tools.reply()
@@ -134,7 +134,28 @@ public class ManagerAssistant {
             answer += "\n\n" + (tools.proposals() == 1 ? "1 proposal waits" : tools.proposals() + " proposals wait")
                     + " for your confirmation below.";
         }
-        manager.finishTurn(turnId, ManagerTurn.Status.DONE, answer, null, text(trace), promptVersion, model, tools.seen());
+        finish(turn, ManagerTurn.Status.DONE, answer, null, text(trace), promptVersion, model, tools.seen());
+    }
+
+    /**
+     * Saves the turn; if that fails (a database error, text Postgres refuses), it still ends as FAILED, so the chat is
+     * never blocked. Then a candidate who deleted their data while this answer ran is forgotten in it too.
+     */
+    private void finish(ManagerTurn turn, ManagerTurn.Status status, String answer, String error, String trace,
+                        String promptVersion, String model, java.util.Collection<Long> seen) {
+        try {
+            manager.finishTurn(turn.id(), status, answer, error, trace, promptVersion, model, seen);
+        } catch (RuntimeException e) {
+            log.error("Saving hiring manager answer {} failed", turn.id(), e);
+            manager.finishTurn(turn.id(), ManagerTurn.Status.FAILED, null, "Something went wrong. Please ask again.",
+                    null, promptVersion, model, java.util.List.of());
+            return;
+        }
+        for (long id : seen) {
+            if (candidates.find(id).isEmpty()) {
+                manager.forget(id, turn.goalId(), "");
+            }
+        }
     }
 
     /** JSON data: the manager's message (untrusted), a few earlier answers, and what happened so far in this answer. */

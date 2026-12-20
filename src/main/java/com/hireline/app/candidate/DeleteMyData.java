@@ -42,7 +42,7 @@ public class DeleteMyData {
             return false;
         }
         // The hiring manager's chat turns that showed their data (decisions go with the candidate row).
-        manager.forget(candidate.get().id());
+        manager.forget(candidate.get().id(), candidate.get().goalId(), candidate.get().name());
         candidates.delete(candidate.get().id());
         fileStore.delete(candidate.get().resumeFile());
         log.info("Candidate {} deleted their data", candidate.get().id());

@@ -38,8 +38,8 @@ CREATE TABLE manager_decision (
     decided_at   timestamptz
 );
 CREATE INDEX manager_decision_candidate ON manager_decision (candidate_id, id);
--- The same proposal is never waiting twice.
-CREATE UNIQUE INDEX manager_decision_one_proposed ON manager_decision (candidate_id, decision) WHERE status = 'PROPOSED';
+-- One proposal waits per candidate at a time: never a shortlist and a pass side by side.
+CREATE UNIQUE INDEX manager_decision_one_proposed ON manager_decision (candidate_id) WHERE status = 'PROPOSED';
 
 ALTER TABLE email_message DROP CONSTRAINT email_message_kind_check;
 ALTER TABLE email_message ADD CONSTRAINT email_message_kind_check

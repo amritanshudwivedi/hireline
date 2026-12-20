@@ -202,7 +202,7 @@ Rule: core never imports from adapter or Spring. Dependencies point inward.
     prompt_version, model, created_at, answered_at. One ANSWERING per goal.
 21. `manager_decision`: goal_id, candidate_id, turn_id, decision (SHORTLIST/PASS), reason (the manager's), status
     (PROPOSED/CONFIRMED/DISMISSED/STALE), for_stage (where the candidate was when proposed), created_at, decided_at.
-    The same proposal is never PROPOSED twice for a candidate. Also `hiring_goal.manager_token`: the manager's private link.
+    At most one PROPOSED per candidate. Also `hiring_goal.manager_token`: the manager's private link.
 
 ## Stages (state machine)
 
@@ -603,7 +603,10 @@ Candidate communication (added; built in this order, one step at a time):
      no "delete my data" link), in one transaction. A candidate who moved at all since the proposal (for_stage is the
      stage it was made in): STALE, nothing sent, and the page says why. The page reloads while the assistant answers,
      but never over a reason being typed. "Delete my data" clears the message, answer and trace of every turn whose
-     tools returned the candidate (manager_turn.candidate_ids); their decisions go with the candidate row.
+     tools returned the candidate (manager_turn.candidate_ids) or that names them, and of a turn still answering when
+     it ends; their decisions go with the candidate row. One proposal waits per candidate (never a shortlist and a pass
+     side by side), and a decision already confirmed for their stage is not proposed again. Saving an answer that
+     fails still ends the turn as FAILED.
    - No stage move: the recruiter acts. The candidate page shows "Hiring manager: Shortlisted “reason”" in the Decide card
      and a line in Next, while the candidate is still in the stage the decision was made in. (The user's plan said
      shortlisted candidates move to the next step; a move into a human round needs an interviewer and emails the

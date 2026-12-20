@@ -49,6 +49,8 @@ class ManagerTools {
     private final ManagerRepository manager;
     private final ObjectMapper json;
 
+    private static final int PAGE = 500;
+
     private final Map<String, Long> handles = new LinkedHashMap<>();
     private int proposals;
     private String reply;
@@ -95,19 +97,22 @@ class ManagerTools {
     private JsonNode list(String stage, Integer limit) {
         int max = limit == null || limit < 1 ? ManagerCall.MAX_LIST : Math.min(limit, ManagerCall.MAX_LIST);
         RoleProfile profile = profiles.findLatestApproved(goalId).orElse(null);
-        List<RankedCandidate> ranked = profile == null
-                ? candidates.findByGoal(goalId).stream().sorted(Comparator.comparing(Candidate::id))
-                        .map(c -> new RankedCandidate(c, null)).toList()
-                : candidates.findRanked(goalId, profile.version(), 500, 0);
         ArrayNode out = json.createArrayNode();
-        for (RankedCandidate r : ranked) {
-            if (out.size() >= max) {
+        // Page through the ranking until enough match: on a big goal the people in a later round may rank low.
+        for (int offset = 0; out.size() < max; offset += PAGE) {
+            List<RankedCandidate> page = profile == null
+                    ? candidates.findByGoal(goalId).stream().sorted(Comparator.comparing(Candidate::id))
+                            .map(c -> new RankedCandidate(c, null)).toList()
+                    : candidates.findRanked(goalId, profile.version(), PAGE, offset);
+            for (RankedCandidate r : page) {
+                if (out.size() < max && ManagerDecision.decidable(r.candidate().stage())
+                        && stageMatches(r.candidate().stage(), stage)) {
+                    out.add(summary(r));
+                }
+            }
+            if (profile == null || page.size() < PAGE) {
                 break;
             }
-            if (!ManagerDecision.decidable(r.candidate().stage()) || !stageMatches(r.candidate().stage(), stage)) {
-                continue;
-            }
-            out.add(summary(r));
         }
         ObjectNode result = json.createObjectNode();
         result.set("candidates", out);
@@ -200,9 +205,14 @@ class ManagerTools {
         if (!reason.isEmpty() && !ManagerCall.ownWords(reason, managerMessage)) {
             return error("the reason must be the manager's own words from their message; leave it empty and they will type it");
         }
+        var current = manager.decisionsFor(c.id()).stream()
+                .filter(d -> d.status() == ManagerDecision.Status.CONFIRMED).findFirst();
+        if (current.isPresent() && current.get().decision() == kind && current.get().forStage() == c.stage()) {
+            return error("the manager already " + kind.verb() + " " + c.name() + "; the recruiter has it");
+        }
         var saved = manager.propose(goalId, c.id(), turnId, kind, reason.isEmpty() ? null : reason, c.stage());
         if (saved.isEmpty()) {
-            return error("this proposal is already waiting for the manager");
+            return error("a proposal for " + c.name() + " is already waiting: the manager confirms or dismisses it first");
         }
         proposals++;
         return json.createObjectNode().put("ok", true)
@@ -215,6 +225,7 @@ class ManagerTools {
             Candidate c = candidate("C" + m.group(1));
             return java.util.regex.Matcher.quoteReplacement(c == null ? m.group() : c.name());
         });
+        t = t.replace("\u0000", "");
         reply = t.length() > ManagerCall.MAX_REPLY ? t.substring(0, ManagerCall.MAX_REPLY) + "…" : t;
         return json.createObjectNode().put("ok", true);
     }
