@@ -340,7 +340,7 @@ Candidate communication (added; built in this order, one step at a time):
    Done as /dashboard?goal=: progress bar, funnel table, gap alert with up to 3 suggestions ("Draft this
    change"), and "about X hours saved (estimate)" (6 min per resume read, 30 per AI interview scored, config).
    A funnel chart (20 Dec, from the user) sits above the table: a centred bar per stage, as wide as how many people
-   ever reached it (still there, moved on, or rejected from it: Funnel.Forecast.reached), with the step's rate
+   got at least as far as it (counted up to the furthest stage each person reached: Funnel.Forecast.reached), with the step's rate
    (measured or assumed) and, while short, "+N more needed here" from the same forecast; Hired is a green bar
    "of <target> to hire". Plain HTML and CSS, no chart library or script.
    A plain "Dashboard" link sits next to Goals until the declutter adds the sidebar.
