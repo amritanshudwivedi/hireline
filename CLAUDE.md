@@ -589,6 +589,11 @@ Candidate communication (added; built in this order, one step at a time):
      (only in the totals). Hires are counted as on the dashboard: a hire who deletes their data is erased with their
      stage history, so they no longer count and the spend stays (cost per hire rises). Keeping an anonymous hire count
      would be a change to erasure, not made here.
+   - Logs (from the user, 20 Dec: "the logs show no API activity"): StructuredLlmCall writes one INFO line per AI
+     answer (logger hireline.ai: feature, prompt and version, model, tokens in and out, cost or what a cache hit saved,
+     time, cache hit / miss / off, main or fallback provider, refused by our checks), and adapter/web RequestLog one per
+     web request (logger hireline.http: method, path, status, time; not static files or the actuator). Never personal
+     data: no prompt or answer text, resume, name or email, no query string, and a private link's token shows as {token}.
    - Cut: budgets and alerts, a time filter, cached-token discounts some providers give.
    Code: core/usage (Feature, Price, LlmUsage, UsageLine), app/usage (UsageMeter, UsageReport), adapter/web
    (UsageController).

@@ -44,6 +44,16 @@ with `MAIL_REDIRECT_TO` set it lands in that inbox like the rest).
 candidate, and what the cache saved. Prices are per model in `hireline.usage.prices` (application.yml, dollars per million tokens): the values
 there are examples, so set your provider's.
 
+**Logs.** One line per web request and one per AI answer, without personal data: no resume text, names, emails,
+prompts or answers, no query strings, and a private link's token shows as `{token}`.
+
+```
+hireline.http : POST /candidates/12/move 302 41ms
+hireline.ai   : AI Resume screening (extract-resume-facts v4): deepseek-flash, 1820 in / 310 out tokens, $0.000833, 2140ms, cache miss, main provider
+```
+
+Each kind has its own logger (`hireline.http`, `hireline.ai`), so `logging.level.hireline.http=WARN` turns one off.
+
 **Demo data.** The demo runs on its own database, `hireline_demo`, so loading demo data never touches your working
 data. Docker Compose creates it with a new Postgres volume; on an existing one, create it once:
 
