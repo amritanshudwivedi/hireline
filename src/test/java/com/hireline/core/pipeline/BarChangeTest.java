@@ -54,6 +54,20 @@ class BarChangeTest {
         assertThat(result.changesAnything()).isFalse();
     }
 
+    /** Code review: the scorer looks facts up by the exact name, so a name whose case changed is new, not previewed. */
+    @Test
+    void aNameThatOnlyChangedCaseIsNewNotMissedByEveryone() {
+        List<Criterion> draft = List.of(
+                new Criterion("B2B Sales", Importance.MUST, 5, "r"),
+                new Criterion("Cold calling", Importance.MUST, 5, "r"));
+        Map<Long, List<ResumeFact>> facts = Map.of(1L, List.of(yes("B2B sales"), yes("Cold calling")));
+
+        BarChange.Result result = BarChange.compare(LIVE, draft, facts, 50);
+
+        assertThat(result.notPreviewed()).containsExactly("B2B Sales");
+        assertThat(result.lost()).isEmpty();
+    }
+
     static ResumeFact yes(String criterion) {
         return new ResumeFact(criterion, Match.YES, "v", "a quote", true, "v1", "fake");
     }

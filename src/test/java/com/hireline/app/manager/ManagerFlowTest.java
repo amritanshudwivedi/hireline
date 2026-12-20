@@ -360,7 +360,15 @@ class ManagerFlowTest {
         // A proposal saved for someone who is not a finalist (e.g. before this rule) cannot be confirmed.
         ManagerDecision old = manager.propose(goal, early, turn.id(), ManagerDecision.Kind.SHORTLIST, null, Stage.APPLIED)
                 .orElseThrow();
-        assertThatThrownBy(() -> decide.confirm(goal, old.id(), "Looks good")).hasMessageContaining("is not a finalist");
+        // Code review: another candidate's proposal going stale (they moved) never reads as this one having moved.
+        long other = candidate(goal, "Other Mover", Match.YES);
+        manager.propose(goal, other, turn.id(), ManagerDecision.Kind.PASS, null, Stage.APPLIED).orElseThrow();
+        jdbc.sql("""
+                INSERT INTO stage_event (candidate_id, from_stage, to_stage, actor, reason, created_at)
+                VALUES (:id, 'APPLIED', 'REJECTED', 'RECRUITER', 'test setup', now() + interval '1 second')
+                """).param("id", other).update();
+        assertThatThrownBy(() -> decide.confirm(goal, old.id(), "Looks good")).hasMessageContaining("is not a finalist")
+                .hasMessageNotContaining("has moved since");
         assertThat(manager.findDecision(old.id()).orElseThrow().status()).isEqualTo(ManagerDecision.Status.STALE);
         assertThat(outbox.findByCandidate(early)).noneMatch(e -> e.kind() == EmailKind.MANAGER_DECISION);
     }

@@ -302,9 +302,10 @@ Forward one step at a time; only allowed moves pass, everything else is refused.
   never leaves the profile or the AI interview without a must-have. Preview (code, no AI; core/pipeline BarChange,
   app/pipeline ProfileImpact): while a draft sits over an approved version, the goal page's "What this draft changes"
   names who would start or stop meeting the bar (fully read resumes, from saved facts; a rejected person stays
-  rejected unless undone); a criterion the draft adds is left out of it (never read yet) and named. After approval,
-  "What changed in vN" (Details) lists who now meets every must-have and did not in the version before, with their
-  rank in each, and how many resumes are still being re-scored. A suggestion worth under 0.5 expected hires
+  rejected unless undone); a criterion the draft adds, or renames (facts are matched by the exact name, as scoring
+  does), is left out of it (never read yet) and named. After approval, "What changed in vN" (Details) lists who now
+  meets every must-have and did not in the version before (only people scored against both: a later applicant is not
+  listed), with their rank in each, and how many resumes are still being re-scored. A suggestion worth under 0.5 expected hires
   (hireline.pipeline.min-suggestion-hires) is not offered. A candidate pinned to a plan with another
   number of rounds is read through the current one (their last round stays last). Code: core/pipeline (Funnel, MustHaveRelaxation); use cases PipelineForecast
   and BarRelaxation have no web code, so the dashboard and the Phase 7 agent share them.
@@ -368,11 +369,13 @@ Candidate communication (added; built in this order, one step at a time):
    ceil(target − expected) as before). The gap alert points to the funnel's line for how many more people would close it.
    Biggest drop card (from the user: "where exactly in the funnel the drops are high and how can we fix that"; code,
    no AI; core/pipeline BiggestDrop, app/pipeline DropReport): the step with the lowest share moving on, as it happened
-   (passed ÷ decided, at least 3 decisions; not the assumed rates), its most common reason from saved data (screening:
-   the must-have most missed by those rejected there, a verified YES counts as met; AI interview: invites expired
-   unopened, else the skill most often scored below 3; human round: "Do not hire" verdicts; offer: none recorded), and
-   one fix: "Draft this change" for a must-have that can be relaxed (the draft then shows its preview), ask the agent
-   for fresh invites, or share the job link.
+   (passed ÷ decided, at least 3 decisions; not the assumed rates), its most common reason among the people rejected
+   at that step, from saved data, with stages read through the current plan as the funnel reads them (screening: the
+   must-have most missed, a verified YES counts as met; AI interview: those who never opened their invite, else the
+   skill most often scored below 3; human round: "Do not hire" verdicts; offer: none recorded), and one fix: "Draft
+   this change" only when "lower the bar" itself offers that must-have (worth 0.5 hires or more, never the last
+   one; the draft then shows its preview), ask the agent for fresh invites when people in Round 1 have expired ones
+   now, or share the job link.
    A plain "Dashboard" link sits next to Goals until the declutter adds the sidebar.
 7. ✓ Pipeline agent: hands the recruiter ready-to-approve actions, never just alerts
    ("acts, not just alerts", from PeopleStrong's recruitment page). Each action shows what it will do and why,

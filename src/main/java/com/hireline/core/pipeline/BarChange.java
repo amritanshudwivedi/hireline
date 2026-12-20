@@ -69,7 +69,8 @@ public final class BarChange {
                 .collect(Collectors.toSet());
     }
 
+    /** The exact name, as ResumeScorer looks a fact up: a draft that only changes a name's case is a new criterion. */
     private static String key(String name) {
-        return name.strip().toLowerCase(java.util.Locale.ROOT);
+        return name;
     }
 }

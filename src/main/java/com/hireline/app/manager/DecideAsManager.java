@@ -61,8 +61,7 @@ public class DecideAsManager {
         // Only finalists get a decision; a proposal made before that rule, or for someone no longer one, is stale.
         // Someone who moved since says so first, as below.
         if (!finalists.of(goalId).contains(candidate.id())) {
-            if (manager.markMovedStale(goalId) > 0 || manager.findDecision(decisionId).map(ManagerDecision::status)
-                    .orElse(null) == ManagerDecision.Status.STALE) {
+            if (movedStale(goalId, decisionId)) {
                 throw movedSince(candidate);
             }
             manager.close(decisionId, ManagerDecision.Status.STALE);
@@ -71,8 +70,7 @@ public class DecideAsManager {
         }
         if (!manager.confirm(decisionId, why)) {
             // Moved since the proposal (the manager decided on what they saw then), or decided meanwhile.
-            if (manager.markMovedStale(goalId) > 0 || manager.findDecision(decisionId).map(ManagerDecision::status)
-                    .orElse(null) == ManagerDecision.Status.STALE) {
+            if (movedStale(goalId, decisionId)) {
                 throw movedSince(candidate);
             }
             throw new InvalidInputException("This proposal was already decided.");
@@ -88,6 +86,15 @@ public class DecideAsManager {
                 "nextStep", shortlist ? "move them to Offer on their page, if you agree."
                         : "reject them with a reason on their page, if you agree.",
                 "candidatePage", publicBaseUrl + "/candidates/" + candidate.id()), Duration.ZERO);
+    }
+
+    /**
+     * Marks the goal's proposals for people who moved as STALE, then says whether this one is: from its own status
+     * only, so another candidate's stale proposal never reads as this one's.
+     */
+    private boolean movedStale(long goalId, long decisionId) {
+        manager.markMovedStale(goalId);
+        return manager.findDecision(decisionId).map(ManagerDecision::status).orElse(null) == ManagerDecision.Status.STALE;
     }
 
     private static InvalidInputException movedSince(Candidate candidate) {

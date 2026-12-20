@@ -113,6 +113,11 @@ class DashboardFlowTest {
         await().atMost(Duration.ofSeconds(10)).until(() ->
                 http.getForObject("/goals/" + goal, String.class).contains("What changed in v2: 4 now meet every must-have"));
         assertThat(http.getForObject("/goals/" + goal, String.class).split("data-testid=\"version-change-row\"", -1)).hasSize(5);
+        // Code review: someone who applies later, scored against v2 only, was not moved by the change.
+        long later = candidate(goal, Match.YES);
+        screener.screenInBackground(later);
+        await().atMost(Duration.ofSeconds(10)).until(() -> scores.find(later, 2).isPresent());
+        assertThat(http.getForObject("/goals/" + goal, String.class)).contains("What changed in v2: 4 now meet every must-have");
     }
 
     /** Item 20: the step that loses the most people, the most common reason there, and the fix it points to. */
@@ -127,12 +132,18 @@ class DashboardFlowTest {
         assertThat(card.where()).isEqualTo("Applied → Screened");
         assertThat(card.rate()).isZero();
         assertThat(card.why()).isEqualTo("3 of 3 rejected here missed \"" + OUTBOUND + "\".");
+        // Code review: relaxing it is offered only as "lower the bar" offers it; 3 x .1296 = .39 hires is under 0.5.
+        assertThat(card.fixKind()).isEqualTo(DropReport.FixKind.MORE_APPLICANTS);
+
+        candidate(goal, Match.PARTIAL);
+        candidate(goal, Match.PARTIAL);                   // 5 x .1296 = .65 hires: now worth offering
+        card = drops.forGoal(goal).orElseThrow();
         assertThat(card.fixKind()).isEqualTo(DropReport.FixKind.RELAX);
         assertThat(card.criterion()).isEqualTo(OUTBOUND);
 
         String page = http.getForObject("/dashboard?goal=" + goal, String.class);
         assertThat(page).contains("data-testid=\"biggest-drop\"").contains("data-testid=\"drop-relax\"")
-                .contains("0 hired, about 0 more expected from people already in the pipeline, so about 20 short of 20");
+                .contains("0 hired, about 0–1 more expected from people already in the pipeline, so about 20 short of 20");
         assertThat(drops.forGoal(approvedGoal())).isEmpty(); // no decisions yet: nothing to say
     }
 

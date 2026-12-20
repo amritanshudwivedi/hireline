@@ -241,7 +241,7 @@
             <tr th:each="m : ${vc.nowMeetAll()}" data-testid="version-change-row">
                 <td><a th:href="@{/candidates/{id}(id=${m.candidate().id()})}" th:text="${m.candidate().name()}">Asha</a></td>
                 <td th:text="${@labels.stage(m.candidate().stage(), stagePlan)}">Applied</td>
-                <td th:text="${m.oldRank()} ?: '–'">12</td>
+                <td th:text="${m.oldRank()}">12</td>
                 <td th:text="${m.newRank()}">4</td>
             </tr>
         </table>

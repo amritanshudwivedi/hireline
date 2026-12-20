@@ -44,8 +44,7 @@ public class ProfileImpact {
     public record DraftPreview(int liveVersion, int draftVersion, BarChange.Result change, Map<Long, Candidate> people) {
     }
 
-    /** @param oldRank null when they had no score in the previous version */
-    public record Mover(Candidate candidate, Integer oldRank, int newRank) {
+    public record Mover(Candidate candidate, int oldRank, int newRank) {
     }
 
     /** @param rescoring read resumes not scored against the new version yet (re-scoring runs in the background) */
@@ -109,7 +108,9 @@ public class ProfileImpact {
             scored++;
             rank++;
             long id = r.candidate().id();
-            if (r.score().mustHavesMet() && !metBefore.getOrDefault(id, false)) {
+            // Only someone scored against the version before can have been moved by the change: a later applicant,
+            // scored against this version only, is not listed.
+            if (r.score().mustHavesMet() && metBefore.containsKey(id) && !metBefore.get(id)) {
                 movers.add(new Mover(r.candidate(), oldRanks.get(id), rank));
             }
         }

@@ -1,12 +1,13 @@
 package com.hireline.app.pipeline;
 
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import org.springframework.stereotype.Service;
 
-import com.hireline.app.interview.InterviewSpecs;
 import com.hireline.app.pipeline.PipelineForecast.GoalForecast;
 import com.hireline.core.candidate.Candidate;
 import com.hireline.core.candidate.HireVerdict;
@@ -14,7 +15,6 @@ import com.hireline.core.candidate.Stage;
 import com.hireline.core.interview.Interview;
 import com.hireline.core.pipeline.BiggestDrop;
 import com.hireline.core.pipeline.Funnel;
-import com.hireline.core.pipeline.MustHaveRelaxation;
 import com.hireline.core.port.CandidateRepository;
 import com.hireline.core.port.InterviewRepository;
 import com.hireline.core.port.ResumeFactRepository;
@@ -48,18 +48,18 @@ public class DropReport {
     private final ResumeFactRepository facts;
     private final InterviewRepository interviews;
     private final RoundFeedbackRepository feedback;
-    private final InterviewSpecs specs;
+    private final BarRelaxation barRelaxation;
 
     public DropReport(PipelineForecast pipeline, CandidateRepository candidates, StageEventRepository events,
                       ResumeFactRepository facts, InterviewRepository interviews, RoundFeedbackRepository feedback,
-                      InterviewSpecs specs) {
+                      BarRelaxation barRelaxation) {
+        this.barRelaxation = barRelaxation;
         this.pipeline = pipeline;
         this.candidates = candidates;
         this.events = events;
         this.facts = facts;
         this.interviews = interviews;
         this.feedback = feedback;
-        this.specs = specs;
     }
 
     /** Empty until a goal has a forecast and a step with enough decisions to say anything. */
@@ -69,13 +69,23 @@ public class DropReport {
 
     private Card card(long goalId, GoalForecast f, Funnel.Step step) {
         String where = f.label(step.from()) + " → " + f.label(step.to());
+        // Stages are read through the current plan, as the forecast reads them (Funnel.map: the last round stays
+        // last), so someone on an older plan with more rounds counts at the step the funnel counts them at.
+        int rounds = f.plan().size();
+        Map<Integer, Integer> roundsByVersion = new HashMap<>();
+        Map<Long, Integer> own = new HashMap<>();
         List<Candidate> rejected = candidates.findByGoal(goalId).stream()
-                .filter(c -> c.stage() == Stage.REJECTED && events.rejectedFrom(c.id()).orElse(null) == step.from())
+                .filter(c -> c.stage() == Stage.REJECTED)
+                .filter(c -> {
+                    int theirs = pipeline.ownRounds(c, roundsByVersion);
+                    own.put(c.id(), theirs > 0 ? theirs : rounds);
+                    return Funnel.map(events.rejectedFrom(c.id()).orElse(null), own.get(c.id()), rounds) == step.from();
+                })
                 .toList();
         Reason reason = switch (step.kind()) {
             case SCREENING, INVITE -> missedMustHave(f, rejected);
             case AI_INTERVIEW -> aiInterview(goalId, rejected);
-            case HUMAN_ROUND -> humanRound(step.from(), rejected);
+            case HUMAN_ROUND -> humanRound(step.from(), rejected, own, rounds);
             case OFFER -> new Reason("No reason is recorded for an offer that did not become a hire.",
                     "Get more people to the offer: share the job link for more applicants.", FixKind.MORE_APPLICANTS, null);
         };
@@ -90,25 +100,34 @@ public class DropReport {
         List<String> mustHaves = f.profile().criteria().stream().filter(c -> c.importance() == Importance.MUST)
                 .map(c -> c.name()).toList();
         return BiggestDrop.mostMissedMustHave(mustHaves, rejected.stream().map(c -> facts.findByCandidate(c.id())).toList())
-                .map(missed -> MustHaveRelaxation.relax(f.profile().criteria(), specs.forProfile(f.profile()), missed.what()).isPresent()
+                .map(missed -> relaxable(f.goal().id(), missed.what())
                         ? new Reason(missed.count() + " of " + missed.of() + " rejected here missed \"" + missed.what() + "\".",
                                 "Make \"" + missed.what() + "\" a nice-to-have: it starts a draft that shows who changes before you approve.",
                                 FixKind.RELAX, missed.what())
                         : new Reason(missed.count() + " of " + missed.of() + " rejected here missed \"" + missed.what() + "\".",
-                                "It cannot be relaxed (the last must-have, or the AI interview needs it): share the job link for more applicants.",
+                                "Relaxing it would not add enough hires to suggest (or the goal is on track): share the job link for more applicants.",
                                 FixKind.MORE_APPLICANTS, null))
                 .orElseGet(this::noCommonReason);
     }
 
+    /**
+     * The reason comes from the people rejected at this step only: those who never opened their invite, or the skill
+     * most often below 3. Invites that expired for people still in Round 1 are not a reason anyone here dropped; they
+     * only decide the fix (the agent proposes fresh invites for them).
+     */
     private Reason aiInterview(long goalId, List<Candidate> rejected) {
-        int expired = interviews.expiredUnopened(goalId).size();
-        var weak = BiggestDrop.weakestSkill(rejected.stream()
-                .map(c -> interviews.findByCandidate(c.id()).stream().max(Comparator.comparingLong(Interview::id))
-                        .map(Interview::skillScores).orElse(List.of()))
-                .toList());
-        if (expired > 0 && (weak.isEmpty() || expired >= weak.get().count())) {
-            return new Reason(expired + (expired == 1 ? " invite" : " invites") + " expired before the candidate opened it.",
-                    "Send fresh invites: ask the agent, which proposes them for your approval.", FixKind.REINVITE, null);
+        List<Interview> latest = rejected.stream()
+                .map(c -> interviews.findByCandidate(c.id()).stream().max(Comparator.comparingLong(Interview::id)))
+                .flatMap(Optional::stream).toList();
+        long unopened = latest.stream().filter(i -> i.startedAt() == null).count();
+        var weak = BiggestDrop.weakestSkill(latest.stream().map(Interview::skillScores).toList());
+        int waiting = interviews.expiredUnopened(goalId).size();
+        if (unopened > 0 && (weak.isEmpty() || unopened >= weak.get().count())) {
+            String why = unopened + " of " + rejected.size() + " rejected here never opened their invite.";
+            return waiting > 0
+                    ? new Reason(why, waiting + " in Round 1 now have an expired invite: ask the agent, which proposes fresh ones for your approval.",
+                            FixKind.REINVITE, null)
+                    : new Reason(why, "Invite people soon after screening, while they are still looking.", FixKind.REVIEW_ROUND, null);
         }
         return weak.map(w -> new Reason(w.count() + " of " + w.of() + " rejected here scored below 3 on \"" + w.what() + "\".",
                         "Check that screening looks for evidence of \"" + w.what() + "\", so fewer reach the interview without it.",
@@ -116,9 +135,15 @@ public class DropReport {
                 .orElseGet(this::noCommonReason);
     }
 
-    private Reason humanRound(Stage round, List<Candidate> rejected) {
+    /** As the dashboard's "lower the bar" offers it: worth enough hires, never the last must-have (BarRelaxation). */
+    private boolean relaxable(long goalId, String criterion) {
+        return barRelaxation.suggest(goalId).stream().anyMatch(s -> s.criterion().equals(criterion));
+    }
+
+    private Reason humanRound(Stage round, List<Candidate> rejected, Map<Long, Integer> own, int rounds) {
         long noHire = rejected.stream().filter(c -> feedback.findByCandidate(c.id()).stream()
-                .anyMatch(f -> f.forStage() == round && f.verdict() == HireVerdict.NO_HIRE)).count();
+                .anyMatch(f -> Funnel.map(f.forStage(), own.get(c.id()), rounds) == round
+                        && f.verdict() == HireVerdict.NO_HIRE)).count();
         if (noHire == 0) {
             return noCommonReason();
         }
