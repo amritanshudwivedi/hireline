@@ -30,6 +30,12 @@ open http://localhost:8080        # Mailpit inbox: http://localhost:8025
 | `LLM_MODEL` | `deepseek-flash` | The model name sent to that API. |
 | `LLM_API_KEY` | (empty) | Needed only with `openai-compatible`. |
 | `LLM_EXTRA_BODY_JSON` | `{"thinking":{"type":"disabled"}}` | Extra request fields for DeepSeek. Set it to `{}` for providers that reject unknown fields, such as OpenAI. |
+| `LLM_FALLBACK_PROVIDER` | `none` | `openai-compatible` turns on a second provider: a call the main one fails (error, timeout, or an answer our checks refuse twice) goes to it. |
+| `LLM_FALLBACK_BASE_URL` | `https://api.openai.com/v1` | The fallback's OpenAI-format API. |
+| `LLM_FALLBACK_MODEL` | (empty) | Required when the fallback is on. Its calls show under this model on the AI usage page; give it a price in `hireline.usage.prices`. |
+| `LLM_FALLBACK_API_KEY` | (empty) | Required when the fallback is on. |
+| `LLM_FALLBACK_TEMPERATURE` | `0` | Leave it empty for models that refuse temperature 0 (OpenAI's reasoning models). |
+| `LLM_FALLBACK_TOKEN_LIMIT_FIELD` | `max_completion_tokens` | The request field for the answer's length (OpenAI's name). |
 
 **Email.** By default every email goes to Mailpit and reaches no one. `MAIL_REDIRECT_TO` sends every email to one
 address instead (with a `+tag` per candidate). The demo profile never sends to a real candidate address.

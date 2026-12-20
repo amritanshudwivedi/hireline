@@ -17,6 +17,7 @@ import org.springframework.context.annotation.Import;
 @Retention(RetentionPolicy.RUNTIME)
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
         "hireline.llm.provider=fake",
+        "hireline.llm.fallback.provider=none",
         "hireline.uploads-dir=target/test-uploads",
         // Tests run the sender themselves, never redirect to a real inbox, and never reach a mail server.
         "hireline.mail.send-every=1h",

@@ -88,9 +88,10 @@ class AgentFlowTest {
         assertThat(done.status()).isEqualTo(AgentRun.Status.DONE);
         assertThat(done.stopReason()).isEqualTo("Finished.");
         assertThat(done.steps()).isEqualTo(2); // read, then propose: the numbers reach the AI before its "why"
-        assertThat(done.model()).isEqualTo("fake");
+        assertThat(done.model()).isEqualTo("fake"); // one model answered every step: named once
         assertThat(done.promptVersion()).isEqualTo("v1");
         String trace = jdbc.sql("SELECT trace::text FROM agent_run WHERE id = :id").param("id", run.id()).query(String.class).single();
+        assertThat(trace).containsPattern("\"model\": ?\"fake\""); // each step's entries say which model answered
         assertThat(trace).contains("get_forecast").contains("\"option\": \"E1\"").contains("days_since_link_expired")
                 .doesNotContain("Agent Candidate"); // no candidate name ever reaches the AI
 

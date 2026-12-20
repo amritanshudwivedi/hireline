@@ -133,3 +133,16 @@ hireline:
     # Provider-specific request fields. DeepSeek: thinking mode off (faster and cheaper; not needed to
     # extract JSON). Set LLM_EXTRA_BODY_JSON={} for providers that reject unknown fields, e.g. OpenAI.
     extra-body-json: '${LLM_EXTRA_BODY_JSON:{"thinking":{"type":"disabled"}}}'
+    # A second provider, tried when the main one fails (an error, a timeout, or an answer our checks refuse after the
+    # retry). Off by default. openai-compatible with the defaults below is OpenAI: set LLM_FALLBACK_API_KEY and
+    # LLM_FALLBACK_MODEL. Its calls are recorded under its own model (AI usage); give it a price under usage.prices.
+    fallback:
+      provider: ${LLM_FALLBACK_PROVIDER:none}
+      base-url: ${LLM_FALLBACK_BASE_URL:https://api.openai.com/v1}
+      api-key: ${LLM_FALLBACK_API_KEY:}
+      model: ${LLM_FALLBACK_MODEL:}
+      max-tokens: ${LLM_FALLBACK_MAX_TOKENS:4000}
+      token-limit-field: ${LLM_FALLBACK_TOKEN_LIMIT_FIELD:max_completion_tokens}
+      # 0 for repeatable answers; empty for models that refuse it (OpenAI's reasoning models).
+      temperature: ${LLM_FALLBACK_TEMPERATURE:0}
+      extra-body-json: '${LLM_FALLBACK_EXTRA_BODY_JSON:{}}'

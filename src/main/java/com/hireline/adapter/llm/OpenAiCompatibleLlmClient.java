@@ -28,9 +28,21 @@ public class OpenAiCompatibleLlmClient implements LlmClient {
     private final String model;
     private final int maxTokens;
     private final Map<String, Object> extraBody;
+    private final String tokenLimitField;
+    private final Double temperature;
 
     public OpenAiCompatibleLlmClient(RestClient.Builder builder, String baseUrl, String apiKey, String model,
                                      int maxTokens, Map<String, Object> extraBody) {
+        this(builder, baseUrl, apiKey, model, maxTokens, extraBody, "max_tokens", 0.0);
+    }
+
+    /**
+     * @param tokenLimitField max_tokens (DeepSeek) or max_completion_tokens (OpenAI)
+     * @param temperature     null to leave it out (models that accept only their default)
+     */
+    public OpenAiCompatibleLlmClient(RestClient.Builder builder, String baseUrl, String apiKey, String model,
+                                     int maxTokens, Map<String, Object> extraBody, String tokenLimitField,
+                                     Double temperature) {
         this.http = builder
                 .baseUrl(baseUrl)
                 .defaultHeader("Authorization", "Bearer " + apiKey)
@@ -38,6 +50,8 @@ public class OpenAiCompatibleLlmClient implements LlmClient {
         this.model = model;
         this.maxTokens = maxTokens;
         this.extraBody = Map.copyOf(extraBody);
+        this.tokenLimitField = tokenLimitField;
+        this.temperature = temperature;
     }
 
     @Override
@@ -52,8 +66,10 @@ public class OpenAiCompatibleLlmClient implements LlmClient {
         body.put("messages", List.of(
                 Map.of("role", "system", "content", request.systemPrompt()),
                 Map.of("role", "user", "content", request.userContent())));
-        body.put("temperature", 0);          // same input, as close to the same answer as possible
-        body.put("max_tokens", maxTokens);
+        if (temperature != null) {
+            body.put("temperature", temperature); // 0: same input, as close to the same answer as possible
+        }
+        body.put(tokenLimitField, maxTokens);
         body.put("response_format", Map.of("type", "json_object"));
 
         JsonNode reply;
@@ -68,7 +84,7 @@ public class OpenAiCompatibleLlmClient implements LlmClient {
             throw new LlmException("AI provider returned HTTP " + e.getStatusCode().value() + ": "
                     + abbreviate(e.getResponseBodyAsString()), e);
         } catch (ResourceAccessException e) {
-            throw new LlmException("AI provider unreachable or timed out: " + e.getMessage(), e);
+            throw LlmException.unreachable("AI provider unreachable or timed out: " + e.getMessage(), e);
         }
 
         // Every OpenAI-format API reports what it billed in "usage" (0 if a provider leaves it out). Read first: a reply

@@ -60,6 +60,22 @@ class OpenAiCompatibleLlmClientTest {
     }
 
     @Test
+    void forOpenAiTheLimitFieldIsConfiguredAndAnEmptyTemperatureIsLeftOut() {
+        RestClient.Builder builder = RestClient.builder();
+        MockRestServiceServer openAi = MockRestServiceServer.bindTo(builder).build();
+        var fallback = new OpenAiCompatibleLlmClient(builder, "https://api.openai.example.test/v1", "k", "openai-model",
+                4000, Map.of(), "max_completion_tokens", null);
+        openAi.expect(requestTo("https://api.openai.example.test/v1/chat/completions"))
+                .andExpect(jsonPath("$.max_completion_tokens").value(4000))
+                .andExpect(jsonPath("$.max_tokens").doesNotExist())
+                .andExpect(jsonPath("$.temperature").doesNotExist())
+                .andRespond(withSuccess(reply("{\\\"ok\\\": true}", "stop"), MediaType.APPLICATION_JSON));
+
+        assertThat(fallback.complete(REQUEST).rawJson()).isEqualTo("{\"ok\": true}");
+        openAi.verify();
+    }
+
+    @Test
     void httpErrorBecomesLlmException() {
         server.expect(requestTo("https://llm.example.test/chat/completions"))
                 .andRespond(withStatus(HttpStatus.UNAUTHORIZED).body("{\"error\": \"invalid key\"}"));

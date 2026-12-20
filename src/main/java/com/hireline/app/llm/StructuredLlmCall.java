@@ -17,6 +17,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.hireline.app.usage.UsageMeter;
 import com.hireline.core.usage.LlmUsage;
+import com.hireline.core.port.FallbackLlm;
 import com.hireline.core.port.LlmCache;
 import com.hireline.core.port.LlmClient;
 import com.hireline.core.port.LlmException;
@@ -46,12 +47,21 @@ public class StructuredLlmCall {
     private final ObjectMapper json;
     private final UsageMeter usage;
 
+    /** Tried in order: the main provider, then the fallback if one is configured. */
+    private final List<LlmClient> providers;
+
     @org.springframework.beans.factory.annotation.Autowired
-    public StructuredLlmCall(LlmClient llm, LlmCache cache, ObjectMapper json, UsageMeter usage) {
+    public StructuredLlmCall(LlmClient llm, LlmCache cache, ObjectMapper json, UsageMeter usage,
+                             Optional<FallbackLlm> fallback) {
         this.llm = llm;
         this.cache = cache;
         this.json = json;
         this.usage = usage;
+        this.providers = fallback.map(f -> List.of(llm, f.client())).orElse(List.of(llm));
+    }
+
+    public StructuredLlmCall(LlmClient llm, LlmCache cache, ObjectMapper json, UsageMeter usage) {
+        this(llm, cache, json, usage, Optional.empty());
     }
 
     /** Without usage records: for tests that build one by hand. */
@@ -84,25 +94,60 @@ public class StructuredLlmCall {
     }
 
     private <T> Result<T> call(LlmRequest request, OutputReader<T> reader, boolean useCache) {
-        String key = cacheKey(request, llm.model());
-
-        Optional<LlmResponse> cached = useCache ? cache.find(key) : Optional.empty();
-        if (cached.isPresent()) {
-            try {
-                Result<T> result = read(cached.get(), reader);
-                usage.record(request, cached.get(), LlmUsage.Outcome.CACHE_HIT); // what it saved
-                return result;
-            } catch (JsonProcessingException | InvalidLlmOutputException e) {
-                // Validation rules got stricter since it was cached: ask again and replace it.
-                log.warn("Cached answer for '{}' no longer valid, calling the AI again: {}",
-                        request.promptName(), e.getMessage());
+        // Any provider's cached answer first (main first), so the same input never pays twice (rule 8): an answer
+        // the fallback gave in an outage is reused without asking the main provider again.
+        if (useCache) {
+            for (LlmClient provider : providers) {
+                Optional<Result<T>> cached = cached(cacheKey(request, provider.model()), request, reader);
+                if (cached.isPresent()) {
+                    return cached.get();
+                }
             }
         }
-
         List<String> failures = new ArrayList<>();
+        for (int i = 0; i < providers.size(); i++) {
+            LlmClient provider = providers.get(i);
+            if (i > 0) {
+                log.warn("AI call '{}' failed on {}; trying the fallback provider ({})",
+                        request.promptName(), llm.model(), provider.model());
+            }
+            boolean another = i < providers.size() - 1;
+            Optional<Result<T>> result = callProvider(provider, another, request, reader, useCache, failures);
+            if (result.isPresent()) {
+                return result.get();
+            }
+        }
+        throw new LlmCallFailedException(request.promptName(), failures);
+    }
+
+    private <T> Optional<Result<T>> cached(String key, LlmRequest request, OutputReader<T> reader) {
+        Optional<LlmResponse> cached = cache.find(key);
+        if (cached.isEmpty()) {
+            return Optional.empty();
+        }
+        try {
+            Result<T> result = read(cached.get(), reader);
+            usage.record(request, cached.get(), LlmUsage.Outcome.CACHE_HIT); // what it saved
+            return Optional.of(result);
+        } catch (JsonProcessingException | InvalidLlmOutputException e) {
+            // Validation rules got stricter since it was cached: ask again and replace it.
+            log.warn("Cached answer for '{}' no longer valid, calling the AI again: {}",
+                    request.promptName(), e.getMessage());
+            return Optional.empty();
+        }
+    }
+
+    /**
+     * Up to {@link #MAX_ATTEMPTS} calls to one provider. Empty if they all failed (the reasons are added to
+     * {@code failures}). When the provider is unreachable or timed out and {@code another} provider follows, it is
+     * not retried: the next one is tried at once. The cache key holds this provider's model, so an answer is never
+     * credited to a model that did not write it.
+     */
+    private <T> Optional<Result<T>> callProvider(LlmClient provider, boolean another, LlmRequest request,
+                                                 OutputReader<T> reader, boolean useCache, List<String> failures) {
         for (int attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
             try {
-                LlmResponse response = llm.complete(request);
+                LlmResponse response = provider.complete(request);
                 Result<T> result;
                 try {
                     result = read(response, reader);
@@ -110,21 +155,24 @@ public class StructuredLlmCall {
                     usage.record(request, response, LlmUsage.Outcome.INVALID); // paid for, then refused
                     throw e;
                 }
-                usage.record(request, response, LlmUsage.Outcome.PAID);
+                usage.record(request, response, LlmUsage.Outcome.PAID); // under the model that answered
                 if (useCache) {
-                    saveToCache(key, request, response);
+                    saveToCache(cacheKey(request, provider.model()), request, response);
                 }
-                return result;
+                return Optional.of(result);
             } catch (LlmException | JsonProcessingException | InvalidLlmOutputException e) {
                 if (e instanceof LlmException failed) { // billed but unusable (cut off, empty): still counted
                     failed.billed().ifPresent(billed -> usage.record(request, billed, LlmUsage.Outcome.INVALID));
                 }
-                log.warn("AI call '{}' attempt {} of {} failed: {}",
-                        request.promptName(), attempt, MAX_ATTEMPTS, e.getMessage());
-                failures.add(e.getMessage());
+                log.warn("AI call '{}' attempt {} of {} on {} failed: {}",
+                        request.promptName(), attempt, MAX_ATTEMPTS, provider.model(), e.getMessage());
+                failures.add(provider.model() + ": " + e.getMessage());
+                if (another && e instanceof LlmException failed && failed.isUnreachable()) {
+                    break; // an outage: waiting through another timeout would only delay the fallback
+                }
             }
         }
-        throw new LlmCallFailedException(request.promptName(), failures);
+        return Optional.empty();
     }
 
     private <T> Result<T> read(LlmResponse response, OutputReader<T> reader) throws JsonProcessingException {
