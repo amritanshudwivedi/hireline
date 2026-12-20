@@ -78,7 +78,7 @@ public class PipelineForecast {
     }
 
     /** The size of the round plan the candidate is pinned to (entering round 1 pins it); 0 if not pinned yet. */
-    private int ownRounds(Candidate candidate, Map<Integer, Integer> roundsByVersion) {
+    int ownRounds(Candidate candidate, Map<Integer, Integer> roundsByVersion) {
         Integer version = candidate.roundPlanVersion();
         if (version == null) {
             return 0;

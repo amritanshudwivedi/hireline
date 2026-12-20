@@ -12,10 +12,12 @@ public record AgentCall(String tool, String option, String why, String summary) 
     public static final String GET_FORECAST = "get_forecast";
     public static final String GET_RELAX_OPTIONS = "get_relax_options";
     public static final String GET_EXPIRED_INVITES = "get_expired_invites";
+    public static final String GET_BIGGEST_DROP = "get_biggest_drop";
     public static final String PROPOSE = "propose";
     public static final String FINISH = "finish";
 
-    public static final Set<String> TOOLS = Set.of(GET_FORECAST, GET_RELAX_OPTIONS, GET_EXPIRED_INVITES, PROPOSE, FINISH);
+    public static final Set<String> TOOLS = Set.of(GET_FORECAST, GET_RELAX_OPTIONS, GET_EXPIRED_INVITES, GET_BIGGEST_DROP,
+            PROPOSE, FINISH);
 
     /** Code limits on a run (Phase 7): the AI cannot talk its way past them. */
     public static final int MAX_STEPS = 5;

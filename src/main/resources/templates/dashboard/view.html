@@ -37,11 +37,13 @@
            th:text="'Early estimate, based on assumed rates for ' + ${fc.steps().?[!measured()].size()} + ' of '
                     + ${fc.steps().size()} + ' steps.'">Early estimate, based on assumed rates for 2 of 6 steps.</strong>
             <span class="muted">They become measured once a step has enough decisions (see "How these are worked out").</span></p>
-        <p class="muted">
-            Expected from today's pipeline: about
-            <span data-testid="expected" th:text="${#numbers.formatDecimal(fc.expectedHires(), 1, 1)}">8.4</span>
-            hires<th:block th:if="${deadline}"> by <span th:text="${deadline}">31 Mar 2027</span>
+        <!-- Whole people, with the parts spelled out (DashboardController.outlook); the maths is the forecast's. -->
+        <p data-testid="outlook"><span th:text="${outlook}">5 hired, about 4–5 more expected from people already in the
+            pipeline, so about 11 short of 20</span><th:block th:if="${deadline}"> by <span th:text="${deadline}">31 Mar 2027</span>
             <span th:text="${daysLeft >= 0 ? '(' + daysLeft + ' days left)' : '(deadline passed)'}">(103 days left)</span></th:block>.
+            <span class="muted">Each person still in the pipeline counts as their chance of being hired from where they are
+                (<span data-testid="expected" th:text="${#numbers.formatDecimal(fc.expectedHires(), 1, 1)}">9.5</span>
+                expected in all).</span>
         </p>
     </section>
 
@@ -49,9 +51,7 @@
         <strong>Short by about <span data-testid="short-by" th:text="${fc.shortBy()}">12</span>
             <span th:text="${fc.shortBy() == 1 ? 'hire' : 'hires'}">hires</span>.</strong>
         <th:block th:if="${fc.blockedAt().isEmpty()}">
-        At today's pass rates that is about <span th:text="${fc.neededAt().get(T(com.hireline.core.candidate.Stage).APPLIED)}">150</span>
-        more applicants, or about <span th:text="${fc.neededAt().get(T(com.hireline.core.candidate.Stage).SCREENED)}">60</span>
-        more screened candidates.
+        How many more people would close it: see <a href="#funnel-heading">How many reached each stage</a>.
         </th:block>
         <th:block th:unless="${fc.blockedAt().isEmpty()}" th:with="b=${fc.blockedAt().get()}">
         Nobody has passed <span th:text="${f.label(b.from())} + ' → ' + ${f.label(b.to())}">Offer → Hired</span>
@@ -73,6 +73,27 @@
                     </form>
                 </li>
             </ul>
+        </th:block>
+    </section>
+
+    <!-- Where people fall out most, the main reason, one fix: from saved data, no AI (DropReport). -->
+    <section class="card-box" data-testid="biggest-drop">
+        <h2>Biggest drop</h2>
+        <p th:if="${drop == null}" class="muted">Not enough decisions yet to say where people drop: a step needs at least
+            3 people moved on or rejected.</p>
+        <th:block th:if="${drop != null}">
+            <p><b data-testid="drop-where" th:text="${drop.where()}">Screened → Round 1</b>:
+                only <b th:text="|${#numbers.formatDecimal(drop.rate() * 100, 1, 0)}%|">76%</b> move on
+                <span class="muted" th:text="|(${drop.decisions()} decisions${drop.measured() ? '' : ', too few for the forecast to use yet'})|">(17 decisions)</span></p>
+            <p><b>Why:</b> <span data-testid="drop-why" th:text="${drop.why()}">6 of 8 rejected here missed outbound prospecting.</span></p>
+            <p><b>Fix:</b> <span data-testid="drop-fix" th:text="${drop.fix()}">Make it a nice-to-have.</span></p>
+            <form th:if="${drop.fixKind().name() == 'RELAX'}" class="inline" method="post" action="/dashboard/relax">
+                <input type="hidden" name="goal" th:value="${f.goal().id()}">
+                <input type="hidden" name="criterion" th:value="${drop.criterion()}">
+                <button class="secondary" data-testid="drop-relax">Draft this change</button>
+            </form>
+            <a th:if="${drop.fixKind().name() == 'REINVITE'}" href="#agent">Ask the agent below</a>
+            <a th:if="${drop.fixKind().name() == 'MORE_APPLICANTS'}" th:href="@{/jobs/{id}(id=${f.goal().id()})}" target="_blank" rel="noopener">Open the job page to share</a>
         </th:block>
     </section>
 
@@ -122,7 +143,7 @@
         </ul>
     </section>
 
-    <h2>How many reached each stage</h2>
+    <h2 id="funnel-heading">How many reached each stage</h2>
     <p class="muted">Each bar counts everyone who got at least that far; the share that moves on is measured once a step
         has enough decisions, assumed until then.</p>
     <p th:if="${gapAlternatives != null}" class="funnel-gap" data-testid="funnel-gap" th:text="${gapAlternatives}">To reach 20

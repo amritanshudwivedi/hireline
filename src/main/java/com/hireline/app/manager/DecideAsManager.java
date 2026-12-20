@@ -31,10 +31,13 @@ public class DecideAsManager {
     private final QueueEmail queueEmail;
     private final String recruiterEmail;
     private final String publicBaseUrl;
+    private final Finalists finalists;
 
     public DecideAsManager(ManagerRepository manager, CandidateRepository candidates, GoalRepository goals,
-                           QueueEmail queueEmail, @Value("${hireline.recruiter-email}") String recruiterEmail,
+                           QueueEmail queueEmail, Finalists finalists,
+                           @Value("${hireline.recruiter-email}") String recruiterEmail,
                            @Value("${hireline.public-base-url}") String publicBaseUrl) {
+        this.finalists = finalists;
         this.manager = manager;
         this.candidates = candidates;
         this.goals = goals;
@@ -55,12 +58,20 @@ public class DecideAsManager {
             throw new InvalidInputException("Keep the reason under " + ManagerDecision.MAX_REASON + " characters.");
         }
         Candidate candidate = candidates.find(d.candidateId()).orElseThrow();
+        // Only finalists get a decision; a proposal made before that rule, or for someone no longer one, is stale.
+        // Someone who moved since says so first, as below.
+        if (!finalists.of(goalId).contains(candidate.id())) {
+            if (movedStale(goalId, decisionId)) {
+                throw movedSince(candidate);
+            }
+            manager.close(decisionId, ManagerDecision.Status.STALE);
+            throw new InvalidInputException(candidate.name() + " is not a finalist (now " + ManagerTools.stage(candidate.stage())
+                    + "): the manager decides only on people who finished their last round, so this proposal no longer applies.");
+        }
         if (!manager.confirm(decisionId, why)) {
             // Moved since the proposal (the manager decided on what they saw then), or decided meanwhile.
-            if (manager.markMovedStale(goalId) > 0 || manager.findDecision(decisionId).map(ManagerDecision::status)
-                    .orElse(null) == ManagerDecision.Status.STALE) {
-                throw new InvalidInputException(candidate.name() + " has moved since (now "
-                        + ManagerTools.stage(candidate.stage()) + "), so this proposal no longer applies.");
+            if (movedStale(goalId, decisionId)) {
+                throw movedSince(candidate);
             }
             throw new InvalidInputException("This proposal was already decided.");
         }
@@ -72,9 +83,23 @@ public class DecideAsManager {
                 "role", role,
                 "stage", ManagerTools.stage(candidate.stage()),
                 "reason", why,
-                "nextStep", shortlist ? "move them to the next step on their page, if you agree."
+                "nextStep", shortlist ? "move them to Offer on their page, if you agree."
                         : "reject them with a reason on their page, if you agree.",
                 "candidatePage", publicBaseUrl + "/candidates/" + candidate.id()), Duration.ZERO);
+    }
+
+    /**
+     * Marks the goal's proposals for people who moved as STALE, then says whether this one is: from its own status
+     * only, so another candidate's stale proposal never reads as this one's.
+     */
+    private boolean movedStale(long goalId, long decisionId) {
+        manager.markMovedStale(goalId);
+        return manager.findDecision(decisionId).map(ManagerDecision::status).orElse(null) == ManagerDecision.Status.STALE;
+    }
+
+    private static InvalidInputException movedSince(Candidate candidate) {
+        return new InvalidInputException(candidate.name() + " has moved since (now "
+                + ManagerTools.stage(candidate.stage()) + "), so this proposal no longer applies.");
     }
 
     public void dismiss(long goalId, long decisionId) {

@@ -16,6 +16,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.hireline.app.llm.LlmCallFailedException;
 import com.hireline.app.llm.StructuredLlmCall;
 import com.hireline.app.pipeline.BarRelaxation;
+import com.hireline.app.pipeline.DropReport;
 import com.hireline.app.pipeline.PipelineForecast;
 import com.hireline.core.agent.AgentCall;
 import com.hireline.core.agent.AgentRun;
@@ -36,22 +37,24 @@ import com.hireline.core.port.PromptLibrary;
 public class PipelineAgent {
 
     static final String PROMPT_NAME = "pipeline-agent";
-    static final String PROMPT_VERSION = "v1";
+    static final String PROMPT_VERSION = "v2";
 
     private static final Logger log = LoggerFactory.getLogger(PipelineAgent.class);
 
     private final AgentRepository agent;
     private final PipelineForecast pipeline;
     private final BarRelaxation barRelaxation;
+    private final DropReport drops;
     private final InterviewRepository interviews;
     private final CandidateRepository candidates;
     private final PromptLibrary prompts;
     private final StructuredLlmCall llm;
     private final ObjectMapper json;
 
-    public PipelineAgent(AgentRepository agent, PipelineForecast pipeline, BarRelaxation barRelaxation,
+    public PipelineAgent(AgentRepository agent, PipelineForecast pipeline, BarRelaxation barRelaxation, DropReport drops,
                          InterviewRepository interviews, CandidateRepository candidates, PromptLibrary prompts,
                          StructuredLlmCall llm, ObjectMapper json) {
+        this.drops = drops;
         this.agent = agent;
         this.pipeline = pipeline;
         this.barRelaxation = barRelaxation;
@@ -98,7 +101,7 @@ public class PipelineAgent {
     private void runSteps(long runId) {
         AgentRun started = agent.findRun(runId).orElseThrow();
         Prompt prompt = prompts.load(PROMPT_NAME, PROMPT_VERSION);
-        AgentTools tools = new AgentTools(runId, started.goalId(), pipeline, barRelaxation, interviews, candidates,
+        AgentTools tools = new AgentTools(runId, started.goalId(), pipeline, barRelaxation, drops, interviews, candidates,
                 agent, json, Instant.now());
         ArrayNode trace = json.createArrayNode();
         // A run's steps may be answered by different providers (the fallback): each step's entries say which, and

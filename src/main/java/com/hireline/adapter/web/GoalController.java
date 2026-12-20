@@ -30,6 +30,7 @@ import com.hireline.app.goal.RedraftRoleProfile;
 import com.hireline.app.goal.RetryDraft;
 import com.hireline.app.goal.ReviewRoleProfile;
 import com.hireline.app.goal.RoundPlans;
+import com.hireline.app.pipeline.ProfileImpact;
 import com.hireline.app.interview.InterviewSpecs;
 import com.hireline.core.candidate.AiFactsStatus;
 import com.hireline.core.candidate.Candidate;
@@ -78,12 +79,15 @@ class GoalController {
 
     private final ManagerLinks managerLinks;
 
+    private final ProfileImpact impact;
+
     GoalController(CreateGoal createGoal, ReviewRoleProfile review, RedraftRoleProfile redraft,
                    ManageApplications applications, RetryDraft retryDraft, GoalRepository goals,
                    RoleProfileRepository profiles, CandidateRepository candidates, RoundPlans roundPlans,
                    InterviewSpecs specs, Labels labels, InterviewRepository interviews,
                    BookingRepository bookings, RoundFeedbackRepository roundFeedback, AnswerIntake answerIntake,
-                   ManagerLinks managerLinks) {
+                   ManagerLinks managerLinks, ProfileImpact impact) {
+        this.impact = impact;
         this.managerLinks = managerLinks;
         this.answerIntake = answerIntake;
         this.bookings = bookings;
@@ -313,6 +317,11 @@ class GoalController {
         }
         model.addAttribute("today", LocalDate.now());
         model.addAttribute("managerLink", managerLinks.link(goal.id()));
+        // Who a profile change affects, from saved facts and scores (no AI): the open draft, or the latest version.
+        model.addAttribute("draftPreview", profile != null && !profile.isApproved()
+                ? impact.draftPreview(goal.id()).orElse(null) : null);
+        model.addAttribute("versionChange", profile != null && profile.isApproved()
+                ? impact.latestChange(goal.id()).orElse(null) : null);
         if (model.containsAttribute("countsByStage")) {
             model.addAttribute("next", next(goal, profile, form, model));
         }

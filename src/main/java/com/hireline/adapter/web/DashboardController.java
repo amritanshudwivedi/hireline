@@ -21,6 +21,7 @@ import com.hireline.app.goal.ReviewRoleProfile;
 import com.hireline.app.agent.AskAgent;
 import com.hireline.app.agent.DecideAgentAction;
 import com.hireline.app.pipeline.BarRelaxation;
+import com.hireline.app.pipeline.DropReport;
 import com.hireline.app.pipeline.BarRelaxation.Suggestion;
 import com.hireline.app.pipeline.HoursSaved;
 import com.hireline.app.pipeline.PipelineForecast;
@@ -53,9 +54,12 @@ public class DashboardController {
     private final AskAgent askAgent;
     private final DecideAgentAction decide;
 
+    private final DropReport drops;
+
     public DashboardController(GoalRepository goals, RoleProfileRepository profiles, PipelineForecast pipeline,
                                BarRelaxation barRelaxation, HoursSaved hoursSaved, ReviewRoleProfile review,
-                               AgentRepository agent, AskAgent askAgent, DecideAgentAction decide) {
+                               AgentRepository agent, AskAgent askAgent, DecideAgentAction decide, DropReport drops) {
+        this.drops = drops;
         this.agent = agent;
         this.askAgent = askAgent;
         this.decide = decide;
@@ -80,8 +84,10 @@ public class DashboardController {
         Optional<GoalForecast> forecast = goalId == null ? Optional.empty() : pipeline.forecast(goalId);
         List<Suggestion> suggestions = goalId == null ? List.of() : barRelaxation.suggest(goalId);
         model.addAttribute("f", forecast.orElse(null));
+        model.addAttribute("outlook", forecast.map(f -> outlook(f.forecast())).orElse(null));
         model.addAttribute("gapAlternatives", forecast.map(f -> gapAlternatives(f.forecast())).orElse(null));
         model.addAttribute("suggestions", suggestions);
+        model.addAttribute("drop", goalId == null ? null : drops.forGoal(goalId).orElse(null));
         model.addAttribute("hours", goalId == null ? null : hoursSaved.estimate(goalId));
         List<AgentAction> actions = goalId == null ? List.of() : agent.recentActions(goalId, 10);
         long waiting = actions.stream().filter(a -> a.status() == AgentAction.Status.PROPOSED).count();
@@ -97,6 +103,21 @@ public class DashboardController {
             model.addAttribute("daysLeft", ChronoUnit.DAYS.between(LocalDate.now(), deadline));
         });
         return "dashboard/view";
+    }
+
+    /**
+     * The dashboard's headline in whole people, with its parts spelled out, so "9.5 hires" next to "short by 11" cannot
+     * be misread: "5 hired, about 4–5 more expected from people already in the pipeline, so about 11 short of 20".
+     * A fractional expectation shows as the two whole numbers around it; the forecast's maths is unchanged.
+     */
+    static String outlook(Funnel.Forecast fc) {
+        double more = Math.max(0, fc.expectedHires() - fc.hired());
+        long low = (long) Math.floor(more + 1e-9);
+        long high = (long) Math.ceil(more - 1e-9);
+        String expected = low == high ? "about " + low : "about " + low + "–" + high;
+        String start = fc.hired() + " hired, " + expected + " more expected from people already in the pipeline";
+        return fc.isShort() ? start + ", so about " + fc.shortBy() + " short of " + fc.target()
+                : start + ", so on track for " + fc.target();
     }
 
     /**

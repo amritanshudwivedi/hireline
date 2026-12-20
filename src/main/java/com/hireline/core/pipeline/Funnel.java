@@ -190,7 +190,7 @@ public final class Funnel {
     }
 
     /** Round r of a plan with {@code own} rounds, on a plan with {@code rounds}: last stays last, others capped. */
-    static Stage map(Stage stage, int own, int rounds) {
+    public static Stage map(Stage stage, int own, int rounds) {
         if (stage == null || !stage.isRound()) {
             return stage;
         }

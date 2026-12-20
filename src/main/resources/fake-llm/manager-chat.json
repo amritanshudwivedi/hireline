@@ -3,7 +3,7 @@
     {
       "when": "\"history\":[]",
       "response": {
-        "calls": [ { "tool": "list_candidates", "stage": "all", "limit": 5 } ]
+        "calls": [ { "tool": "list_candidates", "stage": "finalists", "limit": 5 } ]
       }
     },
     {
@@ -11,7 +11,7 @@
       "response": {
         "calls": [
           { "tool": "propose_decision", "candidate": "C1", "decision": "shortlist", "reason": "" },
-          { "tool": "reply", "text": "You asked to shortlist: the top-ranked candidate is C1." }
+          { "tool": "reply", "text": "You asked to shortlist: the top-ranked finalist is C1." }
         ]
       }
     },
@@ -20,14 +20,14 @@
       "response": {
         "calls": [
           { "tool": "propose_decision", "candidate": "C1", "decision": "shortlist", "reason": "" },
-          { "tool": "reply", "text": "You asked to shortlist the top-ranked candidate: that is C1." }
+          { "tool": "reply", "text": "You asked to shortlist the top-ranked finalist: that is C1." }
         ]
       }
     },
     {
       "response": {
         "calls": [
-          { "tool": "reply", "text": "These are the top candidates you can decide on, best first. Ask me why one ranks above another, or tell me whom to shortlist or pass on." }
+          { "tool": "reply", "text": "These are the finalists you can decide on, best first. Ask me about anyone, or tell me which finalist to shortlist for an offer or pass on." }
         ]
       }
     }

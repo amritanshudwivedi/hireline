@@ -204,6 +204,50 @@
             <button class="secondary small" data-testid="discard-draft">Discard draft</button>
         </form>
     </div>
+    <!-- Before approval: who the draft would move across the bar, from saved facts (ProfileImpact, no AI). -->
+    <div th:if="${draftPreview != null}" class="card-box impact" data-testid="draft-impact" th:with="ch=${draftPreview.change()}">
+        <h3>What this draft changes</h3>
+        <p th:unless="${ch.relaxed().isEmpty()}" data-testid="impact-relaxed">
+            Making <q th:text="${#strings.listJoin(ch.relaxed(), ', ')}">Cold calling</q>
+            <span th:text="${ch.relaxed().size() == 1} ? 'a nice-to-have:' : 'nice-to-haves:'">a nice-to-have:</span>
+            <b th:text="${ch.gained().size() == 1} ? '1 more person meets the bar' : |${ch.gained().size()} more people meet the bar|">4 more people meet the bar</b>
+            <span class="muted">(all must-haves and a score of at least the bar, from their saved resume facts)</span></p>
+        <p th:unless="${ch.tightened().isEmpty()}">Making <q th:text="${#strings.listJoin(ch.tightened(), ', ')}">Hindi</q>
+            <span th:text="${ch.tightened().size() == 1} ? 'a must-have.' : 'must-haves.'">a must-have.</span></p>
+        <p th:unless="${ch.changesAnything()}" class="muted">Nobody's place against the bar changes.</p>
+        <th:block th:if="${!ch.gained().isEmpty()}">
+            <p>Would now meet the bar:</p>
+            <ul><li th:each="id : ${ch.gained()}" th:with="c=${draftPreview.people().get(id)}" data-testid="impact-gained">
+                <a th:href="@{/candidates/{id}(id=${id})}" th:text="${c.name()}">Asha Verma</a>
+                <span class="muted" th:text="${@labels.stage(c.stage(), stagePlan)}">Applied</span>
+                <span th:if="${c.stage().name() == 'REJECTED'}" class="muted">(rejected: stays rejected unless you undo it)</span></li></ul>
+        </th:block>
+        <th:block th:if="${!ch.lost().isEmpty()}">
+            <p>Would no longer meet the bar:</p>
+            <ul><li th:each="id : ${ch.lost()}" th:with="c=${draftPreview.people().get(id)}" data-testid="impact-lost">
+                <a th:href="@{/candidates/{id}(id=${id})}" th:text="${c.name()}">Rahul Mehta</a>
+                <span class="muted" th:text="${@labels.stage(c.stage(), stagePlan)}">Applied</span></li></ul>
+        </th:block>
+        <p th:unless="${ch.notPreviewed().isEmpty()}" class="muted"
+           th:text="|Not in this preview: ${#strings.listJoin(ch.notPreviewed(), ', ')} (new; the AI reads it from each resume after you approve).|">Not in this preview: …</p>
+    </div>
+
+    <!-- After approval: who now meets every must-have, against the version before (ProfileImpact, no AI). -->
+    <details th:if="${versionChange != null}" class="audit" data-testid="version-change" th:with="vc=${versionChange}">
+        <summary th:text="|What changed in v${vc.version()}: ${vc.nowMeetAll().size()} now meet every must-have|">What changed in v2</summary>
+        <p class="muted" th:if="${vc.rescoring() > 0}" th:text="|Re-scoring ${vc.rescoring()} resume(s) against v${vc.version()}; this list fills in as it goes.|">Re-scoring…</p>
+        <table th:unless="${vc.nowMeetAll().isEmpty()}">
+            <tr><th>Candidate</th><th>Stage</th><th th:text="|Rank in v${vc.previous()}|">Rank in v1</th><th th:text="|Rank in v${vc.version()}|">Rank in v2</th></tr>
+            <tr th:each="m : ${vc.nowMeetAll()}" data-testid="version-change-row">
+                <td><a th:href="@{/candidates/{id}(id=${m.candidate().id()})}" th:text="${m.candidate().name()}">Asha</a></td>
+                <td th:text="${@labels.stage(m.candidate().stage(), stagePlan)}">Applied</td>
+                <td th:text="${m.oldRank()}">12</td>
+                <td th:text="${m.newRank()}">4</td>
+            </tr>
+        </table>
+        <p class="muted">Rejected people stay rejected unless you undo the reject on their page.</p>
+    </details>
+
     <!-- Approved: read-only, one click away. Changing it means a new version. -->
     <details th:if="${profile.isApproved()}" class="audit">
         <summary>Criteria, interview rounds and the AI interview
