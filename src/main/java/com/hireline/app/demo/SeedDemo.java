@@ -57,6 +57,7 @@ import com.hireline.core.port.DemoDatabase;
 import com.hireline.core.port.GoalRepository;
 import com.hireline.core.port.InterviewRepository;
 import com.hireline.core.port.InterviewerRepository;
+import com.hireline.core.port.ManagerRepository;
 import com.hireline.core.port.ResumeFactRepository;
 import com.hireline.core.port.ResumeScoreRepository;
 import com.hireline.core.port.RoleProfileRepository;
@@ -113,12 +114,16 @@ public class SeedDemo {
     private final SlotSource slots;
     private final RoundFeedbackRepository roundFeedback;
 
+    private final ManagerRepository manager;
+
     public SeedDemo(DemoDatabase db, GoalRepository goals, RoleProfileRepository profiles,
                     CandidateRepository candidates, ResumeFactRepository facts, ResumeScoreRepository scores,
                     InterviewRepository interviews, StageEventRepository events, InterviewerRepository interviewers,
                     InterviewSpecs specs, RoundPlans roundPlans, InterviewSettings interviewSettings,
                     TransactionTemplate tx, BookingRepository bookings, SlotSource slots,
-                    RoundFeedbackRepository roundFeedback, CompanyContext company, CandidateQuestionRepository questions) {
+                    RoundFeedbackRepository roundFeedback, CompanyContext company, CandidateQuestionRepository questions,
+                    ManagerRepository manager) {
+        this.manager = manager;
         this.company = company;
         this.questions = questions;
         this.roundFeedback = roundFeedback;
@@ -142,7 +147,7 @@ public class SeedDemo {
     /** Which candidate to open for each talking point of the demo. */
     public record Guide(long goalId, long lowScoringCommunicator, long advancedOnBorderline, List<Long> expiredInvites,
                         long hired, List<Long> bookedInterviews, long openBookingLink, long interviewerFeedback,
-                        String interviewerPage, String askPage) {
+                        String interviewerPage, String askPage, String managerPage) {
 
         public List<String> lines() {
             return List.of(
@@ -161,7 +166,9 @@ public class SeedDemo {
                     "Interviewer's verdict, notes and the AI summary of their transcript: /candidates/"
                             + interviewerFeedback + " (the interviewer's own page: " + interviewerPage + ")",
                     "Asked two questions on their Q&A page (one answered from the team document, one passed to you): /candidates/"
-                            + openBookingLink + " (their page: " + askPage + ")");
+                            + openBookingLink + " (their page: " + askPage + ")",
+                    "The hiring manager's chat (ask \"who are the top candidates?\", then \"shortlist <name>, <reason>\"): "
+                            + managerPage);
         }
     }
 
@@ -209,7 +216,8 @@ public class SeedDemo {
                 interviewerFeedback(idOf(ids, r -> r.name().equals(DemoData.INTERVIEWER_FEEDBACK))),
                 "/interviewer/" + interviewerOf(idOf(ids, r -> r.name().equals(DemoData.INTERVIEWER_FEEDBACK))).accessToken()
                         + "?c=" + idOf(ids, r -> r.name().equals(DemoData.INTERVIEWER_FEEDBACK)),
-                questionsAsked(idOf(ids, r -> r.name().equals(DemoData.OPEN_BOOKING_LINK))));
+                questionsAsked(idOf(ids, r -> r.name().equals(DemoData.OPEN_BOOKING_LINK))),
+                "/manager/" + manager.token(goalId));
     }
 
     /**

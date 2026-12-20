@@ -49,6 +49,11 @@
     <ul class="problems" th:unless="${stageProblems.isEmpty()}" data-testid="stage-problems">
         <li th:each="p : ${stageProblems}" th:text="${p}">problem</li>
     </ul>
+    <p th:if="${managerDecision != null}" data-testid="manager-decision">
+        Hiring manager: <b th:text="${managerDecision.decision().name() == 'SHORTLIST'} ? 'Shortlisted' : 'Passed'">Shortlisted</b>
+        <span th:text="|“${managerDecision.reason()}”|">“reason”</span>
+        <span class="muted" th:text="|${@labels.time(managerDecision.decidedAt())}, from their chat|">date</span>
+    </p>
     <p th:if="${stages.recommendation() != null}" data-testid="recommendation">
         AI interview recommendation (by the rule): <b th:text="${stages.recommendation()}">ADVANCE</b>
     </p>

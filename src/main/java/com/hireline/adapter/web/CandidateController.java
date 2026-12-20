@@ -24,6 +24,8 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 import com.hireline.app.InvalidInputException;
 import com.hireline.app.candidate.DraftRejectionFeedback;
+import com.hireline.app.manager.ManagerLinks;
+import com.hireline.core.manager.ManagerDecision;
 import com.hireline.app.candidate.MoveStage;
 import com.hireline.app.candidate.RetryScreening;
 import com.hireline.app.candidate.SaveRoundFeedback;
@@ -85,6 +87,8 @@ class CandidateController {
     private final QaLinks qaLinks;
     private final DraftRejectionFeedback draftFeedback;
 
+    private final ManagerLinks managerLinks;
+
     CandidateController(UploadResumes uploadResumes, GoalRepository goals, CandidateRepository candidates,
                         ResumeFactRepository facts, ResumeScoreRepository scores, RoleProfileRepository profiles,
                         EmailOutbox emails, RetryEmail retryEmail, RetryScreening retryScreening,
@@ -93,7 +97,8 @@ class CandidateController {
                         Labels labels, SaveRoundFeedback saveFeedback, RoundFeedbackRepository roundFeedback,
                         InterviewerRepository interviewers, CancelEmail cancelEmail, SuggestInterviewer suggest,
                         InterviewerLinks interviewerLinks, AskAboutTheJob qa, QaLinks qaLinks,
-                        DraftRejectionFeedback draftFeedback) {
+                        DraftRejectionFeedback draftFeedback, ManagerLinks managerLinks) {
+        this.managerLinks = managerLinks;
         this.draftFeedback = draftFeedback;
         this.qa = qa;
         this.qaLinks = qaLinks;
@@ -377,6 +382,13 @@ class CandidateController {
                 : candidate.name() + " asked " + waiting + " things the AI could not answer: type your replies under "
                         + "Questions below (we email them)."));
         model.addAttribute("timeline", CandidatePage.timeline(candidate.stage(), plan, stages.history(), labels));
+        // The hiring manager's decision from their chat: recorded, not a move. The recruiter acts on it.
+        managerLinks.pending(candidate).ifPresent(d -> {
+            model.addAttribute("managerDecision", d);
+            model.addAttribute("next", model.getAttribute("next") + " The hiring manager " + d.decision().verb() + " "
+                    + candidate.name() + (d.decision() == ManagerDecision.Kind.SHORTLIST
+                    ? ": move them on below if you agree." : ": reject them below if you agree."));
+        });
         return "candidates/view";
     }
 

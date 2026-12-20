@@ -9,6 +9,7 @@ import org.springframework.stereotype.Service;
 import com.hireline.core.candidate.Candidate;
 import com.hireline.core.port.CandidateRepository;
 import com.hireline.core.port.FileStore;
+import com.hireline.core.port.ManagerRepository;
 
 /**
  * The "delete my data" link in every email (design rule 11). Erasure means erasure: the candidate row
@@ -22,8 +23,10 @@ public class DeleteMyData {
 
     private final CandidateRepository candidates;
     private final FileStore fileStore;
+    private final ManagerRepository manager;
 
-    public DeleteMyData(CandidateRepository candidates, FileStore fileStore) {
+    public DeleteMyData(CandidateRepository candidates, FileStore fileStore, ManagerRepository manager) {
+        this.manager = manager;
         this.candidates = candidates;
         this.fileStore = fileStore;
     }
@@ -39,6 +42,9 @@ public class DeleteMyData {
             return false;
         }
         candidates.delete(candidate.get().id());
+        // Then the hiring manager's chat turns that showed or named them (decisions went with the row). After the
+        // delete, so an answer finishing meanwhile finds the row gone and forgets them itself.
+        manager.forget(candidate.get().id(), candidate.get().goalId(), candidate.get().name());
         fileStore.delete(candidate.get().resumeFile());
         log.info("Candidate {} deleted their data", candidate.get().id());
         return true;

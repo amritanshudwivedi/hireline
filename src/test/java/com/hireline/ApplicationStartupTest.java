@@ -39,7 +39,8 @@ class ApplicationStartupTest {
                 "hiring_goal", "role_profile", "candidate", "resume_fact",
                 "resume_score", "interview", "stage_event",
                 "llm_cache", "email_message", "interviewer", "interview_booking", "agent_run", "agent_action", "round_feedback",
-                "booking_change", "company_doc", "candidate_question", "llm_usage", "rejection_feedback_draft");
+                "booking_change", "company_doc", "candidate_question", "llm_usage", "rejection_feedback_draft",
+                "manager_turn", "manager_decision");
     }
 
     @Test

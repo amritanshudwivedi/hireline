@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="utf-8">
+    <title>Your candidates</title>
+    <link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<h1 th:text="|Your candidates: ${goal.role()}|">Your candidates: SDR</h1>
+<p class="muted">Ask about the candidates for your role, in your own words: "who is ready for my round?", "why is
+    Priya ranked above Rahul?", "shortlist Priya, strong discovery calls". The assistant answers from HireLine's data
+    and proposes; nothing happens until you confirm, with your reason. The recruiter then takes it from there.
+    This page is private: do not share its link.</p>
+
+<section data-testid="manager-chat">
+    <p class="muted" th:if="${turns.isEmpty()}">No messages yet. Try "Who are the top candidates?"</p>
+    <div th:each="t : ${turns}">
+        <div class="turn candidate" data-testid="manager-message"><b>You</b><div th:text="${t.message()}">Who is top?</div></div>
+        <div class="turn buyer" th:if="${t.status().name() == 'DONE'}" data-testid="assistant-answer">
+            <b>Assistant</b> <span class="muted">(AI)</span><div th:text="${t.answer()}">Answer</div></div>
+        <div class="turn buyer muted" th:if="${t.status().name() == 'FAILED'}" data-testid="assistant-failed">
+            <b>Assistant</b><div th:text="${t.error()}">Please ask again.</div></div>
+        <p class="muted" th:if="${t.status().name() == 'ANSWERING'}" data-testid="assistant-answering">The assistant is looking…</p>
+    </div>
+
+    <form method="post" th:action="@{/manager/{t}/message(t=${token})}" id="manager-form">
+        <ul class="problems" th:if="${problem}"><li th:text="${problem}" data-testid="message-problem">problem</li></ul>
+        <textarea name="message" rows="2" th:attr="maxlength=${maxMessage}" data-testid="manager-input"
+                  th:disabled="${answering}" autofocus th:text="${draft}"></textarea>
+        <p><button class="primary" data-testid="send-message" th:disabled="${answering}">Send</button>
+            <span class="muted">Enter to send, Shift+Enter for a new line.</span></p>
+        <script>
+            const managerForm = document.getElementById('manager-form');
+            const managerBox = managerForm.querySelector('textarea');
+            managerBox.addEventListener('keydown', event => {
+                if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
+                    event.preventDefault();
+                    if (managerBox.value.trim()) {
+                        managerForm.requestSubmit();
+                    }
+                }
+            });
+        </script>
+    </form>
+</section>
+
+<ul class="problems" th:if="${decisionGone}"><li th:text="${decisionProblem}" data-testid="decision-problem">problem</li></ul>
+
+<section th:unless="${proposed.isEmpty()}" data-testid="proposals">
+    <h2>Waiting for you</h2>
+    <p class="muted">The assistant proposed these from your messages. Confirm with your reason (the recruiter sees it),
+        or dismiss.</p>
+    <form th:each="r : ${proposed}" method="post" class="stage-move" data-testid="proposal"
+          th:action="@{/manager/{t}/decisions/{id}(t=${token},id=${r.decision().id()})}">
+        <p><b th:text="|${r.decision().decision().name() == 'SHORTLIST' ? 'Shortlist' : 'Pass on'} ${r.candidate().name()}|">Shortlist Priya</b></p>
+        <ul class="problems" th:if="${decisionProblem != null and decisionId == r.decision().id()}">
+            <li th:text="${decisionProblem}" data-testid="decision-problem">problem</li></ul>
+        <label>Your reason
+            <textarea name="reason" rows="2" maxlength="500" data-testid="decision-reason"
+                      th:text="${decisionId == r.decision().id() ? decisionReason : r.decision().reason()}"></textarea></label>
+        <p><button class="primary" name="action" value="confirm" data-testid="confirm-decision">Confirm</button>
+            <button class="secondary" name="action" value="dismiss" data-testid="dismiss-decision">Dismiss</button></p>
+    </form>
+</section>
+
+<section th:unless="${decided.isEmpty()}" data-testid="decisions">
+    <h2>Your decisions</h2>
+    <table>
+        <tr><th>Candidate</th><th>Decision</th><th>Your reason</th><th>When</th></tr>
+        <tr th:each="r : ${decided}" data-testid="decision-row">
+            <td th:text="${r.candidate().name()}">Priya</td>
+            <td th:text="${r.decision().decision().name() == 'SHORTLIST'} ? 'Shortlisted' : 'Passed'">Shortlisted</td>
+            <td th:text="${r.decision().reason()}">reason</td>
+            <td th:text="${@labels.time(r.decision().decidedAt())}">date</td>
+        </tr>
+    </table>
+    <p class="muted">The recruiter has been emailed each one, and moves or rejects the candidate.</p>
+</section>
+<!-- While the assistant answers, reload every 2 s, but never over a reason being typed under "Waiting for you". -->
+<script th:if="${answering}">
+    setInterval(() => {
+        const typing = [...document.querySelectorAll('[data-testid=decision-reason]')]
+            .some(box => box === document.activeElement || box.value !== box.defaultValue);
+        if (!typing) {
+            location.reload();
+        }
+    }, 2000);
+</script>
+</body>
+</html>

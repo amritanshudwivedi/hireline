@@ -22,6 +22,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.server.ResponseStatusException;
 
 import com.hireline.app.InvalidInputException;
+import com.hireline.app.manager.ManagerLinks;
 import com.hireline.app.goal.AnswerIntake;
 import com.hireline.app.goal.CreateGoal;
 import com.hireline.app.goal.ManageApplications;
@@ -75,11 +76,15 @@ class GoalController {
     private final BookingRepository bookings;
     private final RoundFeedbackRepository roundFeedback;
 
+    private final ManagerLinks managerLinks;
+
     GoalController(CreateGoal createGoal, ReviewRoleProfile review, RedraftRoleProfile redraft,
                    ManageApplications applications, RetryDraft retryDraft, GoalRepository goals,
                    RoleProfileRepository profiles, CandidateRepository candidates, RoundPlans roundPlans,
                    InterviewSpecs specs, Labels labels, InterviewRepository interviews,
-                   BookingRepository bookings, RoundFeedbackRepository roundFeedback, AnswerIntake answerIntake) {
+                   BookingRepository bookings, RoundFeedbackRepository roundFeedback, AnswerIntake answerIntake,
+                   ManagerLinks managerLinks) {
+        this.managerLinks = managerLinks;
         this.answerIntake = answerIntake;
         this.bookings = bookings;
         this.roundFeedback = roundFeedback;
@@ -292,6 +297,7 @@ class GoalController {
             model.addAttribute("assumptionLines", startingLines(goal));
         }
         model.addAttribute("today", LocalDate.now());
+        model.addAttribute("managerLink", managerLinks.link(goal.id()));
         if (model.containsAttribute("countsByStage")) {
             model.addAttribute("next", next(goal, profile, form, model));
         }

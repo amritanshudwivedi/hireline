@@ -1,0 +1,12 @@
+Subject: The hiring manager {{decision}} {{candidateName}} ({{role}})
+
+The hiring manager {{decision}} {{candidateName}} for {{role}} ({{stage}}).
+
+Their reason: "{{reason}}"
+
+Next step is yours: {{nextStep}}
+{{candidatePage}}
+
+This email is internal: do not forward it to the candidate.
+
+HireLine

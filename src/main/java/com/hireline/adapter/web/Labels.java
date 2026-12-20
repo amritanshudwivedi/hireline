@@ -78,6 +78,7 @@ public class Labels {
             case INTERVIEWER_BOOKING -> "To the interviewer: booked";
             case RECRUITER_QUESTION -> "To the recruiter: a question for you";
             case RECRUITER_REPLY -> "Your reply to their question";
+            case MANAGER_DECISION -> "To the recruiter: the hiring manager decided";
         };
     }
 

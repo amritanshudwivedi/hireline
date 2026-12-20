@@ -58,6 +58,16 @@
     </script>
 </details>
 
+<!-- The hiring manager's own page: a chat about the candidates, where they shortlist or pass (they confirm each). -->
+<details th:if="${approvedProfile != null}" class="audit" data-testid="manager-link-box">
+    <summary>Hiring manager's link <span class="muted">their chat about the candidates; their decisions are emailed to you</span></summary>
+    <p>Send this private link to the hiring manager:
+        <a th:href="${managerLink}" target="_blank" data-testid="manager-link" th:text="${managerLink}">/manager/…</a>
+        <input type="hidden" th:value="${managerLink}">
+        <button type="button" class="secondary small" onclick="copyLink(this)">Copy link</button></p>
+    <script th:src="@{/copy.js}" src="/copy.js"></script>
+</details>
+
 <!-- AI intake chat: the AI asks one question at a time, each built on the answers so far; then it drafts. -->
 <section th:if="${goal.aiDraftStatus().name() == 'ASKING' or goal.aiDraftStatus().name() == 'QUESTIONS'
                  or (goal.aiDraftStatus().name() == 'DRAFTING' and goal.intake() != null and profile == null)}"
