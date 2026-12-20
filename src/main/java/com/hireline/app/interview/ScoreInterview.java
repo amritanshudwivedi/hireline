@@ -139,12 +139,15 @@ public class ScoreInterview {
         return text.toString();
     }
 
+    /** One transcript line, in a fixed field order (as BuyerTurn.Line): the same transcript always reads the same. */
+    record Line(int turn, String speaker, String text) {
+    }
+
     /** {"transcript":[{"turn":1,"speaker":"buyer","text":…},…]}: candidate text stays a JSON string. */
     String input(List<TranscriptTurn> transcript) {
         Map<String, Object> input = new LinkedHashMap<>();
         input.put("transcript", IntStream.range(0, transcript.size())
-                .mapToObj(i -> Map.of("turn", i + 1, "speaker", transcript.get(i).speaker().name().toLowerCase(),
-                        "text", transcript.get(i).text()))
+                .mapToObj(i -> new Line(i + 1, transcript.get(i).speaker().name().toLowerCase(), transcript.get(i).text()))
                 .toList());
         try {
             return json.writeValueAsString(input);
