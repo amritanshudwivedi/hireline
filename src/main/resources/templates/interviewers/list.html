@@ -9,18 +9,18 @@
 <nav th:replace="~{fragments/layout :: sidebar('interviewers')}"></nav>
 <main>
 <h1>Interviewers</h1>
-<p class="next">Each interviewer has a private link to their own page, where they see the candidates in their rounds and
-    send their verdict. They get it by email when a candidate books a time with them; copy it here to send it yourself.</p>
+<p class="next">Next: pick someone under Schedule to see their interviews, or copy their link to send it yourself.</p>
+<p class="muted">Each interviewer has a private page where they see the candidates in their rounds and send their
+    verdict. They get the link by email when a candidate books a time with them.</p>
 <table>
-    <tr><th>Name</th><th>Role</th><th>Department · team</th><th>Email</th><th>Next 7 days</th><th>Their page</th></tr>
+    <tr><th>Interviewer</th><th>Email</th><th>Next 7 days</th><th>Their page</th></tr>
     <tr th:each="row : ${rows}" th:with="i=${row.interviewer()}" th:classappend="${!i.active()} ? 'muted'" data-testid="interviewer-row">
-        <td th:text="${i.name()}">Kavya Menon</td>
-        <td th:text="${i.role()}">Sales manager</td>
-        <td th:text="|${i.department() ?: '-'} · ${i.team() ?: '-'}|">Sales · SMB sales</td>
+        <td><b th:text="${i.name()}">Kavya Menon</b>
+            <div class="muted" th:text="|${i.role()} · ${i.department() ?: '-'} · ${i.team() ?: '-'}|">Sales manager · Sales · SMB sales</div></td>
         <td th:text="${i.email() ?: '-'}">kavya.menon@example.com</td>
         <td th:text="${i.active()} ? |${row.upcoming()} booked| : 'inactive'">2 booked</td>
-        <td><input readonly size="30" th:value="${row.link()}" data-testid="interviewer-page-link">
-            <button type="button" class="secondary"
+        <td><input type="hidden" th:value="${row.link()}" data-testid="interviewer-page-link">
+            <button type="button" class="secondary small"
                     onclick="navigator.clipboard.writeText(this.previousElementSibling.value).then(() => this.textContent = 'Copied')">Copy link</button>
             <a th:href="${row.link()}" target="_blank">Open</a></td>
     </tr>

@@ -541,6 +541,9 @@ Candidate communication (added; built in this order, one step at a time):
    before the resume maths. No new features. Left out on purpose: the "needs my action" filter (the "Next:" lines
    cover it), starting an interview cancelling its unsent invite (a rule change, its own PR), and the
    candidate-facing pages (already lean).
+   Second pass (20 Dec, docs/ui-declutter-plan.md): one look in app.css (canvas, cards, chips); on the candidate page a
+   Decide card, a round card (status chip, booking, interviewer, feedback), copy buttons instead of raw links, the
+   recruiter's own feedback box and optional notes folded, and Records (History, Emails, resume) at the bottom.
 
 P1 (only if 1 to 6 are done): budget-aware resume unlocking; AI notes from a pasted interview transcript (done in step 10, on the interviewer's page);
 a "Why did the AI decide this?" page per candidate (each AI step with its evidence quotes, prompt_version,

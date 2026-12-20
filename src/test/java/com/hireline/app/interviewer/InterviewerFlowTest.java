@@ -159,7 +159,7 @@ class InterviewerFlowTest {
         String page = http.getForObject("/candidates/" + id, String.class);
         // The fake plan's round 2 is run by a sales manager: a sales manager is suggested, with why and their week.
         assertThat(page).contains("data-testid=\"interviewer-suggestion\"").contains("Sales manager, matches the round")
-                .contains("in the next 7 days").contains(" this week · ");
+                .contains("in the next 7 days").contains(" this week<");
     }
 
     private long inRoundTwo(String email, String interviewerName) {

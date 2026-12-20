@@ -58,6 +58,7 @@ class BookingE2ETest extends E2eSupport {
             assertThat(page.getByTestId("round-status")).containsText("interview booked for");
         });
         step("the recruiter saves the interviewer's feedback without moving the candidate", () -> {
+            page.getByTestId("open-feedback").click(); // the recruiter's own box is a fallback, folded away
             page.getByTestId("feedback-text").fill("Clear discovery questions; rushed the pricing objection.");
             page.getByTestId("save-feedback").click();
             assertThat(page.getByTestId("round-status")).hasAttribute("data-status", "FEEDBACK_IN");

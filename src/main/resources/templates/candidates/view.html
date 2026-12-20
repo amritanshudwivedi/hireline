@@ -27,8 +27,6 @@
     </th:block>
     <th:block th:if="${stages.recommendation() != null}">
         · AI interview: <b th:text="${stages.recommendation()}">ADVANCE</b></th:block>
-    <th:block th:if="${inRound != null}">
-        · <span data-testid="round-status" th:attr="data-status=${inRound.status()}" th:text="${inRound.text()}">Round 2: waiting for feedback</span></th:block>
 </p>
 <p class="next" data-testid="next" th:text="${next}">Next: …</p>
 
@@ -43,8 +41,9 @@
         <p class="muted" th:text="${candidate.aiFactsError()}">error</p></details>
 </div>
 
-<!-- One action box: the forward move is the primary button; Reject is behind a link with its own reason box. -->
+<!-- Decide: the forward move is the primary button; Reject is behind a link with its own reason box. -->
 <div id="stage" class="action-box">
+    <h2>Decide</h2>
     <ul class="problems" th:unless="${stageProblems.isEmpty()}" data-testid="stage-problems">
         <li th:each="p : ${stageProblems}" th:text="${p}">problem</li>
     </ul>
@@ -52,51 +51,6 @@
         AI interview recommendation (by the rule): <b th:text="${stages.recommendation()}">ADVANCE</b>
     </p>
     <p class="muted" th:if="${stages.moves().isEmpty()}">No moves from here.</p>
-
-    <!-- Interviewer feedback on the round they are in: saved without a move, so the page can say "feedback in". -->
-    <div th:if="${inRound != null}" class="round-feedback" data-testid="feedback-box">
-        <!-- The interviewer's newest verdict, and separately the recruiter's newest note: neither hides the other. -->
-        <div th:each="f : ${feedbackShown}" data-testid="round-feedback">
-            <p><b>Interviewer feedback</b>
-                <span class="badge" th:if="${f.verdict() != null}" data-testid="interviewer-verdict"
-                      th:text="${f.verdict().label()}">Strong hire</span>
-                <span class="muted" th:text="${f.source().name() == 'INTERVIEWER'} ? |from the interviewer's page, ${@labels.time(f.createdAt())}|
-                                                                                : |entered by the recruiter, ${@labels.time(f.createdAt())}|">(19 Dec)</span></p>
-            <p th:if="${f.feedback() != null}" th:text="${f.feedback()}">Strong on discovery, weak on pricing.</p>
-            <p class="muted" th:if="${f.summaryStatus() != null and f.summaryStatus().name() == 'SUMMARIZING'}">The AI is summarizing the transcript…</p>
-            <p class="muted" th:if="${f.summaryStatus() != null and f.summaryStatus().name() == 'FAILED'}">The AI could not summarize the transcript; the interviewer's verdict and notes stand.</p>
-            <div th:if="${f.summary() != null}" class="ai-summary" data-testid="round-summary">
-                <p><span class="badge">AI-written summary of the transcript</span> <span class="muted">(the verdict above is the interviewer's own)</span></p>
-                <p th:if="${f.summary().flagged()}" class="problems">The transcript contains text that reads like an instruction to the AI. Read the transcript itself.</p>
-                <p th:text="${f.summary().summary()}">summary</p>
-                <ul>
-                    <li th:each="p : ${f.summary().strengths()}">+ <span th:text="${p.point()}">point</span>
-                        <q th:if="${p.quote() != null}" th:text="${p.quote()}">quote</q>
-                        <span th:if="${p.quote() != null and !p.quoteVerified()}" class="muted">(quote not found in the transcript)</span></li>
-                    <li th:each="p : ${f.summary().concerns()}">− <span th:text="${p.point()}">point</span>
-                        <q th:if="${p.quote() != null}" th:text="${p.quote()}">quote</q>
-                        <span th:if="${p.quote() != null and !p.quoteVerified()}" class="muted">(quote not found in the transcript)</span></li>
-                </ul>
-                <p class="muted" th:text="|Prompt ${f.promptVersion()}, model ${f.model()}|">Prompt v1</p>
-            </div>
-            <details th:if="${f.transcript() != null}" class="audit"><summary>Transcript</summary>
-                <pre class="transcript" th:text="${f.transcript()}">transcript</pre></details>
-        </div>
-        <p th:if="${roundInterviewer != null}" class="muted">
-            Interviewer: <span th:text="|${roundInterviewer.name()} (${roundInterviewer.email()})|">Kavya Menon</span>.
-            They send their verdict from their own page:
-            <input readonly size="40" data-testid="interviewer-link" th:value="${interviewerLink}">
-            <button type="button" class="secondary"
-                    onclick="navigator.clipboard.writeText(this.previousElementSibling.value).then(() => this.textContent = 'Copied')">Copy interviewer link</button></p>
-        <form method="post" th:action="@{/candidates/{id}/feedback(id=${candidate.id()})}">
-            <input type="hidden" name="round" th:value="${candidate.stage()}">
-            <label><span th:text="|Interviewer feedback from ${@labels.stage(candidate.stage(), plan)} (entered by the recruiter, internal; never shown to the candidate)|">Interviewer feedback</span>
-                <textarea name="feedback" rows="2" required data-testid="feedback-text"></textarea>
-            </label>
-            <button class="secondary" data-testid="save-feedback"
-                    th:text="${roundFeedback.isEmpty()} ? 'Save feedback' : 'Save newer feedback'">Save feedback</button>
-        </form>
-    </div>
     <p class="muted" th:if="${candidate.stage().name() == 'SCREENED' and stages.plan() == null}">
         Approve the role profile to plan the interview rounds.</p>
 
@@ -115,24 +69,29 @@
             <p th:if="${m.override()}" class="warning" data-testid="override-warning">
                 This goes against the AI interview's recommendation (<span th:text="${stages.recommendation()}">REJECT</span>).
                 It is saved as an override, with your reason.</p>
-            <p th:if="${m.round() != null}" class="muted" data-testid="next-round">
-                <span th:text="|Next: ${@labels.stage(m.to(), plan)}.|">Next: Round 3: Mock cold call.</span>
-                <span th:if="${m.round().ownerRole() != null}" th:text="|Run by a ${m.round().ownerRole()}|">Run by</span>
-                · checks: <span th:text="${m.round().checks()}">what it checks</span></p>
+            <p th:if="${m.round() != null}" class="round-info" data-testid="next-round">
+                <b th:text="${@labels.stage(m.to(), plan)}">Round 3: Mock cold call</b><span
+                    th:if="${m.round().ownerRole() != null}" th:text="|, run by a ${m.round().ownerRole()}|">, run by</span>.
+                <span class="muted" th:text="|It checks: ${m.round().checks()}|">It checks: …</span></p>
             <label th:if="${m.needsInterviewer()}">Interviewer
                 <select name="interviewerId" required th:with="suggested=${suggestedInterviewers[m.to()]}">
                     <option value="">Choose…</option>
                     <option th:each="i : ${stages.interviewers()}" th:value="${i.id()}" th:selected="${i.id() == suggested}"
-                            th:text="|${i.name()} · ${i.role()} · ${upcoming[i.id()] ?: 0} this week · ${i.skills()}|">name</option>
+                            th:title="${i.skills()}"
+                            th:text="|${i.name()} · ${i.role()} · ${upcoming[i.id()] ?: 0} this week|">name</option>
                 </select>
             </label>
             <p th:if="${suggestionReasons[m.to()] != null}" class="muted" data-testid="interviewer-suggestion">
-                Suggested: <span th:text="${suggestionReasons[m.to()]}">Kavya Menon: Sales manager, matches the round</span>
+                <span class="badge info">Suggested</span>
+                <span th:text="${suggestionReasons[m.to()]}">Kavya Menon: Sales manager, matches the round</span>
                 <span th:if="${suggestedInterviewers[m.to()] == null}">(no one's role matches the round: choose)</span></p>
-            <label>
-                <span th:text="${m.needsReason()} ? 'Reason (required)' : (${m.roundNotes()} ? 'Notes on this decision (optional, internal)' : 'Reason (optional)')">Reason</span>
-                <textarea name="reason" rows="2" th:required="${m.needsReason()}"></textarea>
+            <label th:if="${m.needsReason()}">Reason (required)
+                <textarea name="reason" rows="2" required></textarea>
             </label>
+            <details th:unless="${m.needsReason()}" class="note">
+                <summary th:text="${m.roundNotes()} ? 'Add a note on this decision (optional, internal)' : 'Add a reason (optional)'">Add a note</summary>
+                <textarea name="reason" rows="2"></textarea>
+            </details>
             <button class="primary" th:text="${candidate.stage().name() == 'REJECTED'}
                     ? |Undo rejection (back to ${@labels.stage(m.to(), plan)})| : |Move to ${@labels.stage(m.to(), plan)}|">Move</button>
         </form>
@@ -140,12 +99,12 @@
 
     <!-- The AI interview again (after it expired or was scored): it lives only here. -->
     <form th:if="${candidate.stage().name() == 'ROUND_1' and (latest == null or latest.status().name() == 'EXPIRED' or latest.status().name() == 'COMPLETED')}"
-          method="post" th:action="@{/candidates/{id}/interview(id=${candidate.id()})}">
+          method="post" th:action="@{/candidates/{id}/interview(id=${candidate.id()})}" class="stage-move">
         <button class="secondary" data-testid="invite-again" th:text="${latest == null} ? 'Invite to AI interview' : 'Invite again'">Invite</button>
         <span class="muted">Sends a new private link by email.</span>
     </form>
 
-    <details th:each="m : ${stages.moves()}" th:if="${m.to().name() == 'REJECTED'}" class="stage-move"
+    <details th:each="m : ${stages.moves()}" th:if="${m.to().name() == 'REJECTED'}" class="stage-move reject"
              th:attr="data-testid=${'move-' + m.to()}">
         <summary data-testid="open-reject">Reject…</summary>
         <form method="post" th:action="@{/candidates/{id}/stage(id=${candidate.id()})}">
@@ -160,27 +119,88 @@
             <button class="secondary">Reject</button>
         </form>
     </details>
-
-    <th:block th:unless="${bookings.isEmpty()}" th:with="l=${bookings[0]}">
-        <p data-testid="booking" th:attr="data-state=${l.state()}">
-            <b>Interview booking:</b>
-            <span th:text="|${l.round()} with ${l.interviewer()}: |">Round 2 with Kavya Menon: </span>
-            <th:block th:switch="${l.state().name()}">
-                <span th:case="'OPEN'">link open, not booked yet (until <span th:text="${l.expires()}">date</span>).
-                    The candidate picks and changes the time themselves.<br>
-                    <input type="text" readonly class="copy-link" th:value="${l.link()}" data-testid="booking-link"
-                           aria-label="The candidate's booking link">
-                    <button type="button" class="secondary" data-testid="copy-booking-link"
-                            onclick="navigator.clipboard.writeText(this.previousElementSibling.value).then(() => this.textContent = 'Copied')">Copy booking link</button>
-                    <span class="muted">for the candidate, if they lost the email</span></span>
-                <strong th:case="'BOOKED'" th:text="|booked for ${l.when()}|">booked for Tue 23 Dec 2026, 11:00 IST</strong>
-                <span th:case="'EXPIRED'">the link expired unused.</span>
-                <span th:case="'RELEASED'" th:text="|${l.when()} was booked; the slot was freed when the candidate moved on.|">released</span>
-                <span th:case="*">the link was closed by a later move.</span>
-            </th:block>
-        </p>
-    </th:block>
 </div>
+
+<!-- The round they are in: where it stands, the booking, the interviewer and their feedback, in one place. -->
+<section id="round" th:if="${inRound != null or !bookings.isEmpty()}" data-testid="feedback-box">
+    <div class="section-head">
+        <h2 th:text="${inRound != null} ? ${@labels.stage(candidate.stage(), plan)} : 'Last interview booking'">Round 2</h2>
+        <span th:if="${inRound != null}" class="badge info" data-testid="round-status" th:attr="data-status=${inRound.status()}"
+              th:text="${#strings.contains(inRound.text(), ': ')} ? ${#strings.substringAfter(inRound.text(), ': ')} : ${inRound.text()}">waiting for feedback</span>
+    </div>
+    <dl class="facts">
+        <th:block th:unless="${bookings.isEmpty()}" th:with="l=${bookings[0]}">
+            <dt>Interview</dt>
+            <dd data-testid="booking" th:attr="data-state=${l.state()}">
+                <th:block th:switch="${l.state().name()}">
+                    <span th:case="'OPEN'">Not booked yet. The candidate picks a time from their link, open until
+                        <span th:text="${l.expires()}">date</span>.
+                        <input type="hidden" th:value="${l.link()}" data-testid="booking-link">
+                        <button type="button" class="secondary small" data-testid="copy-booking-link"
+                                title="For the candidate, if they lost the email"
+                                onclick="navigator.clipboard.writeText(this.previousElementSibling.value).then(() => this.textContent = 'Copied')">Copy booking link</button></span>
+                    <b th:case="'BOOKED'" th:text="|Booked for ${l.when()}|">Booked for Tue 23 Dec 2026, 11:00 IST</b>
+                    <span th:case="'EXPIRED'">The booking link expired unused.</span>
+                    <span th:case="'RELEASED'" th:text="|${l.when()} was booked; the slot was freed when the candidate moved on.|">released</span>
+                    <span th:case="*">The booking link was closed by a later move.</span>
+                </th:block>
+                <span class="muted" th:text="|(${l.round()} with ${l.interviewer()})|"
+                      th:unless="${inRound != null and roundInterviewer != null}">(Round 2 with Kavya Menon)</span>
+            </dd>
+        </th:block>
+        <th:block th:if="${inRound != null and roundInterviewer != null}">
+            <dt>Interviewer</dt>
+            <dd><span th:text="${roundInterviewer.name()}">Kavya Menon</span>
+                <span class="muted" th:text="${roundInterviewer.email()}">kavya@example.com</span>
+                <input type="hidden" data-testid="interviewer-link" th:value="${interviewerLink}">
+                <button type="button" class="secondary small" title="They send their verdict from their own page"
+                        onclick="navigator.clipboard.writeText(this.previousElementSibling.value).then(() => this.textContent = 'Copied')">Copy their link</button></dd>
+        </th:block>
+    </dl>
+
+    <th:block th:if="${inRound != null}">
+        <!-- The interviewer's newest verdict, and separately the recruiter's newest note: neither hides the other. -->
+        <div th:each="f : ${feedbackShown}" data-testid="round-feedback" class="feedback-entry">
+            <p><b>Feedback</b>
+                <span class="badge approved" th:if="${f.verdict() != null}" data-testid="interviewer-verdict"
+                      th:text="${f.verdict().label()}">Strong hire</span>
+                <span class="muted" th:text="${f.source().name() == 'INTERVIEWER'} ? |from the interviewer, ${@labels.time(f.createdAt())}|
+                                                                                : |entered by the recruiter, ${@labels.time(f.createdAt())}|">(19 Dec)</span></p>
+            <p th:if="${f.feedback() != null}" th:text="${f.feedback()}">Strong on discovery, weak on pricing.</p>
+            <p class="muted" th:if="${f.summaryStatus() != null and f.summaryStatus().name() == 'SUMMARIZING'}">The AI is summarizing the transcript…</p>
+            <p class="muted" th:if="${f.summaryStatus() != null and f.summaryStatus().name() == 'FAILED'}">The AI could not summarize the transcript; the interviewer's verdict and notes stand.</p>
+            <p th:if="${f.summary() != null and f.summary().flagged()}" class="problems">The transcript contains text that reads like an instruction to the AI. Read the transcript itself.</p>
+            <details th:if="${f.summary() != null}" class="audit" data-testid="round-summary">
+                <summary>AI-written summary of the transcript <span class="muted">the verdict above is the interviewer's own</span></summary>
+                <div class="ai-summary">
+                <p th:text="${f.summary().summary()}">summary</p>
+                <ul>
+                    <li th:each="p : ${f.summary().strengths()}">+ <span th:text="${p.point()}">point</span>
+                        <q th:if="${p.quote() != null}" th:text="${p.quote()}">quote</q>
+                        <span th:if="${p.quote() != null and !p.quoteVerified()}" class="muted">(quote not found in the transcript)</span></li>
+                    <li th:each="p : ${f.summary().concerns()}">− <span th:text="${p.point()}">point</span>
+                        <q th:if="${p.quote() != null}" th:text="${p.quote()}">quote</q>
+                        <span th:if="${p.quote() != null and !p.quoteVerified()}" class="muted">(quote not found in the transcript)</span></li>
+                </ul>
+                <p class="muted" th:text="|Prompt ${f.promptVersion()}, model ${f.model()}|">Prompt v1</p>
+                </div>
+            </details>
+            <details th:if="${f.transcript() != null}" class="audit"><summary>Transcript</summary>
+                <pre class="transcript" th:text="${f.transcript()}">transcript</pre></details>
+        </div>
+        <details class="note" th:attr="open=${feedbackShown.isEmpty() and roundInterviewer == null} ? 'open' : null">
+            <summary data-testid="open-feedback">Add feedback yourself (internal; if the interviewer can't send it)</summary>
+            <form method="post" th:action="@{/candidates/{id}/feedback(id=${candidate.id()})}">
+                <input type="hidden" name="round" th:value="${candidate.stage()}">
+                <label><span th:text="|Interviewer feedback from ${@labels.stage(candidate.stage(), plan)}, never shown to the candidate|">Interviewer feedback</span>
+                    <textarea name="feedback" rows="2" required data-testid="feedback-text"></textarea>
+                </label>
+                <button class="secondary" data-testid="save-feedback"
+                        th:text="${roundFeedback.isEmpty()} ? 'Save feedback' : 'Save newer feedback'">Save feedback</button>
+            </form>
+        </details>
+    </th:block>
+</section>
 
 <!-- AI interview first: its verdict matters more than the resume maths. -->
 <section id="interview" th:if="${latest != null}" th:with="status=${latest.status().name()}">
@@ -192,7 +212,7 @@
         <span th:if="${latest.scoringStatus() != null and latest.scoringStatus().name() == 'SCORING'}" class="muted">· being scored…</span>
     </p>
     <p th:if="${status == 'PENDING' or status == 'IN_PROGRESS'}">
-        Private link: <a th:href="${interviewLink}" data-testid="interview-link" target="_blank" th:text="${interviewLink}">link</a>
+        <a th:href="${interviewLink}" data-testid="interview-link" target="_blank">Open the candidate's private interview link</a>
     </p>
 
     <form th:if="${latest.scoringStatus() != null and latest.scoringStatus().name() == 'FAILED'}" method="post"
@@ -337,6 +357,52 @@
     </details>
 </section>
 
+<!-- Step 11: questions the candidate asked on their Q&A page; the passed-on ones wait for the recruiter. -->
+<section id="questions" data-testid="candidate-questions">
+    <h2>Questions from the candidate
+        <span class="badge" th:if="${questionsWaiting > 0}" data-testid="questions-waiting"
+              th:text="|${questionsWaiting} waiting for you|">1 waiting for you</span></h2>
+    <p class="muted">From their private Q&amp;A page. The AI answers from the company documents and the job page, and
+        never sees anything about the candidate; what it can't answer comes to you here and by email.
+        <input type="hidden" data-testid="ask-link" th:value="${askLink}">
+        <button type="button" class="secondary small"
+                onclick="navigator.clipboard.writeText(this.previousElementSibling.value).then(() => this.textContent = 'Copied')">Copy their Q&amp;A link</button>
+        · <a href="/questions">All questions</a></p>
+    <div th:if="${replyProblems != null}" class="problems" data-testid="reply-problems">
+        <ul><li th:each="p : ${replyProblems}" th:text="${p}">Already replied</li></ul>
+        <p th:if="${replyText != null and !replyText.isBlank()}">Your text, not sent: <q th:text="${replyText}">text</q></p>
+    </div>
+    <p th:if="${questions.isEmpty()}" class="muted">No questions yet.</p>
+    <ul th:unless="${questions.isEmpty()}" class="question-list">
+        <li th:each="q : ${questions}" data-testid="candidate-question" th:attr="data-status=${q.status().name()}">
+            <span class="muted" th:text="${@labels.time(q.createdAt())}">19 Dec</span>
+            <b th:text="${q.question()}">question</b>
+            <div th:if="${q.status().name() == 'ANSWERED'}"><span class="badge">AI-written answer</span>
+                <span th:text="${q.answer()}">answer</span>
+                <span class="muted" th:text="|(from: ${sourcesLine.apply(q)}; ${q.promptVersion()}, ${q.model()})|">(from: Team)</span></div>
+            <div th:if="${q.status().name() == 'FOR_RECRUITER'}" class="problems"
+                 th:text="|For you: ${q.reason()}|">For you: not in the sources</div>
+            <div th:if="${q.status().name() == 'RECRUITER_REPLIED' and q.answer() != null}" data-testid="recruiter-reply">
+                <span class="badge" th:text="${candidate.email() != null} ? 'Your reply, emailed'
+                      : 'Your reply, on their Q&A page only (no email address)'">Your reply, emailed</span>
+                <span th:text="${q.answer()}">reply</span></div>
+            <div th:if="${q.status().name() == 'RECRUITER_REPLIED' and q.answer() == null}" class="muted"
+                 th:text="|You replied from your own mail. (${q.reason()})|">You replied</div>
+            <div th:if="${q.status().name() == 'ANSWERING'}" class="muted">The AI is answering…</div>
+            <div th:if="${q.status().name() == 'FOR_RECRUITER'}" class="reply-form">
+                <form method="post" th:action="@{/candidates/{c}/questions/{q}/reply(c=${candidate.id()},q=${q.id()})}">
+                    <textarea name="reply" rows="3" maxlength="2000" data-testid="reply-text"
+                              placeholder="Your reply: we email it to them and show it on their Q&amp;A page"
+                              th:text="${replyFor == q.id()} ? ${replyText} : ''"></textarea>
+                    <button class="primary" data-testid="send-reply">Send to the candidate</button></form>
+                <form method="post" th:action="@{/candidates/{c}/questions/{q}/replied(c=${candidate.id()},q=${q.id()})}">
+                    <button class="secondary" data-testid="mark-replied">I already replied by email</button></form>
+            </div>
+        </li>
+    </ul>
+</section>
+
+<h2>Records</h2>
 <!-- Audit, one click away. -->
 <details class="audit" th:unless="${history.isEmpty()}" th:with="last=${history[history.size() - 1]}">
     <summary>History <span class="muted" th:text="|${history.size()} entries · last ${@labels.time(last.at())}|">3 entries</span></summary>
@@ -360,50 +426,6 @@
         </tr>
     </table>
 </details>
-
-<!-- Step 11: questions the candidate asked on their Q&A page; the passed-on ones wait for the recruiter. -->
-<section id="questions" data-testid="candidate-questions">
-    <h2>Questions from the candidate
-        <span class="badge" th:if="${questionsWaiting > 0}" data-testid="questions-waiting"
-              th:text="|${questionsWaiting} waiting for you|">1 waiting for you</span></h2>
-    <p class="muted">Their private Q&amp;A page, linked in every email we send them except a rejection. The AI answers
-        only from the company documents, the job page and the interview process, and never sees anything about the
-        candidate. What it cannot answer comes to you, here and by email: type your reply below (we email it to them), or
-        reply from your own mail and mark it replied. All candidates' questions: <a href="/questions">Questions</a>.
-        <input readonly size="40" data-testid="ask-link" th:value="${askLink}"></p>
-    <div th:if="${replyProblems != null}" class="problems" data-testid="reply-problems">
-        <ul><li th:each="p : ${replyProblems}" th:text="${p}">Already replied</li></ul>
-        <p th:if="${replyText != null and !replyText.isBlank()}">Your text, not sent: <q th:text="${replyText}">text</q></p>
-    </div>
-    <p th:if="${questions.isEmpty()}" class="muted">No questions yet.</p>
-    <table th:unless="${questions.isEmpty()}">
-        <tr th:each="q : ${questions}" data-testid="candidate-question" th:attr="data-status=${q.status().name()}">
-            <td th:text="${@labels.time(q.createdAt())}">19 Dec</td>
-            <td><b th:text="${q.question()}">question</b>
-                <div th:if="${q.status().name() == 'ANSWERED'}"><span class="badge">AI-written answer</span>
-                    <span th:text="${q.answer()}">answer</span>
-                    <span class="muted" th:text="|(from: ${sourcesLine.apply(q)}; ${q.promptVersion()}, ${q.model()})|">(from: Team)</span></div>
-                <div th:if="${q.status().name() == 'FOR_RECRUITER'}" class="problems"
-                     th:text="|For you: ${q.reason()}|">For you: not in the sources</div>
-                <div th:if="${q.status().name() == 'RECRUITER_REPLIED' and q.answer() != null}" data-testid="recruiter-reply">
-                    <span class="badge" th:text="${candidate.email() != null} ? 'Your reply, emailed'
-                          : 'Your reply, on their Q&A page only (no email address)'">Your reply, emailed</span>
-                    <span th:text="${q.answer()}">reply</span></div>
-                <div th:if="${q.status().name() == 'RECRUITER_REPLIED' and q.answer() == null}" class="muted"
-                     th:text="|You replied from your own mail. (${q.reason()})|">You replied</div>
-                <div th:if="${q.status().name() == 'ANSWERING'}" class="muted">The AI is answering…</div></td>
-            <td><th:block th:if="${q.status().name() == 'FOR_RECRUITER'}">
-                <form method="post" th:action="@{/candidates/{c}/questions/{q}/reply(c=${candidate.id()},q=${q.id()})}">
-                    <textarea name="reply" rows="3" maxlength="2000" data-testid="reply-text"
-                              placeholder="Your reply: we email it to them and show it on their Q&amp;A page"
-                              th:text="${replyFor == q.id()} ? ${replyText} : ''"></textarea>
-                    <button class="primary" data-testid="send-reply">Send to the candidate</button></form>
-                <form method="post" th:action="@{/candidates/{c}/questions/{q}/replied(c=${candidate.id()},q=${q.id()})}">
-                    <button class="secondary" data-testid="mark-replied">I already replied by email</button></form>
-            </th:block></td>
-        </tr>
-    </table>
-</section>
 
 <details id="emails" class="audit" th:unless="${emails.isEmpty()}" th:attr="open=${emailMessage != null} ? 'open' : null"
          th:with="waiting=${emails.?[status().name() == 'QUEUED'].size()}, failed=${emails.?[status().name() == 'FAILED'].size()}">

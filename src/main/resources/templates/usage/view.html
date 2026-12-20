@@ -27,6 +27,7 @@
 </section>
 
 <h2>By feature</h2>
+<p class="muted" th:if="${report.byFeature().isEmpty()}">No AI calls yet.</p>
 <table data-testid="usage-by-feature" th:unless="${report.byFeature().isEmpty()}">
     <tr><th>Feature</th><th>Calls</th><th>Tokens in</th><th>Tokens out</th><th>Cost</th><th>Cache hits</th><th>Saved</th></tr>
     <tr th:each="l : ${report.byFeature()}" data-testid="usage-feature" th:attr="data-feature=${l.usage().key()}">

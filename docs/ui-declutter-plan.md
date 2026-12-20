@@ -178,6 +178,27 @@ Built as above, with these differences:
 - **A failed resume reading** shows on the board as a notice that links to the List, where "Read again" is.
   After an upload the page opens on the List, which shows the new resumes being read.
 
+## Second pass (20 Dec 2026)
+
+The user found the candidate page cluttered. Layout and wording only: no behaviour, no rule or table changes.
+
+- **One look everywhere (`app.css`):** a light canvas with white cards, quiet table headers, rounded chips, one blue
+  for the primary button, readable (not monospace) document text, and a wider canvas so the board fits.
+- **Candidate page:**
+  - The round's status is said once: as a chip next to the round's heading. The "Next:" line says what to do.
+  - A **Decide** card: the move, the interviewer (name, role, this week; skills on hover), the suggestion as a small
+    "Suggested" chip, and the optional note behind "Add a note". A required reason stays in view.
+  - A **round card** for the round they are in: the booking, the interviewer and their feedback in one place. Raw
+    links are gone: "Copy booking link" and "Copy their link" copy them. The AI summary of a transcript is folded
+    (labelled AI-written); the recruiter's own feedback box is folded behind "Add feedback yourself", since
+    interviewers send theirs from their own page (open by default when there is no interviewer and no feedback).
+  - Questions as a list, the reply box under the question; "Copy their Q&A link" instead of the raw link.
+  - History, Emails and the resume text sit together under **Records** at the bottom.
+- **Interviewers:** one column for the person (name, then role, department and team); "Copy link" instead of the
+  raw link; the "Next:" line is an action and the explanation moves under it.
+- **Company:** the "Next:" line is an action; the explanation moves under it.
+- **AI usage:** "No AI calls yet." when a table is empty.
+
 ## What the build touches
 
 - **Templates:** the 10 page templates, plus one shared sidebar fragment and the board fragment.

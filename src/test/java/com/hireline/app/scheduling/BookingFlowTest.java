@@ -251,8 +251,8 @@ class BookingFlowTest {
         jdbc.sql("UPDATE candidate SET ai_facts_status = 'DONE' WHERE id = :id").param("id", id).update();
         assertThat(http.getForObject("/candidates/" + id, String.class))
                 .contains("data-status=\"WAITING_TO_BOOK\"")
-                .contains("Round 2: waiting for the candidate to book a time with Kavya Menon")
-                .contains("Notes on this decision (optional, internal)").doesNotContain("Round notes");
+                .contains(">waiting for the candidate to book a time with Kavya Menon<")
+                .contains("Add a note on this decision (optional, internal)").doesNotContain("Round notes");
 
         // The booked hour has passed: waiting for feedback.
         Slot slot = bookInterview.open(latest(id).token()).orElseThrow().free().getFirst();
@@ -260,7 +260,7 @@ class BookingFlowTest {
         jdbc.sql("UPDATE interview_booking SET slot_start = now() - interval '3 hours', slot_end = now() - interval '2 hours' WHERE id = :id")
                 .param("id", latest(id).id()).update();
         assertThat(http.getForObject("/candidates/" + id, String.class))
-                .contains("data-status=\"WAITING_FOR_FEEDBACK\"").contains("Round 2: waiting for feedback from Kavya Menon")
+                .contains("data-status=\"WAITING_FOR_FEEDBACK\"").contains(">waiting for feedback from Kavya Menon<")
                 .contains("Next: save the feedback from Kavya Menon on Round 2, then decide.");
 
         assertThatThrownBy(() -> saveFeedback.save(id, Stage.ROUND_2, "  "))
@@ -277,7 +277,7 @@ class BookingFlowTest {
         assertThat(saved.interviewerId()).isEqualTo(interviewer("Kavya Menon"));
         assertThat(candidates.find(id).orElseThrow().stage()).isEqualTo(Stage.ROUND_2);
         String page = http.getForObject("/candidates/" + id, String.class);
-        assertThat(page).contains("data-status=\"FEEDBACK_IN\"").contains("Round 2: feedback in, ready to decide")
+        assertThat(page).contains("data-status=\"FEEDBACK_IN\"").contains(">feedback in, ready to decide<")
                 .contains("Strong discovery, weak on pricing.").contains("data-testid=\"history-feedback\"");
 
         // Feedback is internal: no email carries it.
