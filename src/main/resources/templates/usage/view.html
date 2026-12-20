@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="utf-8">
+    <title>HireLine · AI usage</title>
+    <link rel="stylesheet" href="/app.css">
+</head>
+<body class="app">
+<nav th:replace="~{fragments/layout :: sidebar('usage')}"></nav>
+<main th:with="t=${report.total()}">
+<h1>AI usage</h1>
+<p class="next" data-testid="next-step" th:if="${report.empty()}">Next: nothing yet. Every AI call is counted here
+    from now on: screening, the intake, the AI interview, the agent, the Q&amp;A.</p>
+
+
+<section data-testid="usage-total" th:unless="${report.empty()}">
+    <p class="next">
+        <b th:text="|$${#numbers.formatDecimal(t.cost(), 1, 'COMMA', 4, 'POINT')}|" data-testid="usage-cost">$1.2345</b>
+        spent on <span th:text="${#numbers.formatInteger(t.calls(), 1, 'COMMA')}">40</span> AI calls
+        (<span th:text="${#numbers.formatInteger(t.inputTokens(), 1, 'COMMA')}">100,000</span> tokens in,
+        <span th:text="${#numbers.formatInteger(t.outputTokens(), 1, 'COMMA')}">20,000</span> out).
+        The cache answered <span th:text="${t.cacheHits()}" data-testid="usage-cache-hits">5</span> more for free, saving
+        <b th:text="|$${#numbers.formatDecimal(t.saved(), 1, 'COMMA', 4, 'POINT')}|" data-testid="usage-saved">$0.10</b>.</p>
+    <p class="muted" th:if="${t.refused() > 0}" th:text="|${t.refused()} of the calls were answers our checks refused (then retried): paid for, and counted.|">refused</p>
+    <p class="problems" th:if="${t.unpriced() > 0}" data-testid="usage-unpriced"
+       th:text="|${t.unpriced()} calls were to a model with no price set (hireline.usage.prices), so their cost is not counted.|">unpriced</p>
+</section>
+
+<h2>By feature</h2>
+<table data-testid="usage-by-feature" th:unless="${report.byFeature().isEmpty()}">
+    <tr><th>Feature</th><th>Calls</th><th>Tokens in</th><th>Tokens out</th><th>Cost</th><th>Cache hits</th><th>Saved</th></tr>
+    <tr th:each="l : ${report.byFeature()}" data-testid="usage-feature" th:attr="data-feature=${l.usage().key()}">
+        <td th:text="${l.name()}">Resume screening</td>
+        <th:block th:replace="~{usage/cells :: cells(${l.usage()})}"></th:block>
+    </tr>
+</table>
+
+<h2>Candidates who cost the most</h2>
+<p class="muted">Screening, the AI interview, the Q&amp;A and transcript summaries are about one candidate; the intake,
+    the role profile and the agent are about the goal, so they are only in the totals.</p>
+<table data-testid="usage-by-candidate" th:unless="${report.topCandidates().isEmpty()}">
+    <tr><th>Candidate</th><th>Calls</th><th>Tokens in</th><th>Tokens out</th><th>Cost</th><th>Cache hits</th><th>Saved</th></tr>
+    <tr th:each="l : ${report.topCandidates()}" data-testid="usage-candidate" th:attr="data-candidate=${l.candidateId()}">
+        <td><a th:href="@{/candidates/{id}(id=${l.candidateId()})}" th:text="${l.name()}">Asha Verma</a></td>
+        <th:block th:replace="~{usage/cells :: cells(${l.usage()})}"></th:block>
+    </tr>
+</table>
+
+<details class="audit">
+    <summary>By model, and the prices used</summary>
+    <table th:unless="${report.byModel().isEmpty()}">
+        <tr><th>Model</th><th>Calls</th><th>Tokens in</th><th>Tokens out</th><th>Cost</th><th>Cache hits</th><th>Saved</th></tr>
+        <tr th:each="l : ${report.byModel()}" data-testid="usage-model">
+            <td th:text="${l.name()}">deepseek-flash</td>
+            <th:block th:replace="~{usage/cells :: cells(${l.usage()})}"></th:block>
+        </tr>
+    </table>
+    <p class="muted">Dollars per million tokens, from hireline.usage.prices. A call's cost is worked out when it is made,
+        so changing a price does not change past costs. "fake" is the offline AI used in tests and when no provider is
+        set: its tokens are estimates (about 4 characters a token).</p>
+    <ul><li th:each="p : ${report.prices()}"
+            th:text="|${p.model()}: $${p.price().inputPerMillion()} in, $${p.price().outputPerMillion()} out|">fake: $0 in, $0 out</li></ul>
+</details>
+</main>
+</body>
+</html>

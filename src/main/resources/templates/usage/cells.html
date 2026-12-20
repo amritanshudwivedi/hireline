@@ -1,0 +1,15 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<body>
+<!-- One row of usage numbers, used by every table on the AI usage page. -->
+<th:block th:fragment="cells(u)">
+    <td th:text="${#numbers.formatInteger(u.calls(), 1, 'COMMA')}">12</td>
+    <td th:text="${#numbers.formatInteger(u.inputTokens(), 1, 'COMMA')}">10,000</td>
+    <td th:text="${#numbers.formatInteger(u.outputTokens(), 1, 'COMMA')}">2,000</td>
+    <td th:text="|$${#numbers.formatDecimal(u.cost(), 1, 'COMMA', 4, 'POINT')}|"
+        th:title="${u.unpriced() > 0} ? |${u.unpriced()} calls had no price set and are not counted|">$0.0123</td>
+    <td th:text="${#numbers.formatInteger(u.cacheHits(), 1, 'COMMA')}">3</td>
+    <td th:text="|$${#numbers.formatDecimal(u.saved(), 1, 'COMMA', 4, 'POINT')}|">$0.0040</td>
+</th:block>
+</body>
+</html>

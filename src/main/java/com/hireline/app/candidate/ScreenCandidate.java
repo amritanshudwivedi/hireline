@@ -94,7 +94,7 @@ public class ScreenCandidate {
                 candidates.markFactsExtracting(candidateId);
                 Prompt prompt = prompts.load(PROMPT_NAME, PROMPT_VERSION);
                 var result = llm.call(
-                        new LlmRequest(prompt.name(), prompt.version(), prompt.text(), input(missing, candidate.resumeText())),
+                        new LlmRequest(prompt.name(), prompt.version(), prompt.text(), input(missing, candidate.resumeText())).about(candidate.id()),
                         new ResumeReadingReader(missing));
                 newFacts = result.value().claims().stream()
                         .map(claim -> new ResumeFact(

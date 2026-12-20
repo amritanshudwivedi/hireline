@@ -36,6 +36,10 @@ address instead (with a `+tag` per candidate). The demo profile never sends to a
 `RECRUITER_EMAIL` is where a candidate's question the AI passed on is emailed (default `recruiter@example.com`;
 with `MAIL_REDIRECT_TO` set it lands in that inbox like the rest).
 
+**AI cost.** The AI usage page (sidebar) shows tokens and dollars per feature and per candidate, and what the cache
+saved. Prices are per model in `hireline.usage.prices` (application.yml, dollars per million tokens): the values
+there are examples, so set your provider's.
+
 **Demo data.**
 
 ```bash
@@ -141,6 +145,8 @@ flowchart LR
    and passes the rest (salary, policies) to the recruiter, who is emailed, replies in the app (the Questions page,
    or the candidate page), and the reply is emailed to the candidate and shown on their page. The AI is never given
    anything about a candidate.
+9. **AI usage** (`app/usage`): every AI answer is recorded with its tokens, the feature it served and the candidate
+   it was about; cost comes from configured per-model prices, and a cache hit counts as money saved.
 
 ## Assumptions
 

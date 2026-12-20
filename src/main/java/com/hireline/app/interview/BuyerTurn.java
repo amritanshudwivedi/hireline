@@ -97,7 +97,7 @@ public class BuyerTurn {
         Prompt prompt = prompts.load(PROMPT_NAME, PROMPT_VERSION);
         String canary = canary(interview.token());
         var result = llm.call(new LlmRequest(prompt.name(), prompt.version(), instructions(prompt.text(), spec, stage, canary),
-                input(stage, interview.transcript())), new BuyerReplyReader(canary));
+                input(stage, interview.transcript())).about(interview.candidateId()), new BuyerReplyReader(canary));
         return new TranscriptTurn(TranscriptTurn.Speaker.BUYER, result.value(), stage, false, Instant.now(),
                 result.promptVersion(), result.model());
     }

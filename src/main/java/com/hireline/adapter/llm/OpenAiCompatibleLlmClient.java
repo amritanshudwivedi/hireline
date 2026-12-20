@@ -83,7 +83,10 @@ public class OpenAiCompatibleLlmClient implements LlmClient {
             // DeepSeek JSON mode returns blank content when the model's output was not valid JSON.
             throw new LlmException("AI provider returned an empty answer");
         }
-        return new LlmResponse(content, reply.path("model").asText(model), request.promptVersion());
+        // Every OpenAI-format API reports what it billed in "usage"; 0 if a provider leaves it out.
+        JsonNode usage = reply.path("usage");
+        return new LlmResponse(content, reply.path("model").asText(model), request.promptVersion(),
+                usage.path("prompt_tokens").asLong(0), usage.path("completion_tokens").asLong(0));
     }
 
     private static String abbreviate(String text) {

@@ -69,7 +69,7 @@ public class ScoreInterview {
             InterviewSpec spec = specs.forInterview(interview);
             Prompt prompt = prompts.load(PROMPT_NAME, PROMPT_VERSION);
             var result = llm.call(new LlmRequest(prompt.name(), prompt.version(), instructions(prompt.text(), spec),
-                    input(interview.transcript())), new InterviewScoreReader(spec.skills().size()));
+                    input(interview.transcript())).about(interview.candidateId()), new InterviewScoreReader(spec.skills().size()));
             ScoredInterview scored = result.value();
 
             String candidateText = interview.candidateText();

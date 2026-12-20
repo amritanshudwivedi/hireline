@@ -15,6 +15,8 @@ import org.springframework.stereotype.Component;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.hireline.app.usage.UsageMeter;
+import com.hireline.core.usage.LlmUsage;
 import com.hireline.core.port.LlmCache;
 import com.hireline.core.port.LlmClient;
 import com.hireline.core.port.LlmException;
@@ -42,11 +44,19 @@ public class StructuredLlmCall {
     private final LlmClient llm;
     private final LlmCache cache;
     private final ObjectMapper json;
+    private final UsageMeter usage;
 
-    public StructuredLlmCall(LlmClient llm, LlmCache cache, ObjectMapper json) {
+    @org.springframework.beans.factory.annotation.Autowired
+    public StructuredLlmCall(LlmClient llm, LlmCache cache, ObjectMapper json, UsageMeter usage) {
         this.llm = llm;
         this.cache = cache;
         this.json = json;
+        this.usage = usage;
+    }
+
+    /** Without usage records: for tests that build one by hand. */
+    public StructuredLlmCall(LlmClient llm, LlmCache cache, ObjectMapper json) {
+        this(llm, cache, json, UsageMeter.NONE);
     }
 
     /** Turns parsed JSON into T, or throws {@link InvalidLlmOutputException}. */
@@ -79,7 +89,9 @@ public class StructuredLlmCall {
         Optional<LlmResponse> cached = useCache ? cache.find(key) : Optional.empty();
         if (cached.isPresent()) {
             try {
-                return read(cached.get(), reader);
+                Result<T> result = read(cached.get(), reader);
+                usage.record(request, cached.get(), LlmUsage.Outcome.CACHE_HIT); // what it saved
+                return result;
             } catch (JsonProcessingException | InvalidLlmOutputException e) {
                 // Validation rules got stricter since it was cached: ask again and replace it.
                 log.warn("Cached answer for '{}' no longer valid, calling the AI again: {}",
@@ -91,7 +103,14 @@ public class StructuredLlmCall {
         for (int attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
             try {
                 LlmResponse response = llm.complete(request);
-                Result<T> result = read(response, reader);
+                Result<T> result;
+                try {
+                    result = read(response, reader);
+                } catch (JsonProcessingException | InvalidLlmOutputException e) {
+                    usage.record(request, response, LlmUsage.Outcome.INVALID); // paid for, then refused
+                    throw e;
+                }
+                usage.record(request, response, LlmUsage.Outcome.PAID);
                 if (useCache) {
                     saveToCache(key, request, response);
                 }
