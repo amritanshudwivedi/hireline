@@ -122,21 +122,23 @@
         </ul>
     </section>
 
-    <h2>Pipeline</h2>
-    <p class="muted">How many people reached each stage, and the share that moves on from it.</p>
+    <h2>How many reached each stage</h2>
+    <p class="muted">Each bar counts everyone who got at least that far; the share that moves on is measured once a step
+        has enough decisions, assumed until then.</p>
+    <p th:if="${gapAlternatives != null}" class="funnel-gap" data-testid="funnel-gap" th:text="${gapAlternatives}">To reach 20
+        hires you'd need about 52 more applicants, or about 43 more screened candidates (from assumed rates).</p>
     <div class="funnel" data-testid="funnel-chart"
          th:with="top=${T(java.lang.Math).max(1, fc.reached(T(com.hireline.core.candidate.Stage).APPLIED))}">
         <th:block th:each="s : ${fc.steps()}">
             <div class="funnel-label" th:text="${f.label(s.from())}">Round 2: Deal review</div>
             <div class="funnel-track">
-                <div class="funnel-bar" th:attr="data-stage=${s.from()},aria-label=|${f.label(s.from())}: ${fc.reached(s.from())} reached|"
+                <div class="funnel-bar" th:attr="data-stage=${s.from()},aria-label=|${f.label(s.from())}: ${fc.reached(s.from())} reached, ${fc.row(s.from()).count()} here now|"
                      th:style="|width: ${fc.reached(s.from()) * 100 / top}%|" th:text="${fc.reached(s.from())}">12</div>
             </div>
             <div class="funnel-note">
+                <span class="funnel-counts" data-testid="funnel-counts" th:attr="data-stage=${s.from()}"
+                      th:text="|${fc.reached(s.from())} reached · ${fc.row(s.from()).count()} here now|">12 reached · 4 here now</span>
                 <span th:text="|${#numbers.formatDecimal(s.rate() * 100, 1, 0)}% move on (${s.measured() ? 'measured' : 'assumed'})|">50% move on (assumed)</span>
-                <span class="needed" th:if="${fc.isShort() and fc.neededAt().containsKey(s.from()) and fc.neededAt().get(s.from()) > 0}"
-                      th:attr="data-stage=${s.from()}" data-testid="funnel-needed"
-                      th:text="|+${fc.neededAt().get(s.from())} more needed here|">+60 more needed here</span>
             </div>
         </th:block>
         <div class="funnel-label">Hired</div>

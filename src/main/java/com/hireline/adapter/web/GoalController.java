@@ -274,6 +274,21 @@ class GoalController {
         return "redirect:/goals/" + id;
     }
 
+    /** "Discard draft": drops the open draft; the approved version stays live (ReviewRoleProfile.discardDraft). */
+    @PostMapping("/goals/{id}/profile/discard")
+    String discardDraft(@PathVariable long id, Model model) {
+        try {
+            review.discardDraft(id);
+            return "redirect:/goals/" + id;
+        } catch (InvalidInputException e) {
+            HiringGoal goal = goal(id);
+            RoleProfile profile = profiles.findLatest(id).orElse(null);
+            addCandidates(id, 1, model);
+            return render(goal, profile, isEditable(goal, profile) ? ProfileForm.from(goal, profile, roundPlans.inUse(profile).plan()) : null,
+                    e.problems(), null, model);
+        }
+    }
+
     private String render(HiringGoal goal, RoleProfile profile, ProfileForm form, List<String> problems,
                           String approvedBy, Model model) {
         model.addAttribute("goal", goal);
@@ -426,12 +441,22 @@ class GoalController {
         if (goal.aiDraftStatus() == AiDraftStatus.FAILED) {
             return "Next: the AI could not draft the role profile. Try again.";
         }
-        if (form != null) {
+        RoleProfile approved = (RoleProfile) model.getAttribute("approvedProfile");
+        if (form != null && approved == null) {
             return "Next: check the AI's assumptions and criteria, then approve.";
         }
-        if (model.getAttribute("approvedProfile") == null) {
+        if (approved == null) {
             return "Next: approve the role profile to start screening.";
         }
+        String forCandidates = candidatesNext(model);
+        if (form != null) { // a new draft over the live version: the candidates' work goes on meanwhile
+            return forCandidates + " The draft v" + profile.version() + " is optional: approve it when it is ready, or discard it.";
+        }
+        return forCandidates;
+    }
+
+    /** What the candidates need next, against the live version (the goal page's Next line once a version is approved). */
+    private static String candidatesNext(Model model) {
         @SuppressWarnings("unchecked")
         Map<Stage, Long> counts = (Map<Stage, Long>) model.getAttribute("countsByStage");
         long failed = (Long) model.getAttribute("failedReadingCount");

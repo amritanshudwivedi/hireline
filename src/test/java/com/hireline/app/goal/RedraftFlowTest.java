@@ -102,6 +102,28 @@ class RedraftFlowTest {
         assertThat(goals.find(id).orElseThrow().recruiterAssumptions()).containsExactly(aiLine, "No age limit");
     }
 
+    /** "Discard draft" drops a draft over the live version; a goal's first version cannot be discarded. */
+    @Test
+    void aDraftOverTheLiveVersionCanBeDiscarded() {
+        long id = drafted("Hire 3 sellers, discard a draft");
+        assertThatThrownBy(() -> review.discardDraft(id))
+                .isInstanceOf(InvalidInputException.class).hasMessageContaining("first version");
+
+        review.approve(id, "Alex Recruiter");
+        RoleProfile v1 = profiles.findLatestApproved(id).orElseThrow();
+        review.startNewVersion(id);
+        assertThat(http.getForObject("/goals/" + id, String.class)).contains("data-testid=\"live-version\"")
+                .contains("data-testid=\"discard-draft\"").contains("is optional");
+
+        http.postForObject("/goals/" + id + "/profile/discard", null, String.class);
+
+        assertThat(profiles.findLatest(id)).contains(v1); // v1 is the latest again, still approved
+        assertThatThrownBy(() -> review.discardDraft(id))
+                .isInstanceOf(InvalidInputException.class).hasMessageContaining("approved");
+        assertThat(http.getForObject("/goals/" + id, String.class)).doesNotContain("data-testid=\"live-version\"")
+                .contains("data-testid=\"start-new-version\"");
+    }
+
     @Test
     void draftCannotBeSavedOrApprovedWhileTheAiRedraftsIt() {
         long id = drafted("Hire 4 sellers, busy");

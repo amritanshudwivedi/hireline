@@ -24,7 +24,7 @@ document.addEventListener('DOMContentLoaded', () => {
         button.hidden = view.status === 'DRAFTING';
         show('failed', view.status === 'FAILED');
         if (view.status === 'DONE') {
-            button.textContent = 'Draft again';
+            button.textContent = 'Redraft with AI';
             const untouched = text.value.trim() === '' || (aiDraft !== null && text.value === aiDraft);
             aiDraft = view.draft;
             if (untouched) {

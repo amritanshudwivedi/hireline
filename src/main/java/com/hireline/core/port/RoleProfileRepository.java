@@ -31,6 +31,12 @@ public interface RoleProfileRepository {
     /** Only for unapproved versions; approved ones never change. */
     void updateDraft(long profileId, List<Criterion> criteria, RoundPlan roundPlan, InterviewSpec interviewSpec);
 
+    /**
+     * Deletes an unapproved version, only while an approved version of the same goal exists (so a goal never loses
+     * its live profile). False when it was approved meanwhile, or is gone.
+     */
+    boolean deleteDraft(long profileId);
+
     /** A redraft replaces a draft's criteria, round plan and interview spec and records the prompt and model. Drafts only. */
     void replaceDraft(long profileId, List<Criterion> criteria, RoundPlan roundPlan, InterviewSpec interviewSpec,
                       String promptVersion, String model);

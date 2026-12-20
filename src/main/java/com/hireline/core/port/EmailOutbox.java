@@ -30,6 +30,12 @@ public interface EmailOutbox {
     /** Only a QUEUED email can be cancelled. Returns false if it was already sent or gone. */
     boolean cancel(long id);
 
+    /**
+     * "Send now": a QUEUED email that has not been tried yet becomes due at once (by the database clock); the sender
+     * takes it on its next run, through its usual checks. False if it was sent, cancelled, already tried or gone.
+     */
+    boolean sendNow(long id);
+
     /** Cancels this candidate's emails of these kinds that have not gone yet. Returns how many. */
     int cancelQueued(long candidateId, Collection<EmailKind> kinds);
 

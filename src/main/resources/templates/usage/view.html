@@ -58,6 +58,8 @@
 <h2>Candidates who cost the most</h2>
 <p class="muted">Screening, the AI interview, the Q&amp;A and transcript summaries are about one candidate; the intake,
     the role profile and the agent are about the goal, so they are in "By goal" only.</p>
+<p class="muted" th:if="${report.topCandidates().isEmpty()}" data-testid="usage-no-candidates">No AI calls about a
+    candidate yet. (Seeded demo data is written without AI calls; screening, an AI interview or a question adds one.)</p>
 <table data-testid="usage-by-candidate" th:unless="${report.topCandidates().isEmpty()}">
     <tr><th>Candidate</th><th>Calls</th><th>Tokens in</th><th>Tokens out</th><th>Cost</th><th>Cache hits</th><th>Saved</th></tr>
     <tr th:each="l : ${report.topCandidates()}" data-testid="usage-candidate" th:attr="data-candidate=${l.candidateId()}">

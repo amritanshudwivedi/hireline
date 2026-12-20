@@ -1,8 +1,10 @@
-# Demo profile (SPRING_PROFILES_ACTIVE=demo): stage emails go out after 30 seconds instead of
-# 15 minutes / 24 hours, so a walkthrough can show them arriving. Still cancellable meanwhile.
+# Demo profile (SPRING_PROFILES_ACTIVE=demo): stage emails wait 5 seconds instead of 15 minutes / 24 hours, and the
+# sender looks for due emails every 5 seconds (MAIL_SEND_EVERY still overrides it), so a walkthrough shows them
+# arriving. Still cancellable meanwhile, and "Send now" skips the wait.
 hireline:
   mail:
-    next-round-delay: 30s
-    rejection-delay: 30s
+    send-every: ${MAIL_SEND_EVERY:5s}
+    next-round-delay: 5s
+    rejection-delay: 5s
     # A demo never writes to a real candidate: a real mail server needs MAIL_REDIRECT_TO, whatever the env says.
     allow-real-recipients: false

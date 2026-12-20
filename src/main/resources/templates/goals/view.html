@@ -183,11 +183,27 @@
 </div></details>
 
 <th:block th:if="${profile != null}">
-    <h2>
-        Role profile v<span th:text="${profile.version()}">1</span>
-        <span th:if="${profile.isApproved()}" class="badge approved" data-testid="profile-approved">approved</span>
-        <span th:unless="${profile.isApproved()}" class="badge">draft</span>
-    </h2>
+    <div class="heading-row">
+        <h2>
+            Role profile v<span th:text="${profile.version()}">1</span>
+            <span th:if="${profile.isApproved()}" class="badge approved" data-testid="profile-approved">approved</span>
+            <span th:unless="${profile.isApproved()}" class="badge">draft</span>
+        </h2>
+        <!-- Next to the heading, not inside the details: changing the profile always starts a new version. -->
+        <form th:if="${profile.isApproved()}" method="post" th:action="@{/goals/{id}/profile/new-version(id=${goal.id()})}">
+            <button class="secondary small" data-testid="start-new-version">Edit (start version <span th:text="${profile.version() + 1}">2</span>)</button>
+        </form>
+    </div>
+    <!-- A draft over a live version: say which one candidates are on, and offer to drop the draft. -->
+    <div th:if="${!profile.isApproved() and approvedProfile != null}" class="live-version" data-testid="live-version">
+        <p><b>v<span th:text="${approvedProfile.version()}">1</span> is live:</b> the job page, screening and interviews use it.
+            v<span th:text="${profile.version()}">2</span> is a draft until you approve it.
+            <a th:href="@{/jobs/{id}(id=${goal.id()})}" target="_blank" rel="noopener">See the live version on the job page</a></p>
+        <form th:if="${form != null}" method="post" th:action="@{/goals/{id}/profile/discard(id=${goal.id()})}"
+              onsubmit="return confirm('Discard this draft? Your edits to it are lost; the live version stays as it is.');">
+            <button class="secondary small" data-testid="discard-draft">Discard draft</button>
+        </form>
+    </div>
     <!-- Approved: read-only, one click away. Changing it means a new version. -->
     <details th:if="${profile.isApproved()}" class="audit">
         <summary>Criteria, interview rounds and the AI interview
@@ -225,10 +241,7 @@
             This version was approved before interviews were drafted per role, so the default interview applies.
             Starting a new version lets you change it.</p>
         <div th:replace="~{goals/view :: specSummary(${specInUse})}"></div>
-        <form method="post" th:action="@{/goals/{id}/profile/new-version(id=${goal.id()})}">
-            <button class="secondary">Edit (start version <span th:text="${profile.version() + 1}">2</span>)</button>
-            <span class="muted">Criteria, rounds and the interview change only in a new version.</span>
-        </form>
+        <p class="muted">Criteria, rounds and the interview change only in a new version (Edit, next to the heading).</p>
     </details>
 
     <!-- Draft: editable. -->
@@ -404,21 +417,25 @@
                 <span th:unless="${q.answered()}" class="muted">skipped (see the AI's assumptions)</span></li></ul>
         </details>
 
-        <!-- Save draft comes first: it is the form's default button, so pressing Enter saves and never approves. -->
-        <p>
-            <button class="secondary" name="action" value="save">Save draft</button>
-            <label>Your name <input name="approvedBy" data-testid="approver-name" th:value="${approvedBy}"></label>
-            <button class="primary" name="action" value="approve" data-testid="approve-profile">Save and approve</button>
-        </p>
-        <!-- After the Save buttons, so Enter in a field still saves and never asks the AI. -->
-        <p class="ai-change">
-            <label>Tell the AI what to change
-                <input name="instruction" size="60" maxlength="300" th:value="${instruction}" data-testid="ai-change"
-                       placeholder="e.g. make it more senior, or add Hindi with customers"></label>
-            <button class="secondary" name="action" value="change" data-testid="ai-change-send">Ask the AI to redraft</button>
-            <br><span class="muted">Saves your edits first. The AI keeps them and changes only what you ask, across the
-            criteria, rounds, interview and job description.</span>
-        </p>
+        <!-- One line for the AI: its button sends action=change. It comes after the Save buttons in the form's order
+             (flex order puts it on top), so Enter in any field saves and never asks the AI. -->
+        <div class="form-end">
+            <div class="action-bar">
+                <!-- Save draft comes first: it is the form's default button, so pressing Enter saves and never approves. -->
+                <button class="secondary" name="action" value="save">Save draft</button>
+                <span class="approve">
+                    <label class="inline">Your name <input name="approvedBy" data-testid="approver-name" th:value="${approvedBy}"></label>
+                    <button class="primary" name="action" value="approve" data-testid="approve-profile">Save and approve</button>
+                </span>
+            </div>
+            <div class="ai-change card-box">
+                <label class="inline">Tell the AI what to change
+                    <input name="instruction" size="50" maxlength="300" th:value="${instruction}" data-testid="ai-change"
+                           placeholder="e.g. make it more senior, or add Hindi with customers"></label>
+                <button class="secondary" name="action" value="change" data-testid="ai-change-send">Ask the AI to redraft</button>
+                <span class="muted">Saves your edits first; the AI changes only what you ask.</span>
+            </div>
+        </div>
     </form>
 </th:block>
 

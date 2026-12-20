@@ -6,6 +6,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -138,6 +139,20 @@ public class StageEmails {
     }
 
     /** They applied themselves, or were invited to round 1 (which pins their round plan). */
+    /**
+     * Why a reject sends this candidate no email, in words for the recruiter (the Reject form and the Emails record),
+     * or empty when it sends one. The same rule as afterMove and QueueEmail; it changes nothing about who gets one.
+     */
+    public static Optional<String> whyNoRejectionEmail(Candidate candidate) {
+        if (!knowsTheyAreInOurProcess(candidate)) {
+            return Optional.of("their CV was uploaded by the recruiter and they never heard from us");
+        }
+        if (candidate.email() == null || candidate.email().isBlank()) {
+            return Optional.of("there is no email address on their resume");
+        }
+        return Optional.empty();
+    }
+
     static boolean knowsTheyAreInOurProcess(Candidate candidate) {
         return candidate.source() == CandidateSource.APPLIED || candidate.roundPlanVersion() != null;
     }

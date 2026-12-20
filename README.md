@@ -55,7 +55,7 @@ SPRING_PROFILES_ACTIVE=demo mvn spring-boot:run -Dspring-boot.run.arguments=--se
 Empties the database (the interviewers stay) and loads one SDR goal with 34 made-up candidates spread across every
 stage, with backdated history, so the dashboard has measured rates. No AI calls and no emails. The log ends with a
 demo guide: which candidate to open for each talking point. Stop any other instance on the same database first.
-Without the demo profile the command refuses and changes nothing. The demo profile also shortens email delays to 30 s.
+Without the demo profile the command refuses and changes nothing. The demo profile also shortens email delays to 5 s, and the sender checks every 5 s.
 Before presenting, open the goal page, the dashboard, a candidate page and an interviewer's page once: the first
 request after startup is 2 to 3 times slower.
 
@@ -75,9 +75,13 @@ adapters behind ports.
 flowchart LR
     subgraph web["adapter/web (Thymeleaf pages)"]
         Pages[Recruiter pages<br/>Candidate pages]
+        Manager[Hiring manager chat<br/>/manager/token]
+        Interviewer[Interviewer page<br/>/interviewer/token]
     end
     subgraph app["app/ (use cases, Spring)"]
-        UC[CreateGoal · ScreenCandidate · InviteToInterview<br/>MoveStage · BookInterview · PipelineAgent<br/>ManagerAssistant · AnswerQuestion]
+        UC[CreateGoal · ScreenCandidate · InviteToInterview<br/>MoveStage · BookInterview · PipelineAgent<br/>AnswerQuestion]
+        MgrUC[ManagerAssistant · DecideAsManager<br/>tools read candidates; proposals wait]
+        IvUC[InterviewerRounds · SendRoundFeedback<br/>SummarizeRound]
         AI[StructuredLlmCall<br/>prompt file · checks · cache · UsageMeter]
         Jobs[Background work<br/>@Async · SendDueEmails]
     end
@@ -93,6 +97,12 @@ flowchart LR
         Slots[SeededSlotSource]
     end
     Pages --> UC
+    Manager -- "asks in plain words" --> MgrUC
+    MgrUC -- "tool calls, then a reply" --> AI
+    MgrUC -- "confirmed: manager_decision + email to the recruiter" --> DB
+    Interviewer -- "verdict, notes, transcript" --> IvUC
+    IvUC -- "summary of the transcript" --> AI
+    IvUC -- "round_feedback" --> DB
     UC --> Rules
     UC --> AI
     AI --> Ports
@@ -155,9 +165,9 @@ flowchart LR
    candidate page shows the full history. On a reject, "Draft with AI" writes 2 or 3
    kind feedback points from what the candidate may be told (no scores, nothing about who they are); the recruiter
    edits them, and the rejection email carries the recruiter's text, never their reason.
-6. **Dashboard** (`app/pipeline`): hires against the goal, a funnel chart of how many people reached each stage with
-   measured or assumed pass rates and how many more each stage needs, a gap alert and "lower the bar" suggestions
-   showing how many hires each would add.
+6. **Dashboard** (`app/pipeline`): hires against the goal, a funnel chart of how many people reached each stage
+   ("N reached · M here now") with measured or assumed pass rates, one line on how many more applicants or screened
+   candidates would close the gap, a gap alert and "lower the bar" suggestions showing how many hires each would add.
 
    ![The dashboard's funnel on the demo data](docs/images/dashboard-funnel.jpg)
 7. **Pipeline agent** (`app/agent`): "Ask the agent" reads the forecast through fixed tools and proposes up to 3
@@ -218,11 +228,37 @@ flowchart LR
 - A per-skill scorecard on the interviewer's page.
 - Restore a booking when a reject is undone.
 - Budget-aware resume unlocking.
-- Let the hiring manager move a candidate from their chat (today they shortlist or pass, and the recruiter moves).
+- The hiring manager's chat decides only on finalists (people in the last rounds), not on everyone in the funnel.
+- Before relaxing a must-have, a preview of exactly who would change (who would now meet the bar), not only how many.
 - The review's "nice to have" list: one query for the dashboard's stage history, friendlier errors on a double click
   or an oversized resume, forged buyer lines flagged, cached AI answers deleted with a candidate's data, and others.
 
-## Later: learn from past outcomes to suggest advance or reject
+## Later
+
+Not built, on purpose or for time. Each is a talking point, not a promise.
+
+- **Deploying publicly**: one app and one Postgres on Render or Railway, with the keys in environment variables.
+- **After the offer**: track offers accepted and people who joined ("hire 20" means 20 joiners), and feed the real
+  accept and join rates into the forecast. An offer-negotiation helper could suggest a range from urgency, budget,
+  the candidate's leverage and how they did in the interviews; the recruiter decides, and the range never depends on
+  who the candidate is.
+- **"Ask the manager"**: the recruiter asks the hiring manager's opinion on a borderline candidate; the manager is
+  emailed, and their chat answers "Anything pending on me?". Advice only: the recruiter still decides.
+- **Manager notices**: tell the manager when the recruiter rejects a finalist they shortlisted, and cancel the
+  manager-decision email if the candidate moves before it goes.
+- **Hiring manager, more**: moving a candidate from the chat (today the recruiter makes every move), and the intake
+  and approval from the chat too.
+- **Voice interviews**, and auto-posting to job sites (with a real job-portal integration).
+- **Internal candidates first**: score current employees against the same role profile before hiring outside.
+- **A talent pool**: re-score earlier goals' rejected candidates against a new goal from their saved facts, with no
+  new AI calls.
+- **A recruiter co-pilot chat** across all screens.
+- **India hiring fields**: city or location, notice period, and current and expected CTC as standard fields.
+- **Login and spam protection** for the public pages, **several app instances** (the startup job and the email
+  sender assume one), and **a real calendar** behind interview scheduling.
+- RAG stays under "Left out on purpose" above: the documents are small enough for the prompt.
+
+### Learn from past outcomes to suggest advance or reject
 
 The biggest next step for the AI: predict from past hiring whether a candidate should move forward or be rejected,
 using the company, department, team, hiring manager, red flags and interview feedback. It is not built on purpose:
