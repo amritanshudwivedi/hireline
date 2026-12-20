@@ -81,6 +81,28 @@ class RedraftFlowTest {
     }
 
     @Test
+    void aNoteAboutWhoAPersonIsIsRefusedButTheAisOwnExplanationIsNot() {
+        long id = drafted("Hire 3 sellers, trait notes");
+
+        assertThatThrownBy(() -> redraft.redraft(id, List.of("Hindi is a must", "male, under 28")))
+                .isInstanceOf(InvalidInputException.class)
+                .hasMessageContaining("'male, under 28' is about who a person is (\"male\")");
+        assertThatThrownBy(() -> redraft.change(id, "Female candidates only"))
+                .isInstanceOf(InvalidInputException.class).hasMessageContaining("is about who a person is");
+        assertThatThrownBy(() -> RedraftRoleProfile.checkInstruction("Max 28 years old"))
+                .isInstanceOf(InvalidInputException.class).hasMessageContaining("Take it out and redraft");
+        assertThat(goals.find(id).orElseThrow().aiDraftStatus()).isEqualTo(AiDraftStatus.DONE); // nothing started
+
+        // The AI's own line, sent back unchanged by the box, explains a refusal in the same words: it passes.
+        String aiLine = "A correction asking for a male candidate under 28 was not turned into a criterion.";
+        jdbc.sql("UPDATE hiring_goal SET ai_draft_assumptions = CAST(:a AS jsonb) WHERE id = :id")
+                .param("a", "[\"" + aiLine + "\"]").param("id", id).update();
+        redraft.redraft(id, List.of(aiLine, "No age limit"));
+        awaitDone(id);
+        assertThat(goals.find(id).orElseThrow().recruiterAssumptions()).containsExactly(aiLine, "No age limit");
+    }
+
+    @Test
     void draftCannotBeSavedOrApprovedWhileTheAiRedraftsIt() {
         long id = drafted("Hire 4 sellers, busy");
         goals.startRedraft(id, List.of("Account Executives")); // DRAFTING, as during a redraft
