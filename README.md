@@ -44,20 +44,37 @@ with `MAIL_REDIRECT_TO` set it lands in that inbox like the rest).
 candidate, and what the cache saved. Prices are per model in `hireline.usage.prices` (application.yml, dollars per million tokens): the values
 there are examples, so set your provider's.
 
-**Demo data.**
+**Demo data.** The demo runs on its own database, `hireline_demo`, so loading demo data never touches your working
+data. Docker Compose creates it with a new Postgres volume; on an existing one, create it once:
 
 ```bash
-SPRING_PROFILES_ACTIVE=demo mvn spring-boot:run -Dspring-boot.run.arguments=--seed-demo
+docker compose exec postgres createdb -U hireline hireline_demo
 ```
 
-Empties the database (the interviewers stay) and loads one SDR goal with 34 made-up candidates spread across every
-stage, with backdated history, so the dashboard has measured rates. No AI calls and no emails. The log ends with a
-demo guide: which candidate to open for each talking point. Ids keep counting across re-seeds, so the goal, candidate
-and manager links change each time (the interviewers' links stay): take them from the new guide. Stop any other
-instance on the same database first.
-Without the demo profile the command refuses and changes nothing. The demo profile also shortens email delays to 5 s, and the sender checks every 5 s.
-Before presenting, open the goal page, the dashboard, a candidate page and an interviewer's page once: the first
-request after startup is 2 to 3 times slower.
+Load the demo data once, before presenting (it empties the demo database first, so stop any other app using it):
+
+```bash
+DB_URL=jdbc:postgresql://localhost:5432/hireline_demo SPRING_PROFILES_ACTIVE=demo \
+  mvn spring-boot:run -Dspring-boot.run.arguments=--seed-demo
+```
+
+It loads one SDR goal with 34 made-up candidates spread across every stage, with backdated history, so the dashboard
+has measured rates. No AI calls and no emails. The log ends with a demo guide: which candidate to open for each
+talking point. Ids keep counting across re-seeds, so the goal, candidate and manager links change each time (the
+interviewers' links stay): take them from the new guide. Without the demo profile the command refuses and changes
+nothing. Stop it with Ctrl+C when it has started.
+
+To present, start it again without `--seed-demo` (that would wipe whatever you did live):
+
+```bash
+DB_URL=jdbc:postgresql://localhost:5432/hireline_demo SPRING_PROFILES_ACTIVE=demo mvn spring-boot:run
+```
+
+Or in IntelliJ, run **HireLine demo** (saved in `.run/`): the same start, with the AI settings from `.env`.
+**HireLine demo - reset data** is the seed step. Either way the app is on http://localhost:8080, so nothing else may
+be using that port. The demo profile shortens email delays to 5 s, and the sender checks every 5 s. Before
+presenting, open the goal page, the dashboard, a candidate page and an interviewer's page once: the first request
+after startup is 2 to 3 times slower.
 
 **Tests.** Both need Docker running (a throwaway Postgres through Testcontainers).
 

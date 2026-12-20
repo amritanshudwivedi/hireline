@@ -1,0 +1,16 @@
+<!-- Starts the app on :8080 with the demo profile, on its own database (hireline_demo), with the AI settings from .env.
+     It never re-seeds: the demo data stays as you left it. To load fresh demo data, use "HireLine demo - reset data". -->
+<component name="ProjectRunConfigurationManager">
+  <configuration default="false" name="HireLine demo" type="Application" factoryName="Application">
+    <envs>
+      <env name="SPRING_PROFILES_ACTIVE" value="demo" />
+      <env name="DB_URL" value="jdbc:postgresql://localhost:5432/hireline_demo" />
+    </envs>
+    <option name="MAIN_CLASS_NAME" value="com.hireline.HireLineApplication" />
+    <module name="hireline" />
+    <option name="WORKING_DIRECTORY" value="$PROJECT_DIR$" />
+    <method v="2">
+      <option name="Make" enabled="true" />
+    </method>
+  </configuration>
+</component>

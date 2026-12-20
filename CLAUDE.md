@@ -78,6 +78,9 @@ Rule: core never imports from adapter or Spring. Dependencies point inward.
     No AI calls, no emails: seeded AI results record prompt version and model "seed". The log ends with a demo
     guide (which candidate to open for each talking point). Step 8: candidates still in a human round have a
     booking link (two booked an upcoming slot, one link still open, the rest expired). Code: app/demo (SeedDemo, DemoData).
+    The demo runs on its own database, hireline_demo (docker/initdb creates it with a new volume), so seeding never
+    empties the working one: the README's run steps and the IntelliJ run configs in .run/ ("HireLine demo", and
+    "HireLine demo - reset data" with --seed-demo) set DB_URL to it and the demo profile; the AI settings come from .env.
     Demo sample answers: in the demo profile only, the AI interview page has "Good answer", "OK answer" and
     "Bad answer" links that fill the answer box. The candidate simulator (prompt simulate-candidate v1) writes a
     good, an OK and a bad reply to the AI's latest line, in the background as soon as the page shows that line
