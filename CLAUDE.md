@@ -747,6 +747,11 @@ LLM provider fallback: done (AI provider fallback, below the AI usage section).
 ## Out of scope (mention as future work)
 
 Voice interviews, auto-posting to job sites, RAG, real job-portal integration.
+Automated sourcing (from the user, 20 Dec; README "Later"): the AI searches job sites and profiles for people matching
+the approved role profile (facts with quotes, ProtectedTrait, as screening), drafts a personal outreach message per
+match, and the recruiter approves each one before it goes (rule 3); replies enter the pipeline as candidates, and the
+forecast counts sourced people toward the target, so a short goal can call for more sourcing. Only through each
+site's official access and terms; no second message to someone who did not reply.
 The 20 Dec review (docs/review-2026-12-20: recruiter, QA, AI security, performance) lists what to fix now, after the
 demo and before production; the README "Later" list matches this section.
 Deploying publicly: one app and one Postgres on Render or Railway, keys in environment variables.
