@@ -540,8 +540,9 @@ Candidate communication (added; built in this order, one step at a time):
 ✓ Rejection feedback (after the UI declutter, not a numbered phase; from the user: "candidate must get feedback
    also in the reject email"; the user chose the AI drafts and the recruiter approves).
    - The Reject form has "Feedback for the candidate (optional; goes in the rejection email)" and "Draft with AI",
-     only for someone the rejection email reaches (they applied, or reached round 1; StageEmails) whose resume has been
-     read. A draft saves a hash of its input: one written from facts that changed since (the AI interview was scored,
+     only for someone the rejection email reaches (they applied, or reached round 1; StageEmails; and have an email
+     address) whose resume has been read. A draft saves a hash of the input it was written from (keys in a fixed order,
+     so it holds across restarts): one written from facts that changed since (the AI interview was scored,
      a new profile approved) is not shown. The draft runs in
      the background (rule 5; prompt draft-rejection-feedback v1; cached, rule 8); the form's script (reject-feedback.js)
      polls it and fills the box in place, so nothing typed is lost; text the recruiter wrote is replaced only when they

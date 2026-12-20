@@ -204,7 +204,7 @@ class StageEmailsTest {
         String input = draftFeedback.input(candidates.find(id).orElseThrow(), null).text();
 
         assertThat(input).contains("\"role\":\"Sales Development Representative\"").contains("interview round 2")
-                .contains("\"requirement\"").contains("\"shown_on_resume\"")
+                .containsPattern("\\{\"requirement\":\"[^\"]+\",\"required\":\"(yes|no)\",\"shown_on_resume\":") // fixed order
                 .doesNotContain("Email Candidate").doesNotContain("ai-input@example.com")
                 .doesNotContain("Private note on the decision").doesNotContain("\"text\"");
     }
@@ -217,6 +217,10 @@ class StageEmailsTest {
         assertThat(http.getForObject("/candidates/" + id, String.class)).doesNotContain("data-testid=\"reject-feedback\"");
         assertThat(http.getForObject("/candidates/" + inRoundOne("offered@example.com"), String.class))
                 .contains("data-testid=\"reject-feedback\"").contains("Draft with AI");
+        // An uploaded CV with no email address in it: the rejection email has nowhere to go.
+        long noEmail = inRoundOne("no-email-later@example.com");
+        jdbc.sql("UPDATE candidate SET email = NULL WHERE id = :id").param("id", noEmail).update();
+        assertThat(draftFeedback.start(noEmail)).isEmpty();
     }
 
     @Test
