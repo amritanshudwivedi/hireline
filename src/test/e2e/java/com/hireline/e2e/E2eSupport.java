@@ -75,6 +75,7 @@ abstract class E2eSupport {
 
     @LocalServerPort int port;
     @Autowired LlmClient llm;
+    @Autowired java.util.Optional<com.hireline.core.port.FallbackLlm> fallback;
     @Autowired EmailSender emailSender;
     @Autowired Environment environment;
 
@@ -99,6 +100,7 @@ abstract class E2eSupport {
     @BeforeEach
     void openPage(TestInfo info) {
         assertThat(llm.getClass().getSimpleName()).as("e2e must use the fake LLM").isEqualTo("FakeLlmClient");
+        assertThat(fallback).as("e2e must never reach a fallback AI provider").isEmpty();
         assertThat(emailSender).as("e2e must never reach a mail server").isInstanceOf(RecordingEmailSender.class);
         assertThat(environment.getActiveProfiles()).contains("demo");
 

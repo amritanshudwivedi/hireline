@@ -507,16 +507,23 @@ Candidate communication (added; built in this order, one step at a time):
    (UsageController).
 ✓ AI provider fallback (after AI usage, not a numbered phase; was a P1 item).
    - An optional second provider (hireline.llm.fallback, LLM_FALLBACK_*; off by default), any OpenAI-format API; the
-     defaults point at OpenAI. In StructuredLlmCall, not a wrapping client: when the main provider fails after its
-     retry (an error, a timeout, a billed reply we cannot use, or an answer our checks refuse twice, rule 6), the same
-     call goes to the fallback, with its own retry; both failing fails the call as before, with every reason.
+     defaults point at OpenAI. Only behind a real main provider: never behind the fake AI, whatever .env says, so
+     tests and the offline demo never reach a paid provider (rule 9; tests also pin it off).
+   - In StructuredLlmCall, not a wrapping client: when the main provider fails after its retry (an error, a billed
+     reply we cannot use, or an answer our checks refuse twice, rule 6), the same call goes to the fallback, with its
+     own retry; both failing fails the call as before, with every reason. Unreachable or timed out: no retry on the
+     main provider, the fallback is asked at once (a second timeout would only delay it).
    - The main provider is asked first on every call (no memory of an outage). The cache key holds the model that
-     answered, so a fallback answer is cached under the fallback's model and never credited to the main one; the
-     saved result, AI usage (its own model and price) and the logs say which provider answered.
+     answered, so a fallback answer is cached under the fallback's model and never credited to the main one; before
+     any call, every provider's cached answer is looked up (main first), so the same input never pays twice. The
+     saved result, AI usage (its own model and price) and the logs say which provider answered; an agent run's
+     trace names the model per step, and the run keeps every model that answered it.
    - OpenAI differences are settings: the answer's length field (max_completion_tokens) and temperature (0, or empty
      for models that accept only their default). Its key and model are required when it is on (checked at startup).
    - The fake AI is never a live fallback: canned answers must not reach real candidates.
    - Cut: a circuit breaker (skip a provider that keeps failing), more than one fallback, a fallback for the fake AI.
+     Known limit: in an outage each call still waits for one timeout of the main provider (hireline.llm.read-timeout,
+     120 s) before the fallback is asked.
    Code: core/port (FallbackLlm), adapter/llm (LlmClientConfig, FallbackLlmProperties), app/llm (StructuredLlmCall).
 ✓ UI declutter (after 5c and 6, not a numbered phase): `docs/ui-declutter-plan.md`.
    Dark left sidebar (Goals, Dashboard) on the recruiter pages; plain stage names and IST times (adapter/web Labels);

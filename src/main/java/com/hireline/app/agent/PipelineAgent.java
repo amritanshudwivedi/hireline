@@ -101,7 +101,9 @@ public class PipelineAgent {
         AgentTools tools = new AgentTools(runId, started.goalId(), pipeline, barRelaxation, interviews, candidates,
                 agent, json, Instant.now());
         ArrayNode trace = json.createArrayNode();
-        String model = null;
+        // A run's steps may be answered by different providers (the fallback): each step's entries say which, and
+        // the run keeps every model that answered, in order.
+        java.util.Set<String> models = new java.util.LinkedHashSet<>();
         String promptVersion = prompt.version();
         int step = 0;
         String failure = null;
@@ -112,10 +114,11 @@ public class PipelineAgent {
                 // Not cached: the right answer depends on the goal's live data, which step 1's input does not hold.
                 var result = llm.callUncached(new LlmRequest(prompt.name(), prompt.version(), prompt.text(),
                         input(step, tools, trace)), new AgentStepReader());
-                model = result.model();
+                models.add(result.model());
                 promptVersion = result.promptVersion();
                 for (AgentCall call : result.value().calls()) {
-                    ObjectNode entry = trace.addObject().put("step", step).put("tool", call.tool());
+                    ObjectNode entry = trace.addObject().put("step", step).put("tool", call.tool())
+                            .put("model", result.model());
                     if (call.option() != null) {
                         entry.put("option", call.option());
                     }
@@ -139,6 +142,7 @@ public class PipelineAgent {
             failure = "Failed: " + e.getMessage();
         }
         // Proposals saved before a failure stay: each was checked by code when it was made.
+        String model = models.isEmpty() ? null : String.join(", ", models);
         if (failure != null) {
             agent.finishRun(runId, AgentRun.Status.FAILED, step, failure, null, text(trace), promptVersion, model);
         } else {

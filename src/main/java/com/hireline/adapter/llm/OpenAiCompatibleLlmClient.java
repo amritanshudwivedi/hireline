@@ -84,7 +84,7 @@ public class OpenAiCompatibleLlmClient implements LlmClient {
             throw new LlmException("AI provider returned HTTP " + e.getStatusCode().value() + ": "
                     + abbreviate(e.getResponseBodyAsString()), e);
         } catch (ResourceAccessException e) {
-            throw new LlmException("AI provider unreachable or timed out: " + e.getMessage(), e);
+            throw LlmException.unreachable("AI provider unreachable or timed out: " + e.getMessage(), e);
         }
 
         // Every OpenAI-format API reports what it billed in "usage" (0 if a provider leaves it out). Read first: a reply

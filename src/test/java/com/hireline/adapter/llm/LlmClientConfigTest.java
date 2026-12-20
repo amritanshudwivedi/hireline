@@ -54,6 +54,8 @@ class LlmClientConfigTest {
     }
 
     private static final String[] FALLBACK = {
+            "hireline.llm.provider=openai-compatible",
+            "hireline.llm.api-key=main-key",
             "hireline.llm.fallback.provider=openai-compatible",
             "hireline.llm.fallback.base-url=https://api.openai.com/v1",
             "hireline.llm.fallback.max-tokens=4000",
@@ -79,7 +81,18 @@ class LlmClientConfigTest {
                     assertThat(ctx.getBean(com.hireline.core.port.FallbackLlm.class).client().model())
                             .isEqualTo("openai-model");
                     assertThat(ctx.getBean(FallbackLlmProperties.class).temperature()).isNull();
-                    assertThat(ctx.getBean(LlmClient.class)).isInstanceOf(FakeLlmClient.class); // main unchanged
+                    assertThat(ctx.getBean(LlmClient.class).model()).isEqualTo("deepseek-flash"); // main unchanged
+                });
+    }
+
+    /** Found in review: a local .env turning the fallback on must never send tests or the offline demo to it. */
+    @Test
+    void neverAFallbackBehindTheFakeAi() {
+        context.withPropertyValues(FALLBACK).withPropertyValues("hireline.llm.provider=fake",
+                        "hireline.llm.fallback.api-key=k", "hireline.llm.fallback.model=openai-model")
+                .run(ctx -> {
+                    assertThat(ctx).doesNotHaveBean(com.hireline.core.port.FallbackLlm.class);
+                    assertThat(ctx.getBean(LlmClient.class)).isInstanceOf(FakeLlmClient.class);
                 });
     }
 

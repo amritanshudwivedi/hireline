@@ -2,6 +2,7 @@ package com.hireline.adapter.llm;
 
 import java.util.Map;
 
+import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
@@ -38,9 +39,13 @@ class LlmClientConfig {
                 props.model(), props.maxTokens(), extraBody(props.extraBodyJson(), json));
     }
 
-    /** The second provider, tried when the main one fails (StructuredLlmCall). Off unless configured. */
+    /**
+     * The second provider, tried when the main one fails (StructuredLlmCall). Off unless configured, and never behind
+     * the fake AI: tests and the offline demo must not reach a paid provider, whatever a local .env says (rule 9).
+     */
     @Bean
-    @ConditionalOnProperty(name = "hireline.llm.fallback.provider", havingValue = "openai-compatible")
+    @ConditionalOnExpression("'${hireline.llm.provider:fake}' == 'openai-compatible' "
+            + "and '${hireline.llm.fallback.provider:none}' == 'openai-compatible'")
     FallbackLlm fallbackLlm(FallbackLlmProperties fallback, LlmProperties main, RestClient.Builder builder,
                             ObjectMapper json) {
         if (fallback.apiKey() == null || fallback.apiKey().isBlank()) {

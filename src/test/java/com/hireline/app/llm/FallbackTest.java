@@ -58,7 +58,7 @@ class FallbackTest {
             calls++;
             String answer = answers.isEmpty() ? DOWN : answers.removeFirst();
             if (DOWN.equals(answer)) {
-                throw new LlmException("AI provider unreachable or timed out");
+                throw LlmException.unreachable("AI provider unreachable or timed out", null);
             }
             return new LlmResponse(answer, model + "-0101", request.promptVersion(), 100, 20);
         }
@@ -98,8 +98,7 @@ class FallbackTest {
     private final LlmRequest request = new LlmRequest("extract-resume-facts", "v1", "system", "resume").about(7);
 
     @Test
-    void aProviderThatIsDownTwiceHandsTheCallToTheFallback() {
-        deepseek.answers.add(DOWN);
+    void aProviderThatIsDownHandsTheCallToTheFallbackAtOnceWithoutWaitingThroughARetry() {
         deepseek.answers.add(DOWN);
         openai.answers.add("{\"ok\": true}");
 
@@ -107,7 +106,7 @@ class FallbackTest {
 
         assertThat(result.value()).isEqualTo("accepted");
         assertThat(result.model()).isEqualTo("openai-model-0101"); // saved with the result: who really answered
-        assertThat(deepseek.calls).isEqualTo(2);
+        assertThat(deepseek.calls).isEqualTo(1); // found in review: a second timeout only delays the fallback
         assertThat(recorded).singleElement().satisfies(u -> { // nothing billed by the failed calls
             assertThat(u.model()).isEqualTo("openai-model-0101");
             assertThat(u.outcome()).isEqualTo(LlmUsage.Outcome.PAID);
@@ -130,19 +129,26 @@ class FallbackTest {
     }
 
     @Test
-    void theMainProviderIsAskedFirstEveryTimeAndTheFallbackOnlyWhenItFails() {
+    void theMainProviderIsAskedFirstAndTheFallbackOnlyWhenItFails() {
         deepseek.answers.add("{\"ok\": true}");
         call.call(request, READER);
         assertThat(openai.calls).isZero();
+    }
 
-        // A fallback answer is cached under the fallback's model: once the main provider is back, it answers.
-        LlmRequest other = new LlmRequest("extract-resume-facts", "v1", "system", "another resume");
-        deepseek.answers.add(DOWN);
-        deepseek.answers.add(DOWN);
+    /** Found in review: the same input must not pay the main provider again when the fallback's answer is cached. */
+    @Test
+    void aFallbackAnswerIsReusedFromTheCacheWithoutAskingTheMainProviderAgain() {
+        deepseek.answers.add("{\"ok\": false}");
+        deepseek.answers.add("{\"ok\": false}");
         openai.answers.add("{\"ok\": true}");
-        call.call(other, READER);
-        deepseek.answers.add("{\"ok\": true}");
-        assertThat(call.call(other, READER).model()).isEqualTo("deepseek-flash-0101");
+        call.call(request, READER);
+        int paidToDeepseek = deepseek.calls;
+
+        var again = call.call(request, READER);
+
+        assertThat(again.model()).isEqualTo("openai-model-0101"); // cached under the model that wrote it
+        assertThat(deepseek.calls).isEqualTo(paidToDeepseek);
+        assertThat(recorded.get(recorded.size() - 1).outcome()).isEqualTo(LlmUsage.Outcome.CACHE_HIT);
     }
 
     @Test
@@ -151,8 +157,8 @@ class FallbackTest {
                 .isInstanceOf(LlmCallFailedException.class)
                 .hasMessageContaining("deepseek-flash: AI provider unreachable")
                 .hasMessageContaining("openai-model: AI provider unreachable");
-        assertThat(deepseek.calls).isEqualTo(2);
-        assertThat(openai.calls).isEqualTo(2);
+        assertThat(deepseek.calls).isEqualTo(1);
+        assertThat(openai.calls).isEqualTo(2); // the last provider keeps its retry
     }
 
     @Test
