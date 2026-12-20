@@ -52,7 +52,9 @@ SPRING_PROFILES_ACTIVE=demo mvn spring-boot:run -Dspring-boot.run.arguments=--se
 
 Empties the database (the interviewers stay) and loads one SDR goal with 34 made-up candidates spread across every
 stage, with backdated history, so the dashboard has measured rates. No AI calls and no emails. The log ends with a
-demo guide: which candidate to open for each talking point. Stop any other instance on the same database first.
+demo guide: which candidate to open for each talking point. Ids keep counting across re-seeds, so the goal, candidate
+and manager links change each time (the interviewers' links stay): take them from the new guide. Stop any other
+instance on the same database first.
 Without the demo profile the command refuses and changes nothing. The demo profile also shortens email delays to 5 s, and the sender checks every 5 s.
 Before presenting, open the goal page, the dashboard, a candidate page and an interviewer's page once: the first
 request after startup is 2 to 3 times slower.
@@ -77,14 +79,14 @@ flowchart LR
         Interviewer[Interviewer page<br/>/interviewer/token]
     end
     subgraph app["app/ (use cases, Spring)"]
-        UC[CreateGoal · ScreenCandidate · InviteToInterview<br/>MoveStage · BookInterview · PipelineAgent<br/>AnswerQuestion]
+        UC[CreateGoal · ScreenCandidate · InviteToInterview<br/>MoveStage · BookInterview · PipelineAgent<br/>AnswerQuestion · DropReport · ProfileImpact]
         MgrUC[ManagerAssistant · DecideAsManager<br/>tools read candidates; proposals wait]
         IvUC[InterviewerRounds · SendRoundFeedback<br/>SummarizeRound]
         AI[StructuredLlmCall<br/>prompt file · checks · cache · UsageMeter]
         Jobs[Background work<br/>@Async · SendDueEmails]
     end
     subgraph core["core/ (plain Java: the rules)"]
-        Rules[StageRules · ResumeScorer · InterviewDecision<br/>ProfileRules · ProtectedTrait · Funnel · Booking]
+        Rules[StageRules · ResumeScorer · InterviewDecision<br/>ProfileRules · ProtectedTrait · Funnel · Booking<br/>BiggestDrop · BarChange]
         Ports[[core/port: LlmClient · FallbackLlm · repositories<br/>ResumeTextExtractor · EmailSender · SlotSource]]
     end
     subgraph out["adapter/ (implementations)"]
@@ -163,8 +165,8 @@ flowchart LR
    candidate page shows the full history. On a reject, "Draft with AI" writes 2 or 3
    kind feedback points from what the candidate may be told (no scores, nothing about who they are); the recruiter
    edits them, and the rejection email carries the recruiter's text, never their reason.
-6. **Dashboard** (`app/pipeline`): hires against the goal in whole people ("5 hired, about 4–5 more expected from
-   people already in the pipeline, so about 11 short of 20"), a funnel chart of how many people reached each stage
+6. **Dashboard** (`app/pipeline`): hires against the goal in whole people (on the demo data: "3 hired, about 5–6 more
+   expected from people already in the pipeline, so about 12 short of 20"), a funnel chart of how many people reached each stage
    ("N reached · M here now") with measured or assumed pass rates, one line on how many more applicants or screened
    candidates would close the gap, a gap alert and "lower the bar" suggestions showing how many hires each would add.
    A "Biggest drop" card names the step that loses the most people, its most common reason from the saved data (the
@@ -213,6 +215,8 @@ flowchart LR
   it before approving.
 - The pipeline agent runs only when asked (no schedule), and a new run may propose a relaxation whose draft is still
   waiting for approval.
+- The Biggest drop card needs at least 3 decisions at a step. For a human round its reason is only the interviewers'
+  "Do not hire" verdicts; it does not read their notes or the recruiter's reject reasons.
 - The protected-trait check matches phrases, like the "not on a CV" check: it catches the usual wordings, not every
   one. A model-based check with a recruiter override would catch more.
 - Built for a demo, not production. There is no login and no CSRF protection on the recruiter pages, no spam
