@@ -1,7 +1,5 @@
 # HireLine
 
-> **Demo video:** _link to come_
-
 HireLine takes one hiring goal, such as "Hire 20 people in Sales", and draws a line from it to 20 hires.
 The AI does the reading and drafting: it asks the hiring manager what it needs, drafts the role profile and job
 description, reads resumes, runs a first-round role-play interview and proposes fixes to the pipeline.
