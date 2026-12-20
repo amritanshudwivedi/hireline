@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseBody;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
@@ -39,6 +40,7 @@ import com.hireline.app.scheduling.BookingLinks;
 import com.hireline.core.candidate.Candidate;
 import com.hireline.core.candidate.CandidateQuestion;
 import com.hireline.core.candidate.RoundFeedback;
+import com.hireline.core.candidate.RejectionFeedbackDraft;
 import com.hireline.core.candidate.Stage;
 import com.hireline.core.candidate.StageEvent;
 import com.hireline.core.port.CandidateRepository;
@@ -46,7 +48,6 @@ import com.hireline.core.port.EmailOutbox;
 import com.hireline.core.port.GoalRepository;
 import com.hireline.core.port.InterviewRepository;
 import com.hireline.core.port.InterviewerRepository;
-import com.hireline.core.port.RejectionFeedbackDrafts;
 import com.hireline.core.port.ResumeFactRepository;
 import com.hireline.core.port.ResumeScoreRepository;
 import com.hireline.core.port.RoleProfileRepository;
@@ -83,7 +84,6 @@ class CandidateController {
     private final AskAboutTheJob qa;
     private final QaLinks qaLinks;
     private final DraftRejectionFeedback draftFeedback;
-    private final RejectionFeedbackDrafts feedbackDrafts;
 
     CandidateController(UploadResumes uploadResumes, GoalRepository goals, CandidateRepository candidates,
                         ResumeFactRepository facts, ResumeScoreRepository scores, RoleProfileRepository profiles,
@@ -93,9 +93,8 @@ class CandidateController {
                         Labels labels, SaveRoundFeedback saveFeedback, RoundFeedbackRepository roundFeedback,
                         InterviewerRepository interviewers, CancelEmail cancelEmail, SuggestInterviewer suggest,
                         InterviewerLinks interviewerLinks, AskAboutTheJob qa, QaLinks qaLinks,
-                        DraftRejectionFeedback draftFeedback, RejectionFeedbackDrafts feedbackDrafts) {
+                        DraftRejectionFeedback draftFeedback) {
         this.draftFeedback = draftFeedback;
-        this.feedbackDrafts = feedbackDrafts;
         this.qa = qa;
         this.qaLinks = qaLinks;
         this.suggest = suggest;
@@ -150,18 +149,29 @@ class CandidateController {
         }
     }
 
+    /** Where the draft stands, as the Reject form's script reads it (it fills the box without reloading the page). */
+    public record FeedbackDraftView(String status, String draft) {
+    }
+
     /**
-     * "Draft with AI" in the Reject form: the AI drafts feedback for the candidate in the background; the page
-     * reopens the form and shows the draft to edit. The reason typed so far comes back with it.
+     * "Draft with AI" in the Reject form, from its script: the AI drafts feedback for the candidate in the background
+     * (rule 5); the script then polls the GET below. Nothing the recruiter typed is sent or lost.
      */
     @PostMapping("/candidates/{id}/rejection-feedback")
-    String draftRejectionFeedback(@PathVariable long id, @RequestParam(required = false) String reason,
-                                  RedirectAttributes redirect) {
+    @ResponseBody
+    FeedbackDraftView draftRejectionFeedback(@PathVariable long id) {
         if (draftFeedback.start(id)) {
             draftFeedback.draftInBackground(id);
         }
-        redirect.addFlashAttribute("rejectReason", reason);
-        return "redirect:/candidates/" + id + "?reject#stage";
+        return feedbackDraft(id);
+    }
+
+    @GetMapping("/candidates/{id}/rejection-feedback")
+    @ResponseBody
+    FeedbackDraftView feedbackDraft(@PathVariable long id) {
+        return draftFeedback.current(id)
+                .map(d -> new FeedbackDraftView(d.status().name(), d.status() == RejectionFeedbackDraft.Status.DONE ? d.draft() : null))
+                .orElse(new FeedbackDraftView("NONE", null));
     }
 
     /** The interviewer's feedback on the human round the candidate is in: saved without a move. */
@@ -287,7 +297,7 @@ class CandidateController {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No candidate " + id));
         model.addAttribute("candidate", candidate);
         model.addAttribute("feedbackOffered", DraftRejectionFeedback.offered(candidate));
-        model.addAttribute("feedbackDraft", feedbackDrafts.find(id).orElse(null));
+        model.addAttribute("feedbackDraft", draftFeedback.current(id).orElse(null));
         model.addAttribute("goal", goals.find(candidate.goalId()).orElseThrow());
         model.addAttribute("facts", facts.findByCandidate(id));
         RoleProfile approved = profiles.findLatestApproved(candidate.goalId()).orElse(null);

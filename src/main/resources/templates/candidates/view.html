@@ -4,8 +4,8 @@
     <meta charset="utf-8">
     <title>HireLine · Candidate</title>
     <link rel="stylesheet" href="/app.css">
-    <meta th:if="${candidate.aiFactsStatus().name() == 'EXTRACTING'
-                   or (feedbackDraft != null and feedbackDraft.status().name() == 'DRAFTING')}" http-equiv="refresh" content="2">
+    <meta th:if="${candidate.aiFactsStatus().name() == 'EXTRACTING'}" http-equiv="refresh" content="2">
+    <script th:src="@{/reject-feedback.js}" src="/reject-feedback.js" defer></script>
     <script th:src="@{/copy.js}" src="/copy.js"></script>
 </head>
 <body class="app">
@@ -108,7 +108,7 @@
 
     <details th:each="m : ${stages.moves()}" th:if="${m.to().name() == 'REJECTED'}" class="stage-move reject"
              th:attr="data-testid=${'move-' + m.to()}"
-             th:open="${rejectOpen == true or param.reject != null}">
+             th:open="${rejectOpen == true}">
         <summary data-testid="open-reject">Reject…</summary>
         <form method="post" th:action="@{/candidates/{id}/stage(id=${candidate.id()})}">
             <input type="hidden" name="from" th:value="${candidate.stage()}">
@@ -120,23 +120,27 @@
                 <textarea name="reason" rows="2" th:required="${m.needsReason()}"
                           th:text="${rejectReason}"></textarea>
             </label>
-            <!-- Feedback for the candidate, in the rejection email: the AI drafts it, the recruiter edits it (rule 11). -->
+            <!-- Feedback for the candidate, in the rejection email: the AI drafts it, the recruiter edits it (rule 11).
+                 The script (reject-feedback.js) asks for a draft and fills the box in place, so nothing typed is lost. -->
             <div th:if="${feedbackOffered}" class="reject-feedback" data-testid="reject-feedback"
-                 th:with="d=${feedbackDraft}, drafting=${d != null and d.status().name() == 'DRAFTING'}">
+                 th:with="d=${feedbackDraft}" th:attr="data-url=@{/candidates/{id}/rejection-feedback(id=${candidate.id()})},
+                          data-status=${d == null ? 'NONE' : d.status().name()}">
                 <label>Feedback for the candidate (optional; goes in the rejection email)
                     <textarea name="feedback" rows="4" maxlength="1200" data-testid="feedback-for-candidate"
                               placeholder="A few kind, specific points they can use next time. Leave empty to send the email without feedback."
                               th:text="${rejectFeedback != null} ? ${rejectFeedback}
                                        : (${d != null and d.status().name() == 'DONE'} ? ${d.draft()} : '')"></textarea>
                 </label>
-                <p th:if="${drafting}" class="muted" data-testid="feedback-drafting">The AI is drafting feedback…</p>
-                <p th:if="${d != null and d.status().name() == 'DONE' and rejectFeedback == null}" class="muted"
-                   data-testid="feedback-drafted"><span class="badge">AI-drafted</span> from the resume check and the AI
-                    interview, never from your reasons or interviewer notes. Read and edit it: what you send is yours.</p>
-                <p th:if="${d != null and d.status().name() == 'FAILED'}" class="problems" data-testid="feedback-failed">
+                <p class="muted" data-testid="feedback-drafting" hidden>The AI is drafting feedback…</p>
+                <p class="muted" data-testid="feedback-drafted"
+                   th:hidden="${d == null or d.status().name() != 'DONE' or rejectFeedback != null}"><span class="badge">AI-drafted</span>
+                    from the resume check and the AI interview, never from your reasons or interviewer notes. Read and edit
+                    it: what you send is yours.</p>
+                <p class="muted" data-testid="feedback-ready" hidden>The AI's draft is ready.
+                    <button type="button" class="secondary small" data-testid="use-draft">Replace my text with it</button></p>
+                <p class="problems" data-testid="feedback-failed" th:hidden="${d == null or d.status().name() != 'FAILED'}">
                     The AI could not draft feedback. Write your own, or leave it empty.</p>
-                <button type="submit" th:unless="${drafting}" class="secondary small" data-testid="draft-feedback" formnovalidate
-                        th:formaction="@{/candidates/{id}/rejection-feedback(id=${candidate.id()})}"
+                <button type="button" class="secondary small" data-testid="draft-feedback"
                         th:text="${d == null} ? 'Draft with AI' : 'Draft again'">Draft with AI</button>
             </div>
             <button class="secondary" data-testid="reject">Reject</button>

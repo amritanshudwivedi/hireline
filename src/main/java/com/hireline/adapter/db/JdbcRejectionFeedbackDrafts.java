@@ -25,7 +25,7 @@ class JdbcRejectionFeedbackDrafts implements RejectionFeedbackDrafts {
         return jdbc.sql("""
                 INSERT INTO rejection_feedback_draft (candidate_id, status) VALUES (:id, 'DRAFTING')
                 ON CONFLICT (candidate_id) DO UPDATE
-                    SET status = 'DRAFTING', draft = NULL, error = NULL, prompt_version = NULL, model = NULL, created_at = now()
+                    SET status = 'DRAFTING', error = NULL, created_at = now()
                     WHERE rejection_feedback_draft.status <> 'DRAFTING'
                        OR rejection_feedback_draft.created_at < now() - interval '2 minutes'
                 """).param("id", candidateId).update() == 1;
@@ -50,6 +50,11 @@ class JdbcRejectionFeedbackDrafts implements RejectionFeedbackDrafts {
     public void markFailed(long candidateId, String error) {
         jdbc.sql("UPDATE rejection_feedback_draft SET status = 'FAILED', error = :error WHERE candidate_id = :id AND status = 'DRAFTING'")
                 .param("id", candidateId).param("error", error, Types.VARCHAR).update();
+    }
+
+    @Override
+    public void delete(long candidateId) {
+        jdbc.sql("DELETE FROM rejection_feedback_draft WHERE candidate_id = :id").param("id", candidateId).update();
     }
 
     private RejectionFeedbackDraft map(ResultSet rs, int row) throws SQLException {

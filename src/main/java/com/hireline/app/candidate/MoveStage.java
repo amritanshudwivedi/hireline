@@ -21,6 +21,7 @@ import com.hireline.core.port.CandidateRepository;
 import com.hireline.core.scheduling.Booking;
 import com.hireline.core.port.InterviewRepository;
 import com.hireline.core.port.InterviewerRepository;
+import com.hireline.core.port.RejectionFeedbackDrafts;
 import com.hireline.core.port.RoleProfileRepository;
 import com.hireline.core.port.StageEventRepository;
 import com.hireline.core.profile.PlanInUse;
@@ -44,11 +45,13 @@ public class MoveStage {
     private final InterviewerRepository interviewers;
     private final TransactionTemplate tx;
     private final StageEmails stageEmails;
+    private final RejectionFeedbackDrafts feedbackDrafts;
     private final BookingLinks bookingLinks;
 
     public MoveStage(CandidateRepository candidates, RoleProfileRepository profiles, RoundPlans roundPlans,
                      InterviewRepository interviews, StageEventRepository events, InterviewerRepository interviewers,
-                     TransactionTemplate tx, StageEmails stageEmails, BookingLinks bookingLinks) {
+                     TransactionTemplate tx, StageEmails stageEmails, BookingLinks bookingLinks, RejectionFeedbackDrafts feedbackDrafts) {
+        this.feedbackDrafts = feedbackDrafts;
         this.stageEmails = stageEmails;
         this.bookingLinks = bookingLinks;
         this.candidates = candidates;
@@ -152,6 +155,7 @@ public class MoveStage {
             Interviewer interviewer = interviewerId == null ? null : interviewers.find(interviewerId).orElseThrow();
             Booking bookingLink = bookingLinks.afterMove(candidateId, to, interviewer);
             stageEmails.afterMove(candidate, to, round(plan, to), interviewer, bookingLink, feedback);
+            feedbackDrafts.delete(candidateId); // a draft is for the stage it was written in, never a later reject
         });
     }
 

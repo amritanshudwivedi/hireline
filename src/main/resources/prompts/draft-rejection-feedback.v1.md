@@ -19,5 +19,7 @@ Rules:
   "recommendation", "borderline"). Say "the role asks for", not "must-have".
 - Nothing about who the candidate is: never age, gender, religion, caste, ethnicity, nationality, accent, marital
   status, family, health or disability. Only what their resume and their answers showed.
+- If "previous_draft" is given, the recruiter asked for another version: write different points (another angle or
+  other wording), with the same rules.
 - Do not promise anything (another interview, a future opening) and do not give the reason for the decision
   beyond what the points say.

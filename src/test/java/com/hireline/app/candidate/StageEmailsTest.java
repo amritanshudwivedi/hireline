@@ -105,6 +105,56 @@ class StageEmailsTest {
                 .doesNotContain("Weak objection handling").doesNotContain("outbound prospecting"); // the AI's draft was replaced
     }
 
+    /** The page's button: drafted in the background, then shown to the recruiter. */
+    @Test
+    void draftWithAiFromThePageFinishesInTheBackground() {
+        long id = inRoundOne("draft-button@example.com");
+        http.postForObject("/candidates/" + id + "/rejection-feedback", null, String.class);
+        await().atMost(Duration.ofSeconds(10)).until(() -> feedbackDrafts.find(id)
+                .map(d -> d.status() != RejectionFeedbackDraft.Status.DRAFTING).orElse(false));
+        assertThat(feedbackDrafts.find(id).orElseThrow().status()).isEqualTo(RejectionFeedbackDraft.Status.DONE);
+    }
+
+    /** A draft belongs to the stage it was written in: a move clears it, so a later reject never sends it unasked. */
+    @Test
+    void aMoveClearsTheDraft() {
+        long id = inRoundOne("cleared@example.com");
+        draftFeedback.start(id);
+        draftFeedback.draft(id);
+        moveStage.move(id, Stage.ROUND_1, Stage.ROUND_2, null, kavya());
+        assertThat(feedbackDrafts.find(id)).isEmpty();
+        assertThat(http.getForObject("/candidates/" + id, String.class)).contains("Draft with AI")
+                .doesNotContain("outbound prospecting, so make");
+    }
+
+    /** "Draft again" sends the last draft, so the AI writes another version (and the call is still cached by input). */
+    @Test
+    void draftAgainAsksForAnotherVersion() {
+        long id = inRoundOne("again@example.com");
+        draftFeedback.start(id);
+        draftFeedback.draft(id);
+        String first = feedbackDrafts.find(id).orElseThrow().draft();
+        jdbc.sql("UPDATE rejection_feedback_draft SET created_at = now() - interval '3 minutes' WHERE candidate_id = :id")
+                .param("id", id).update();
+        assertThat(draftFeedback.start(id)).isTrue();
+        assertThat(draftFeedback.input(candidates.find(id).orElseThrow(), feedbackDrafts.find(id).orElseThrow().draft()))
+                .contains("\"previous_draft\"").contains("outbound prospecting");
+        assertThat(first).isNotBlank();
+    }
+
+    /** A draft cut off by a restart does not spin forever: after 2 minutes it reads as failed and can be redone. */
+    @Test
+    void aStuckDraftReadsAsFailedAfterTwoMinutes() {
+        long id = inRoundOne("stuck@example.com");
+        draftFeedback.start(id);
+        assertThat(draftFeedback.current(id).orElseThrow().status()).isEqualTo(RejectionFeedbackDraft.Status.DRAFTING);
+        jdbc.sql("UPDATE rejection_feedback_draft SET created_at = now() - interval '3 minutes' WHERE candidate_id = :id")
+                .param("id", id).update();
+        assertThat(draftFeedback.current(id).orElseThrow().status()).isEqualTo(RejectionFeedbackDraft.Status.FAILED);
+        assertThat(http.getForObject("/candidates/" + id + "/rejection-feedback", String.class)).contains("\"FAILED\"");
+        assertThat(draftFeedback.start(id)).isTrue();
+    }
+
     @Test
     void aRejectionWithoutFeedbackReadsAsBefore() {
         long id = inRoundOne("nofeedback@example.com");
