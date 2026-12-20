@@ -592,8 +592,12 @@ Candidate communication (added; built in this order, one step at a time):
    - Logs (from the user, 20 Dec: "the logs show no API activity"): StructuredLlmCall writes one INFO line per AI
      answer (logger hireline.ai: feature, prompt and version, model, tokens in and out, cost or what a cache hit saved,
      time, cache hit / miss / off, main or fallback provider, refused by our checks), and adapter/web RequestLog one per
-     web request (logger hireline.http: method, path, status, time; not static files or the actuator). Never personal
-     data: no prompt or answer text, resume, name or email, no query string, and a private link's token shows as {token}.
+     web request (logger hireline.http: method, path, status, time, and the names of the fields sent with an uploaded
+     file's size; not static files or the actuator). Never personal data: no prompt or answer text, resume, name or
+     email, no field value or query string, and a private link's token shows as {token}. For testing only,
+     hireline.log.request-values (HIRELINE_LOG_REQUEST_VALUES, off by default; a warning at startup while on) adds the
+     values: a field named like name, email or phone masked whole, emails and phone numbers masked anywhere, files as
+     their size, values cut at 200 characters; free text is shown as typed, so made-up data only.
    - Cut: budgets and alerts, a time filter, cached-token discounts some providers give.
    Code: core/usage (Feature, Price, LlmUsage, UsageLine), app/usage (UsageMeter, UsageReport), adapter/web
    (UsageController).

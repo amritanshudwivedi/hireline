@@ -1,11 +1,31 @@
 package com.hireline.adapter.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
 
 /** The request log line: a private link's token never reaches the log, and static files are not logged. */
+@ExtendWith(OutputCaptureExtension.class)
 class RequestLogTest {
+
+    /** Code review: an exception nothing handled becomes a 500 after the filter, so the line must say 500. */
+    @Test
+    void aRequestThatThrowsIsLoggedAs500(CapturedOutput output) {
+        var request = new MockHttpServletRequest("POST", "/candidates/12/move");
+        assertThatThrownBy(() -> new RequestLog(false).doFilter(request, new MockHttpServletResponse(),
+                (req, res) -> { throw new IllegalStateException("boom"); }))
+                .hasMessage("boom");
+        assertThat(output.getOut()).containsPattern("POST /candidates/12/move 500 \\d+ms");
+    }
 
     @Test
     void aPrivateLinksTokenIsMasked() {
@@ -24,6 +44,34 @@ class RequestLogTest {
         assertThat(RequestLog.safePath("/candidates/12/move")).isEqualTo("/candidates/12/move");
         assertThat(RequestLog.safePath("/interviewers")).isEqualTo("/interviewers");
         assertThat(RequestLog.safePath("/")).isEqualTo("/");
+        // Code review: a session id in the URL never reaches the log.
+        assertThat(RequestLog.safePath("/goals/3;jsessionid=6F2A9C1D")).isEqualTo("/goals/3");
+    }
+
+    @Test
+    void theLineNamesTheFieldsButNeverTheirValues() {
+        Map<String, String[]> params = new LinkedHashMap<>();
+        params.put("name", new String[] {"Priya Sharma"});
+        params.put("email", new String[] {"priya@example.com"});
+        Map<String, Long> files = Map.of("resume", 186_368L);
+
+        assertThat(RequestLog.fields(params, files)).isEqualTo(" fields=[name, email, resume(182 KB)]");
+        assertThat(RequestLog.fields(Map.of(), Map.of())).isEmpty();
+    }
+
+    @Test
+    void theValuesLineForTestingMasksPeopleAndShowsFilesAsTheirSize() {
+        Map<String, String[]> params = new LinkedHashMap<>();
+        params.put("name", new String[] {"Priya Sharma"});
+        params.put("candidateEmail", new String[] {"priya@example.com"});
+        params.put("message", new String[] {"Call me on +91 98765 43210 or write to priya@example.com"});
+        params.put("reason", new String[] {"x".repeat(300)});
+
+        String values = RequestLog.values(params, Map.of("files", 2_200_000L));
+
+        assertThat(values).contains("name=***", "candidateEmail=***", "message=Call me on *** or write to ***@***",
+                "files=(file, 2.1 MB)").doesNotContain("Priya", "98765", "example.com");
+        assertThat(values).contains("x".repeat(RequestLog.MAX_VALUE) + "…").doesNotContain("x".repeat(RequestLog.MAX_VALUE + 1));
     }
 
     @Test
