@@ -56,6 +56,8 @@ Empties the database (the interviewers stay) and loads one SDR goal with 34 made
 stage, with backdated history, so the dashboard has measured rates. No AI calls and no emails. The log ends with a
 demo guide: which candidate to open for each talking point. Stop any other instance on the same database first.
 Without the demo profile the command refuses and changes nothing. The demo profile also shortens email delays to 30 s.
+Before presenting, open the goal page, the dashboard, a candidate page and an interviewer's page once: the first
+request after startup is 2 to 3 times slower.
 
 **Tests.** Both need Docker running (a throwaway Postgres through Testcontainers).
 
@@ -75,15 +77,16 @@ flowchart LR
         Pages[Recruiter pages<br/>Candidate pages]
     end
     subgraph app["app/ (use cases, Spring)"]
-        UC[CreateGoal · ScreenCandidate · InviteToInterview<br/>MoveStage · BookInterview · PipelineAgent]
+        UC[CreateGoal · ScreenCandidate · InviteToInterview<br/>MoveStage · BookInterview · PipelineAgent<br/>ManagerAssistant · AnswerQuestion]
+        AI[StructuredLlmCall<br/>prompt file · checks · cache · UsageMeter]
         Jobs[Background work<br/>@Async · SendDueEmails]
     end
     subgraph core["core/ (plain Java: the rules)"]
-        Rules[StageRules · ResumeScorer · InterviewDecision<br/>ProfileRules · Funnel · Booking]
-        Ports[[core/port: LlmClient · repositories<br/>ResumeTextExtractor · EmailSender · SlotSource]]
+        Rules[StageRules · ResumeScorer · InterviewDecision<br/>ProfileRules · ProtectedTrait · Funnel · Booking]
+        Ports[[core/port: LlmClient · FallbackLlm · repositories<br/>ResumeTextExtractor · EmailSender · SlotSource]]
     end
     subgraph out["adapter/ (implementations)"]
-        LLM[OpenAiCompatibleLlmClient<br/>FakeLlmClient]
+        LLM[OpenAiCompatibleLlmClient<br/>main + optional fallback<br/>FakeLlmClient]
         DB[(Postgres<br/>JDBC + Flyway)]
         Tika[Tika extractor]
         SMTP[SMTP sender]
@@ -91,6 +94,8 @@ flowchart LR
     end
     Pages --> UC
     UC --> Rules
+    UC --> AI
+    AI --> Ports
     UC --> Ports
     Jobs --> Ports
     Ports -.implemented by.-> LLM & DB & Tika & SMTP & Slots
@@ -100,7 +105,9 @@ flowchart LR
 
 - `core/` never imports Spring or an adapter; `ArchitectureTest` fails the build if it does.
 - Every AI call goes through `LlmClient` and `StructuredLlmCall`: a versioned prompt file, JSON checked against the
-  expected shape, one retry, then the item is marked failed. Results are cached by input and prompt version.
+  expected shape, one retry, then the item is marked failed. Results are cached by input and prompt version. With a
+  fallback provider set, a call the main provider fails goes to it before failing. Every answer, paid or cached, is
+  recorded with its tokens and cost (`UsageMeter`).
 - Emails go into an outbox table first. A background sender delivers them, so an email can be delayed, cancelled
   before it goes, retried during a mail outage and shown on the candidate page.
 
@@ -110,11 +117,14 @@ flowchart LR
   rules. The AI never gives the final score, so every number can be explained line by line.
 - **Quotes are checked.** A resume fact counts only if its quote is found in the resume; an interview skill score of
   2 or more counts only with a quote found in the candidate's own messages.
-- **Humans approve.** The AI never moves a candidate, never lowers the bar and never writes an email.
-  The pipeline agent proposes actions; the recruiter approves each one, and it then runs through the same code a
-  recruiter would use by hand.
+- **Humans approve.** The AI never moves a candidate, never lowers the bar and never sends an email it wrote: the
+  one AI-written text in an email, rejection feedback, is drafted for the recruiter, who edits it before it goes.
+  The pipeline agent and the manager chat propose actions; a person approves each one, and it then runs through the
+  same code a recruiter would use by hand. How many proposals were saved is said by code, never by the AI's text.
 - **Versions, not edits.** An approved role profile never changes; an edit starts a new version. Each AI result
   records its prompt version and model, and every stage move is saved with who made it and why.
+- **Who a person is is never a requirement.** Gender, age, religion, caste, marital status, disability and the like
+  are refused in criteria, rounds, the interview and the public job description; an AI draft drops them and says so.
 - **Read once, score many times.** Resume facts are saved, so changing the profile re-scores everyone with no new AI calls.
 - **Treat what people type as data.** Candidate messages and the manager's answers go to the AI as JSON data, with a
   phrase check for instructions. Red-team results: [docs/red-team-phase4.md](docs/red-team-phase4.md).
@@ -129,7 +139,8 @@ flowchart LR
 
 1. **Goal to approved profile** (`app/goal`): the manager writes the goal in plain words and picks 3 to 7 rounds.
    The AI asks up to 5 questions, then drafts the criteria, the round plan, the round-1 interview and a job
-   description, and lists its assumptions. The manager corrects, redrafts or edits, then approves. The job page goes live.
+   description, and lists its assumptions. The manager corrects, redrafts or edits, then approves. The job page goes
+   live. The goals list shows hires so far against each target.
 2. **Resumes to a ranked list** (`app/candidate`): uploads and job-page applications are turned into text (Tika).
    The AI pulls one fact per criterion, with a quote, and code scores and ranks.
 3. **Round 1, the AI interview** (`app/interview`): a private link opens a sales role-play chat with code-enforced
@@ -140,13 +151,15 @@ flowchart LR
    private link to their page. There they read the resume and send their verdict (Strong hire / Weak hire / Do not
    hire), notes and an optional transcript, which the AI summarizes with checked quotes. The recruiter then decides.
 5. **Stage moves** (`core/candidate/StageRules`): one step at a time; a reason for every reject, undo and override
-   of the AI's recommendation. The candidate page shows the full history. On a reject, "Draft with AI" writes 2 or 3
+   of the AI's recommendation. Leaving round 1 closes the candidate's AI interview link (an undo reopens it). The
+   candidate page shows the full history. On a reject, "Draft with AI" writes 2 or 3
    kind feedback points from what the candidate may be told (no scores, nothing about who they are); the recruiter
    edits them, and the rejection email carries the recruiter's text, never their reason.
 6. **Dashboard** (`app/pipeline`): hires against the goal, the funnel with measured or assumed pass rates, a gap
    alert and "lower the bar" suggestions showing how many hires each would add.
 7. **Pipeline agent** (`app/agent`): "Ask the agent" reads the forecast through fixed tools and proposes up to 3
-   actions with a reason; nothing happens until the recruiter approves.
+   actions with a reason; nothing happens until the recruiter approves. Code's own line says how many proposals it
+   saved, beside the AI's summary.
 8. **Company context and candidate Q&A** (`app/company`, `app/qa`): documents about the company, the sales
    department and the team feed the intake and the profile draft. Candidates ask about the job from a link in their
    emails; the AI answers only from those documents, the job page and the interview process, says which it used,
@@ -154,7 +167,8 @@ flowchart LR
    or the candidate page), and the reply is emailed to the candidate and shown on their page. The AI is never given
    anything about a candidate.
 9. **AI usage** (`app/usage`): every AI answer is recorded with its tokens, the feature it served and the candidate
-   it was about; cost comes from configured per-model prices, and a cache hit counts as money saved.
+   it was about; cost comes from configured per-model prices, and a cache hit counts as money saved. The page shows
+   spend per feature, per goal (with cost per hire), per candidate and per model.
 10. **Hiring manager chat** (`app/manager`): the manager gets a private link per goal and asks in their own words
    ("who are the top candidates?", "why is Priya above Rahul?", "shortlist Priya, strong discovery calls"). The AI
    answers through fixed tools that read the ranked list and the checked evidence, and proposes; the manager confirms
@@ -182,6 +196,11 @@ flowchart LR
   it before approving.
 - The pipeline agent runs only when asked (no schedule), and a new run may propose a relaxation whose draft is still
   waiting for approval.
+- The protected-trait check matches phrases, like the "not on a CV" check: it catches the usual wordings, not every
+  one. A model-based check with a recruiter override would catch more.
+- Built for a demo, not production. There is no login and no CSRF protection on the recruiter pages, no spam
+  protection or rate limit on the public job page, and no cap on AI spending. The review below lists these with
+  their fixes.
 
 ## Next (P1)
 
@@ -194,10 +213,11 @@ flowchart LR
   time, as auto-reject is planned (design rule 3); a changed policy means an old reply is wrong, so each learned
   reply shows its source and date.
 - A per-skill scorecard on the interviewer's page.
-- An LLM provider fallback (a second provider on timeout or bad output).
 - Restore a booking when a reject is undone.
 - Budget-aware resume unlocking.
 - Let the hiring manager move a candidate from their chat (today they shortlist or pass, and the recruiter moves).
+- The review's "nice to have" list: one query for the dashboard's stage history, friendlier errors on a double click
+  or an oversized resume, forged buyer lines flagged, cached AI answers deleted with a candidate's data, and others.
 
 ## Later: learn from past outcomes to suggest advance or reject
 
@@ -219,3 +239,5 @@ only from past yes/no decisions.
 - [docs/red-team-phase4.md](docs/red-team-phase4.md): prompt-injection attempts on the AI interview and what stopped them.
 - [docs/recruiter-review.md](docs/recruiter-review.md): a first-time recruiter's view of the app.
 - [docs/ui-declutter-plan.md](docs/ui-declutter-plan.md): the UI rules the recruiter pages follow.
+- [docs/review-2026-12-20/](docs/review-2026-12-20/README.md): an end-to-end review by four reviewers (a recruiter,
+  QA, AI security, performance), with a combined list of what to fix now, after the demo and before production.
