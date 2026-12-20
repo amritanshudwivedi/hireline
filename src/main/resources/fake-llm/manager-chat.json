@@ -1,0 +1,26 @@
+{
+  "scripted": [
+    {
+      "when": "\"history\":[]",
+      "response": {
+        "calls": [ { "tool": "list_candidates", "stage": "all", "limit": 5 } ]
+      }
+    },
+    {
+      "when": "\"manager_message\":\"Shortlist",
+      "response": {
+        "calls": [
+          { "tool": "propose_decision", "candidate": "C1", "decision": "shortlist", "reason": "" },
+          { "tool": "reply", "text": "I proposed shortlisting the top-ranked candidate (C1 in the list). It waits for your confirmation below the chat: add your reason there." }
+        ]
+      }
+    },
+    {
+      "response": {
+        "calls": [
+          { "tool": "reply", "text": "These are the top candidates you can decide on, best first. Ask me why one ranks above another, or tell me whom to shortlist or pass on." }
+        ]
+      }
+    }
+  ]
+}

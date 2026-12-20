@@ -6,6 +6,7 @@ public enum Feature {
     INTAKE_AND_PROFILE("Intake and role profile"),
     AI_INTERVIEW("AI interview"),
     PIPELINE_AGENT("Pipeline agent"),
+    HIRING_MANAGER("Hiring manager chat"),
     CANDIDATE_QA("Candidate Q&A"),
     ROUND_SUMMARY("Interviewer transcript summary"),
     REJECTION_FEEDBACK("Rejection feedback"),
@@ -29,6 +30,7 @@ public enum Feature {
             case "intake-turn", "intake-questions", "draft-role-profile" -> INTAKE_AND_PROFILE;
             case "interview-turn", "score-interview" -> AI_INTERVIEW;
             case "pipeline-agent" -> PIPELINE_AGENT;
+            case "manager-chat" -> HIRING_MANAGER;
             case "answer-candidate-question" -> CANDIDATE_QA;
             case "summarize-round" -> ROUND_SUMMARY;
             case "draft-rejection-feedback" -> REJECTION_FEEDBACK;

@@ -155,7 +155,7 @@ Rule: core never imports from adapter or Spring. Dependencies point inward.
 8. `llm_cache`: hash of (prompt, version, model, input) → validated answer, with the input and output tokens of the
    call that paid for it (0 on rows from before AI usage), so a cache hit can count what it saved
 9. `email_message`: candidate_id, kind (THANK_YOU, INTERVIEW_INVITE, NEXT_ROUND, REJECTION, BOOKING_CONFIRMED,
-   BOOKING_REMINDER, INTERVIEWER_BOOKING, RECRUITER_QUESTION, RECRUITER_REPLY), for_stage (the stage
+   BOOKING_REMINDER, INTERVIEWER_BOOKING, RECRUITER_QUESTION, RECRUITER_REPLY, MANAGER_DECISION), for_stage (the stage
    a stage email was for; NULL for THANK_YOU), to, subject, body, status, send_after, sent_at
 10. `interviewer`: name, role, skills (text), active, email, department, team, access_token (the private link to
     their own page, step 10; unique, from gen_random_uuid). Shared by every goal; seeded with 7 made-up people
@@ -196,6 +196,12 @@ Rule: core never imports from adapter or Spring. Dependencies point inward.
 19. `rejection_feedback_draft`: candidate_id (one per candidate, a new draft replaces it; deleted by any stage
     move and with the candidate), status (DRAFTING/DONE/FAILED), run (uuid, new per press; only that call saves), draft, input_hash (the AI's points, "- " lines), error, prompt_version, model,
     created_at. Only the draft shown to the recruiter: what the candidate got is in the rejection email's body.
+
+20. `manager_turn`: goal_id, message (the hiring manager's), status (ANSWERING/DONE/FAILED), answer, error, trace
+    (JSON: every tool call and its result), prompt_version, model, created_at, answered_at. One ANSWERING per goal.
+21. `manager_decision`: goal_id, candidate_id, turn_id, decision (SHORTLIST/PASS), reason (the manager's), status
+    (PROPOSED/CONFIRMED/DISMISSED/STALE), for_stage (where the candidate was when confirmed), created_at, decided_at.
+    The same proposal is never PROPOSED twice for a candidate. Also `hiring_goal.manager_token`: the manager's private link.
 
 ## Stages (state machine)
 
@@ -570,6 +576,36 @@ Candidate communication (added; built in this order, one step at a time):
      draft row keeps the AI's last draft until a new one).
    Code: core/candidate (RejectionFeedback), app/candidate (DraftRejectionFeedback, RejectionFeedbackReader),
    adapter/web (CandidateController).
+✓ Hiring manager shortlisting (from the user, after step 11; not a numbered phase).
+   - A private link per goal (hiring_goal.manager_token, no login, like the interviewer's page): /manager/{token}, a
+     chat where the hiring manager asks about the candidates in their own words and shortlists or passes. The goal page
+     has the link with a copy button; the demo guide prints it.
+   - One message at a time (500 characters; a partial unique index); instruction-like text is refused before any AI
+     call (CandidateInput). The answer runs in the background (rule 5) as the pipeline agent does: prompt manager-chat v1
+     through StructuredLlmCall.callUncached (validated, retried once; not cached, rule 8's exception, the data is live),
+     for the goal; each step the AI returns tool calls as JSON, code runs them and sends the results back as JSON data,
+     with the manager's message and the last 3 answers as data. Code limits: 5 steps, 8 calls a step, 3 proposals a
+     message, a reply of 800 characters. A restart fails a cut-off answer (the manager asks again).
+   - Fixed tools (app/manager ManagerTools): list_candidates (ranked as on the goal page, only people still to decide:
+     not rejected, offered or hired; handles C1, C2, … for this answer; name, stage, resume score, all must-haves, the AI
+     interview's decision, interviewers' verdicts), explain_candidate (each requirement as the resume showed it, with the
+     verified quote; each counted skill with its quote; verdicts), propose_decision (a handle from this answer, shortlist
+     or pass, and a reason that must be the manager's own words from their message, else empty), reply. Never an email
+     address, resume text, recruiter notes, interviewer notes or transcripts.
+   - The manager decides: each proposal shows under the chat with a reason box (required, 500 characters) and
+     Confirm / Dismiss. Confirm records it (manager_decision CONFIRMED, with the stage the candidate was in) and emails
+     the recruiter (MANAGER_DECISION, template, outbox, the same redirect rules; not to the candidate, not a stage email,
+     no "delete my data" link), in one transaction. A candidate who moved on meanwhile: STALE, nothing sent.
+   - No stage move: the recruiter acts. The candidate page shows "Hiring manager: Shortlisted “reason”" in the Decide card
+     and a line in Next, while the candidate is still in the stage the decision was made in. (The user's plan said
+     shortlisted candidates move to the next step; a move into a human round needs an interviewer and emails the
+     candidate, so it stays with the recruiter, through the same rules and guards.)
+   - The fake AI: step 1 lists the candidates; a message starting "Shortlist" proposes C1 with no reason; otherwise it
+     replies.
+   - Cut: moving from the chat; "ask the recruiter" (the decision email covers it); several managers per goal; memory
+     beyond the last 3 answers.
+   Code: core/manager (ManagerCall, ManagerDecision, ManagerTurn), app/manager (ManagerAssistant, ManagerTools,
+   SendManagerMessage, DecideAsManager, ManagerLinks), adapter/web (ManagerController).
 ✓ UI declutter (after 5c and 6, not a numbered phase): `docs/ui-declutter-plan.md`.
    Dark left sidebar (Goals, Dashboard) on the recruiter pages; plain stage names and IST times (adapter/web Labels);
    a "Next:" line on each recruiter page; audit data in Details. The goal page shows a read-only stage board
@@ -632,11 +668,8 @@ critical-to-hire item (code picks it now); panel load balancing; recruiter names
 stage moves (there is no login, so the audit records the role, not the person).
 India hiring fields (from the recruiter review): city or location, notice period, and current and expected CTC
 as standard candidate fields, read from the resume where it states them and asked on the job page otherwise.
-Hiring manager (from the user): shortlisting by the hiring manager (top candidates with verdicts and evidence quotes;
-they shortlist or pass, recorded with a reason like any decision), through a chat-only interface, since they are busy
-with other work: they ask ("who is ready for my round?", "why is she ranked first?") and act ("shortlist her") in
-chat, answered from the same data and rules, and every action goes through the same use cases and guards as the
-pages (the AI never decides; it proposes, the manager confirms). Builds on step 9's intake chat. Also from
+Hiring manager, beyond the shortlisting chat (built, see "Hiring manager shortlisting"): moving a candidate from the
+chat (today the recruiter makes every move), and the intake and approval from the chat too. Also from
 PeopleStrong's recruitment page: a talent pool that re-scores earlier goals' rejected candidates against a new goal from their
 saved facts, with no new AI calls (design rule 2); a recruiter co-pilot chat across all screens, and refining a
 draft by chat ("Mumbai only, 2+ years in B2B"; step 9 became the AI intake instead).

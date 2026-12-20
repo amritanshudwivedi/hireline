@@ -21,16 +21,18 @@ public enum EmailKind {
      */
     RECRUITER_QUESTION,
     /** To the candidate: the recruiter's reply, typed in the app, to a question the AI passed on (step 11). */
-    RECRUITER_REPLY;
+    RECRUITER_REPLY,
+    /** To the recruiter, not the candidate: the hiring manager shortlisted or passed on a candidate. About the candidate. */
+    MANAGER_DECISION;
 
     /** Sent because the candidate entered a stage; only valid while they are still there. */
     public boolean isStageEmail() {
-        return this != THANK_YOU && this != RECRUITER_QUESTION && this != RECRUITER_REPLY;
+        return this != THANK_YOU && this != RECRUITER_QUESTION && this != RECRUITER_REPLY && this != MANAGER_DECISION;
     }
 
     /** Goes to the candidate: only these carry the candidate's private links (Q&A, delete my data). */
     public boolean toCandidate() {
-        return this != INTERVIEWER_BOOKING && this != RECRUITER_QUESTION;
+        return this != INTERVIEWER_BOOKING && this != RECRUITER_QUESTION && this != MANAGER_DECISION;
     }
 
     public String templateName() {

@@ -155,10 +155,16 @@ flowchart LR
    anything about a candidate.
 9. **AI usage** (`app/usage`): every AI answer is recorded with its tokens, the feature it served and the candidate
    it was about; cost comes from configured per-model prices, and a cache hit counts as money saved.
+10. **Hiring manager chat** (`app/manager`): the manager gets a private link per goal and asks in their own words
+   ("who are the top candidates?", "why is Priya above Rahul?", "shortlist Priya, strong discovery calls"). The AI
+   answers through fixed tools that read the ranked list and the checked evidence, and proposes; the manager confirms
+   each shortlist or pass with their reason. The recruiter gets an email and sees it on the candidate page, and makes
+   the move. The AI never sees email addresses or notes, and a reason is always the manager's own words.
 
 ## Assumptions
 
-- A recruiter runs the app; the hiring manager uses the same pages for the intake and the approval. There is no
+- A recruiter runs the app; the hiring manager uses the same pages for the intake and the approval, and their own
+  chat link to shortlist. There is no
   login, so the audit records the role, not the person.
 - One company, one app instance. The startup catch-up job and the email sender assume a single instance.
 - The 34 seeded candidates stand in for job-portal traffic; there is no real job-portal integration.
@@ -191,11 +197,7 @@ flowchart LR
 - An LLM provider fallback (a second provider on timeout or bad output).
 - Restore a booking when a reject is undone.
 - Budget-aware resume unlocking.
-- Hiring manager shortlisting: the manager sees the top candidates with verdicts and evidence quotes, and shortlists
-  or passes on them, recorded with a reason like any decision.
-- A chat-only interface for the hiring manager, who is busy with other work: they ask ("who is ready for my
-  round?") and act ("shortlist her") in chat instead of the pages. Every action goes through the same rules as the
-  pages; the AI proposes, the manager confirms. It builds on the intake chat.
+- Let the hiring manager move a candidate from their chat (today they shortlist or pass, and the recruiter moves).
 
 ## Later: learn from past outcomes to suggest advance or reject
 
