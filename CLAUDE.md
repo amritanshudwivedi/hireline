@@ -784,6 +784,12 @@ interview feedback; README "Later"). Not built on purpose: it can copy past bias
 outcomes only for people who were hired, and a new company has no history. The safe version: the AI suggests with
 reasons, a human decides (rule 3), bias is audited regularly, and it learns from how hires performed later, not only
 from past yes/no decisions.
+Cost before approving a new criterion (from the user, 20 Dec; README "Later"; nothing built): approving a version
+re-scores everyone from saved facts for free, but a criterion never read before costs one AI call per candidate on
+the goal, rejected ones included (ReviewRoleProfile.approve screens them all). The draft would show the cost first
+("one AI call for each of 1,200 resumes, about $3 and 10 minutes"), estimated from llm_usage (the average tokens and
+price of extract-resume-facts so far; a time estimate needs each call's duration saved, which only the hireline.ai log
+line has today), and offer to read only the people still in the pipeline, leaving rejected ones unread for it.
 Internal candidates first: score existing employees against the same role profile before outside hiring,
 similar to PeopleStrong's Career Hub.
 Also: goal list sorting; history of every assumption round (only the latest is kept); duplicate-candidate
