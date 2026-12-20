@@ -50,7 +50,10 @@ class ManagerTools {
     private final RoundFeedbackRepository feedback;
     private final ManagerRepository manager;
     private final RoundPlans roundPlans;
+    private final Finalists finalists;
     private final ObjectMapper json;
+    /** Read once per answer, when a tool first needs it. */
+    private Finalists.Pool pool;
 
     private static final int PAGE = 500;
 
@@ -64,8 +67,10 @@ class ManagerTools {
 
     ManagerTools(long goalId, long turnId, String managerMessage, CandidateRepository candidates,
                  RoleProfileRepository profiles, ResumeFactRepository facts, InterviewRepository interviews,
-                 RoundFeedbackRepository feedback, ManagerRepository manager, RoundPlans roundPlans, ObjectMapper json) {
+                 RoundFeedbackRepository feedback, ManagerRepository manager, RoundPlans roundPlans, Finalists finalists,
+                 ObjectMapper json) {
         this.roundPlans = roundPlans;
+        this.finalists = finalists;
         this.goalId = goalId;
         this.turnId = turnId;
         this.managerMessage = managerMessage;
@@ -121,7 +126,18 @@ class ManagerTools {
         };
     }
 
-    /** Ranked as on the goal page (all must-haves first, then score); only people the manager can decide on. */
+    private Finalists.Pool pool() {
+        if (pool == null) {
+            pool = finalists.of(goalId);
+        }
+        return pool;
+    }
+
+    /**
+     * Ranked as on the goal page (all must-haves first, then score); everyone still in the process, so the manager
+     * can ask about anyone. Each row says whether they are a finalist (the only ones the manager decides on); stage
+     * "finalists" keeps only those.
+     */
     private JsonNode list(String stage, Integer limit, String name) {
         int max = limit == null || limit < 1 ? ManagerCall.MAX_LIST : Math.min(limit, ManagerCall.MAX_LIST);
         RoleProfile profile = profiles.findLatestApproved(goalId).orElse(null);
@@ -133,8 +149,10 @@ class ManagerTools {
                             .map(c -> new RankedCandidate(c, null)).toList()
                     : candidates.findRanked(goalId, profile.version(), PAGE, offset);
             for (RankedCandidate r : page) {
+                boolean wanted = isFinalistsFilter(stage) ? pool().contains(r.candidate().id())
+                        : stageMatches(r.candidate().stage(), stage);
                 if (out.size() < max && ManagerDecision.decidable(r.candidate().stage())
-                        && stageMatches(r.candidate().stage(), stage) && nameMatches(r.candidate().name(), name)) {
+                        && wanted && nameMatches(r.candidate().name(), name)) {
                     out.add(summary(r));
                 }
             }
@@ -144,6 +162,7 @@ class ManagerTools {
         }
         ObjectNode result = json.createObjectNode();
         result.set("candidates", out);
+        result.put("finalists", pool().ids().size()).put("hires_left", pool().hiresLeft());
         // The rounds by name and who runs them, so "my round" can be found (from the approved plan).
         if (profile != null) {
             ArrayNode rounds = result.putArray("rounds");
@@ -154,13 +173,15 @@ class ManagerTools {
                         .put("run_by", round.ownerRole() == null ? round.owner().name() : round.ownerRole());
             }
         }
-        result.put("note", "Ranked: everyone with all must-haves first, then by resume score. Handles are for this answer only.");
+        result.put("note", "Ranked: everyone with all must-haves first, then by resume score. Handles are for this answer"
+                + " only. Only finalists (last round done, its feedback in) can be shortlisted or passed on.");
         return result;
     }
 
     private ObjectNode summary(RankedCandidate r) {
         Candidate c = r.candidate();
-        ObjectNode row = json.createObjectNode().put("handle", handle(c.id())).put("name", c.name()).put("stage", stage(c.stage()));
+        ObjectNode row = json.createObjectNode().put("handle", handle(c.id())).put("name", c.name()).put("stage", stage(c.stage()))
+                .put("finalist", pool().contains(c.id()));
         if (r.score() != null) {
             row.put("resume_score", Math.round(r.score().score() * 10) / 10.0).put("all_must_haves", r.score().mustHavesMet());
         }
@@ -244,6 +265,11 @@ class ManagerTools {
         if (!ManagerDecision.decidable(c.stage())) {
             return error(c.name() + " is " + stage(c.stage()) + ": no decision to make");
         }
+        if (!pool().contains(c.id())) {
+            return error(c.name() + " is not a finalist yet (" + stage(c.stage()) + "): the manager decides only on people"
+                    + " who finished their last round with its feedback in. Answer their question and say "
+                    + c.name() + " is not ready for a decision.");
+        }
         String reason = call.reason() == null ? "" : call.reason().strip();
         if (!reason.isEmpty() && !ManagerCall.ownWords(reason, managerMessage)) {
             return error("the reason must be the manager's own words from their message; leave it empty and they will type it");
@@ -319,6 +345,10 @@ class ManagerTools {
             }
         }
         return true;
+    }
+
+    private static boolean isFinalistsFilter(String wanted) {
+        return wanted != null && wanted.strip().equalsIgnoreCase("finalists");
     }
 
     private static boolean stageMatches(Stage stage, String wanted) {

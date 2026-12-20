@@ -29,7 +29,18 @@ public record ManagerDecision(long id, long goalId, long candidateId, Long turnI
 
     public static final int MAX_REASON = 500;
 
-    /** Who the manager can decide on: in the process and not past it (not rejected, offered or hired). */
+    /**
+     * Who the manager decides on: a finalist, in the last round of their plan with that round's feedback in (the
+     * interviewer's verdict or the recruiter's note), so every round has had its say. Earlier on, interviewers give
+     * verdicts and the recruiter moves people; the manager's shortlist is for the offer.
+     *
+     * @param planRounds the size of the round plan the candidate is pinned to (0 before round 1)
+     */
+    public static boolean finalist(Stage stage, int planRounds, boolean feedbackIn) {
+        return planRounds > 0 && stage.isRound() && stage.roundNumber() == planRounds && feedbackIn;
+    }
+
+    /** Who the manager can ask about: in the process and not past it (not rejected, offered or hired). */
     public static boolean decidable(Stage stage) {
         return stage != Stage.REJECTED && stage != Stage.OFFER && stage != Stage.HIRED;
     }

@@ -167,7 +167,8 @@ public class SeedDemo {
                             + interviewerFeedback + " (the interviewer's own page: " + interviewerPage + ")",
                     "Asked two questions on their Q&A page (one answered from the team document, one passed to you): /candidates/"
                             + openBookingLink + " (their page: " + askPage + ")",
-                    "The hiring manager's chat (ask \"who are the top candidates?\", then \"shortlist <name>, <reason>\"): "
+                    "The hiring manager's chat (ask \"who are the finalists?\", then \"shortlist Tanvi Kulkarni, <reason>\";"
+                            + " only finalists, who finished their last round, get a decision): "
                             + managerPage);
         }
     }

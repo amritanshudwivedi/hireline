@@ -12,6 +12,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.hireline.app.pipeline.BarRelaxation;
+import com.hireline.app.pipeline.DropReport;
 import com.hireline.app.pipeline.PipelineForecast;
 import com.hireline.core.agent.AgentAction;
 import com.hireline.core.agent.AgentCall;
@@ -42,6 +43,7 @@ class AgentTools {
     private final long goalId;
     private final PipelineForecast pipeline;
     private final BarRelaxation barRelaxation;
+    private final DropReport drops;
     private final InterviewRepository interviews;
     private final CandidateRepository candidates;
     private final AgentRepository agent;
@@ -59,9 +61,10 @@ class AgentTools {
     private String summary;
     private boolean finished;
 
-    AgentTools(long runId, long goalId, PipelineForecast pipeline, BarRelaxation barRelaxation,
+    AgentTools(long runId, long goalId, PipelineForecast pipeline, BarRelaxation barRelaxation, DropReport drops,
                InterviewRepository interviews, CandidateRepository candidates, AgentRepository agent,
                ObjectMapper json, Instant now) {
+        this.drops = drops;
         this.runId = runId;
         this.goalId = goalId;
         this.pipeline = pipeline;
@@ -104,10 +107,31 @@ class AgentTools {
             case AgentCall.GET_FORECAST -> forecast();
             case AgentCall.GET_RELAX_OPTIONS -> relaxOptions();
             case AgentCall.GET_EXPIRED_INVITES -> expiredInvites();
+            case AgentCall.GET_BIGGEST_DROP -> biggestDrop();
             case AgentCall.PROPOSE -> counted(propose(call.option(), call.why()));
             case AgentCall.FINISH -> finish(call.summary());
             default -> refused("Unknown tool."); // the reader already refuses these
         };
+    }
+
+    /**
+     * The dashboard's "Biggest drop" card as data (DropReport): where, why, and the kind of fix. It hands out no
+     * option: a fix is proposed with an id from get_relax_options or get_expired_invites, as before.
+     */
+    private ObjectNode biggestDrop() {
+        return drops.forGoal(goalId).map(d -> {
+            ObjectNode out = json.createObjectNode()
+                    .put("where", d.where())
+                    .put("moved_on_percent", Math.round(d.rate() * 100))
+                    .put("decisions", d.decisions())
+                    .put("why", d.why())
+                    .put("fix", d.fix())
+                    .put("fix_kind", d.fixKind().name().toLowerCase(java.util.Locale.ROOT));
+            if (d.criterion() != null) {
+                out.put("criterion", d.criterion());
+            }
+            return out;
+        }).orElseGet(() -> json.createObjectNode().put("none", "Not enough decisions yet to say where people drop."));
     }
 
     private ObjectNode forecast() {

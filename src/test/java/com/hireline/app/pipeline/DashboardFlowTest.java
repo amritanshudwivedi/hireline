@@ -48,18 +48,26 @@ class DashboardFlowTest {
     @Autowired PipelineForecast pipeline;
     @Autowired BarRelaxation barRelaxation;
     @Autowired HoursSaved hoursSaved;
+    @Autowired DropReport drops;
+    @Autowired com.hireline.app.candidate.ScreenCandidate screener;
+    @Autowired com.hireline.core.port.ResumeScoreRepository scores;
     @Autowired TestRestTemplate http;
     @Autowired JdbcClient jdbc;
 
     @Test
     void shortGoalGetsAForecastASuggestionAndADraftNeverApproved() {
         long goal = approvedGoal();
-        candidate(goal, Match.YES);                       // meets the bar: 31/40 = 77.5
-        candidate(goal, Match.PARTIAL);                   // 80 but outbound only partial
-        candidate(goal, Match.PARTIAL);
-        candidate(goal, Match.PARTIAL);
-        long rejected = candidate(goal, Match.PARTIAL);
+        List<Long> all = List.of(
+                candidate(goal, Match.YES),               // meets the bar: 31/40 = 77.5
+                candidate(goal, Match.PARTIAL),           // 80 but outbound only partial
+                candidate(goal, Match.PARTIAL),
+                candidate(goal, Match.PARTIAL),
+                candidate(goal, Match.PARTIAL));
+        long rejected = all.getLast();
         moveStage.move(rejected, Stage.APPLIED, Stage.REJECTED, "Outbound too thin", null);
+        // Scored against v1, as screening does for every read resume (from saved facts: no AI).
+        all.forEach(screener::screenInBackground);
+        await().atMost(Duration.ofSeconds(10)).until(() -> all.stream().allMatch(id -> scores.find(id, 1).isPresent()));
 
         // All rates assumed (no step has 10 decisions): screened to hire = .9 × .5 × .6 × .6 × .8
         var f = pipeline.forecast(goal).orElseThrow().forecast();
@@ -93,6 +101,39 @@ class DashboardFlowTest {
         // keep rejecting on it.
         assertThat(latest.interviewSpec().skills()).filteredOn(skill -> OUTBOUND.equals(skill.fromCriterion()))
                 .singleElement().extracting(skill -> skill.importance()).isEqualTo(Importance.NICE);
+
+        // Item 17: before approving, the goal page names who the draft moves across the bar, from saved facts.
+        String goalPage = http.getForObject("/goals/" + goal, String.class);
+        assertThat(goalPage).contains("data-testid=\"draft-impact\"").contains("4 more people meet the bar")
+                .contains("(rejected: stays rejected unless you undo it)");
+        assertThat(goalPage.split("data-testid=\"impact-gained\"", -1)).hasSize(5); // 4 names
+
+        // After approval, "What changed in v2" lists who now meets every must-have, with old and new rank.
+        review.approve(goal, "Alex Recruiter");
+        await().atMost(Duration.ofSeconds(10)).until(() ->
+                http.getForObject("/goals/" + goal, String.class).contains("What changed in v2: 4 now meet every must-have"));
+        assertThat(http.getForObject("/goals/" + goal, String.class).split("data-testid=\"version-change-row\"", -1)).hasSize(5);
+    }
+
+    /** Item 20: the step that loses the most people, the most common reason there, and the fix it points to. */
+    @Test
+    void theBiggestDropNamesTheStepTheReasonAndAFix() {
+        long goal = approvedGoal();
+        for (int i = 0; i < 3; i++) {
+            long id = candidate(goal, Match.PARTIAL);
+            moveStage.move(id, Stage.APPLIED, Stage.REJECTED, "Outbound too thin", null);
+        }
+        DropReport.Card card = drops.forGoal(goal).orElseThrow();
+        assertThat(card.where()).isEqualTo("Applied → Screened");
+        assertThat(card.rate()).isZero();
+        assertThat(card.why()).isEqualTo("3 of 3 rejected here missed \"" + OUTBOUND + "\".");
+        assertThat(card.fixKind()).isEqualTo(DropReport.FixKind.RELAX);
+        assertThat(card.criterion()).isEqualTo(OUTBOUND);
+
+        String page = http.getForObject("/dashboard?goal=" + goal, String.class);
+        assertThat(page).contains("data-testid=\"biggest-drop\"").contains("data-testid=\"drop-relax\"")
+                .contains("0 hired, about 0 more expected from people already in the pipeline, so about 20 short of 20");
+        assertThat(drops.forGoal(approvedGoal())).isEmpty(); // no decisions yet: nothing to say
     }
 
     /** Code review: relaxing goes through the same rules and guards as an edit on the goal page. */

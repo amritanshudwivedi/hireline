@@ -8,12 +8,14 @@
 <body>
 <h1 th:text="|Your candidates: ${goal.role()}|">Your candidates: SDR</h1>
 <p class="muted">Ask about the candidates for your role, in your own words: "who is ready for my round?", "why is
-    Priya ranked above Rahul?", "shortlist Priya, strong discovery calls". The assistant answers from HireLine's data
-    and proposes; nothing happens until you confirm, with your reason. The recruiter then takes it from there.
+    Priya ranked above Rahul?", "shortlist Priya, strong discovery calls". You decide on the finalists, the people who
+    finished their last round with its feedback in: your shortlist is for the offer. The assistant answers from
+    HireLine's data and proposes; nothing happens until you confirm, with your reason. The recruiter then takes it
+    from there.
     This page is private: do not share its link.</p>
 
 <section data-testid="manager-chat">
-    <p class="muted" th:if="${turns.isEmpty()}">No messages yet. Try "Who are the top candidates?"</p>
+    <p class="muted" th:if="${turns.isEmpty()}">No messages yet. Try "Who are the finalists?"</p>
     <div th:each="t : ${turns}">
         <div class="turn candidate" data-testid="manager-message"><b>You</b><div th:text="${t.message()}">Who is top?</div></div>
         <div class="turn buyer" th:if="${t.status().name() == 'DONE'}" data-testid="assistant-answer">

@@ -19,11 +19,21 @@ import com.microsoft.playwright.assertions.LocatorAssertions;
 class ManagerE2ETest extends E2eSupport {
 
     @Autowired EmailOutbox outbox;
+    @Autowired org.springframework.jdbc.core.simple.JdbcClient jdbc;
+    @Autowired com.hireline.core.port.RoundFeedbackRepository feedback;
 
     @Test
     void theManagerShortlistsAndTheRecruiterSeesIt() {
         long goalId = createApprovedGoal(3);
         long id = uploadResume(goalId, "manager.e2e@example.com");
+        // A finalist: their last round (3) done with its feedback in. Set up in SQL; the rounds are not what this tests.
+        jdbc.sql("UPDATE candidate SET stage = 'ROUND_3', round_plan_version = 1, round_plan_source = 'PROFILE' WHERE id = :id")
+                .param("id", id).update();
+        jdbc.sql("""
+                INSERT INTO stage_event (candidate_id, from_stage, to_stage, actor, reason, created_at)
+                VALUES (:id, 'APPLIED', 'ROUND_3', 'RECRUITER', 'test setup', now() - interval '1 minute')
+                """).param("id", id).update();
+        feedback.add(id, com.hireline.core.candidate.Stage.ROUND_3, null, "Strong in the final round");
 
         String[] path = new String[1];
         step("the goal page has the hiring manager's private link", () -> {
@@ -33,10 +43,10 @@ class ManagerE2ETest extends E2eSupport {
         });
         step("the manager asks, and the assistant answers from the data", () -> {
             page.navigate(path[0]);
-            page.getByTestId("manager-input").fill("Who are the top candidates?");
+            page.getByTestId("manager-input").fill("Who are the finalists?");
             page.getByTestId("send-message").click();
             // The page refreshes every 2 s while the assistant answers.
-            assertThat(page.getByTestId("assistant-answer")).containsText("These are the top candidates",
+            assertThat(page.getByTestId("assistant-answer")).containsText("These are the finalists",
                     new LocatorAssertions.ContainsTextOptions().setTimeout(WAIT_MS));
         });
         Locator proposal = page.getByTestId("proposal");

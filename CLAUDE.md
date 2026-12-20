@@ -299,7 +299,12 @@ Forward one step at a time; only allowed moves pass, everything else is refused.
   people at screening (APPLIED, or rejected from APPLIED/SCREENED) would meet the bar (all must-haves and
   score ≥ 70) as a nice-to-have, re-scored from saved facts with no AI (only fully read resumes count); acting
   on it only starts a profile draft the recruiter approves, through the same guards and rules as an edit, and
-  never leaves the profile or the AI interview without a must-have. A suggestion worth under 0.5 expected hires
+  never leaves the profile or the AI interview without a must-have. Preview (code, no AI; core/pipeline BarChange,
+  app/pipeline ProfileImpact): while a draft sits over an approved version, the goal page's "What this draft changes"
+  names who would start or stop meeting the bar (fully read resumes, from saved facts; a rejected person stays
+  rejected unless undone); a criterion the draft adds is left out of it (never read yet) and named. After approval,
+  "What changed in vN" (Details) lists who now meets every must-have and did not in the version before, with their
+  rank in each, and how many resumes are still being re-scored. A suggestion worth under 0.5 expected hires
   (hireline.pipeline.min-suggestion-hires) is not offered. A candidate pinned to a plan with another
   number of rounds is read through the current one (their last round stays last). Code: core/pipeline (Funnel, MustHaveRelaxation); use cases PipelineForecast
   and BarRelaxation have no web code, so the dashboard and the Phase 7 agent share them.
@@ -358,19 +363,30 @@ Candidate communication (added; built in this order, one step at a time):
    (neededAt): "To reach 20 hires you'd need about 52 more applicants, or about 43 more screened candidates", and
    whether the rates behind it are measured or assumed (DashboardController.gapAlternatives; dry-run review, 20 Dec).
    Plain HTML and CSS, no chart library or script.
+   Headline (from the user: "9.5 hires seems weird"): whole people, not a fraction: "5 hired, about 4–5 more expected
+   from people already in the pipeline, so about 11 short of 20" (DashboardController.outlook; the gap is
+   ceil(target − expected) as before). The gap alert points to the funnel's line for how many more people would close it.
+   Biggest drop card (from the user: "where exactly in the funnel the drops are high and how can we fix that"; code,
+   no AI; core/pipeline BiggestDrop, app/pipeline DropReport): the step with the lowest share moving on, as it happened
+   (passed ÷ decided, at least 3 decisions; not the assumed rates), its most common reason from saved data (screening:
+   the must-have most missed by those rejected there, a verified YES counts as met; AI interview: invites expired
+   unopened, else the skill most often scored below 3; human round: "Do not hire" verdicts; offer: none recorded), and
+   one fix: "Draft this change" for a must-have that can be relaxed (the draft then shows its preview), ask the agent
+   for fresh invites, or share the job link.
    A plain "Dashboard" link sits next to Goals until the declutter adds the sidebar.
 7. ✓ Pipeline agent: hands the recruiter ready-to-approve actions, never just alerts
    ("acts, not just alerts", from PeopleStrong's recruitment page). Each action shows what it will do and why,
    and nothing happens until the recruiter approves it (design rule 3). Uses PipelineForecast and BarRelaxation,
    so it agrees with the dashboard.
    - The recruiter presses "Ask the agent" on the dashboard; the run is in the background (rule 5), one per goal
-     at a time. Prompt pipeline-agent v1 through StructuredLlmCall (validated, retried once, prompt version and model saved on
+     at a time. Prompt pipeline-agent v2 (v1 without get_biggest_drop) through StructuredLlmCall (validated, retried once, prompt version and model saved on
      the run). Not cached, the one exception to rule 8: step 1's input holds no goal data yet, so a cached answer
      would be replayed for every goal and every day. Each step the AI returns tool calls as JSON; code runs them and sends the results
      back as JSON data, with the whole history.
    - Fixed tools (code, app/agent AgentTools): get_forecast, get_relax_options (options R1, R2, …),
      get_expired_invites (E1, E2, …: Round 1 candidates whose latest invite expired before they opened it),
-     propose(option, why), finish(summary). Results carry option ids and numbers, never a candidate's name or
+     get_biggest_drop (the dashboard's Biggest drop card as data: where, why, the kind of fix; it hands out no option,
+     so a fix is still proposed with an R or E id, and no new action kind), propose(option, why), finish(summary). Results carry option ids and numbers, never a candidate's name or
      resume text.
    - Code limits: at most 5 steps, 8 calls per step, 3 proposals per run; propose takes only an option id a read
      tool gave in an earlier step of this run (the AI never names a candidate or a criterion, and its "why" comes
@@ -386,7 +402,7 @@ Candidate communication (added; built in this order, one step at a time):
    - A run always ends (DONE or FAILED), even on an unexpected error, so a goal is never left blocked. Its stop reason
      (code's, shown beside the AI's summary) says how many proposals were saved and how many code refused, since the
      summary may describe ones that were refused.
-   - The fake AI plays two steps: step 1 reads all three tools, step 2 proposes the options it was given (E1 and R1,
+   - The fake AI plays two steps: step 1 reads all four read tools, step 2 proposes the options it was given (E1 and R1,
      or R1 alone) and finishes; with none, it finishes with nothing to propose.
    - Cut (future work): running on a schedule (button only), a separate reminder email template (a reminder is a
      fresh invite), other action kinds (reopen applications, chase a candidate stuck in a round), all goals in one
@@ -624,10 +640,16 @@ Candidate communication (added; built in this order, one step at a time):
    adapter/web (CandidateController).
 ✓ Hiring manager shortlisting (from the user, after step 11; not a numbered phase).
    - A private link per goal (hiring_goal.manager_token, no login, like the interviewer's page): /manager/{token}, a
-     chat where the hiring manager asks about the candidates in their own words and shortlists or passes. The goal page
+     chat where the hiring manager asks about the candidates in their own words and shortlists or passes finalists.
+   - Finalists only (dry-run review, 20 Dec): a decision is for someone in the last round of the plan they are pinned
+     to, with feedback in for it (an interviewer's verdict or the recruiter's note since they entered it; code:
+     ManagerDecision.finalist, app/manager Finalists). The manager can ask about anyone still to decide;
+     list_candidates marks each "finalist", takes stage "finalists", and gives how many finalists there are and how
+     many hires are left. propose_decision refuses anyone else, and Confirm re-checks it (a proposal for someone no
+     longer a finalist is STALE). A shortlist means "make an offer": the recruiter moves them to Offer. The goal page
      has the link with a copy button; the demo guide prints it.
    - One message at a time (500 characters; a partial unique index); text that tries to instruct the AI is refused
-     before any AI call (CandidateInput.instructionPhrase: not the role-play's score phrases, so "who got 5/5?" is fine). The answer runs in the background (rule 5) as the pipeline agent does: prompt manager-chat v1
+     before any AI call (CandidateInput.instructionPhrase: not the role-play's score phrases, so "who got 5/5?" is fine). The answer runs in the background (rule 5) as the pipeline agent does: prompt manager-chat v2 (v1 before finalists)
      through StructuredLlmCall.callUncached (validated, retried once; not cached, rule 8's exception, the data is live),
      for the goal; each step the AI returns tool calls as JSON, code runs them and sends the results back as JSON data,
      with the manager's message and the last 3 answers as data. Code limits: 5 steps, 8 calls a step, 3 proposals a
@@ -664,8 +686,8 @@ Candidate communication (added; built in this order, one step at a time):
      and a line in Next, while the candidate is still in the stage the decision was made in. (The user's plan said
      shortlisted candidates move to the next step; a move into a human round needs an interviewer and emails the
      candidate, so it stays with the recruiter, through the same rules and guards.)
-   - The fake AI: step 1 lists the candidates; a message starting "Shortlist" or "shortlist" proposes C1 (the
-     top-ranked, whoever was named) with no reason; otherwise it replies.
+   - The fake AI: step 1 lists the finalists; a message starting "Shortlist" or "shortlist" proposes C1 (the
+     top-ranked finalist, whoever was named) with no reason; otherwise it replies.
    - Cut: moving from the chat; "ask the recruiter" (the decision email covers it); several managers per goal; memory
      beyond the last 3 answers.
    Code: core/manager (ManagerCall, ManagerDecision, ManagerTurn), app/manager (ManagerAssistant, ManagerTools,
@@ -727,8 +749,15 @@ interview performance (the recruiter decides; the range never depends on who the
 "Ask the manager": the recruiter asks the hiring manager's opinion on a borderline candidate, the manager is emailed,
 and their chat answers "Anything pending on me?"; advice only (rule 3). Tell the manager when a recruiter rejects a
 finalist they shortlisted, and cancel the manager-decision email if the candidate moves before it goes.
-Planned as the next PR (dry-run review): the hiring-manager chat deciding only on finalists, and a preview of who
-changes before relaxing a must-have.
+Learn must-haves from reject reasons (from the user: "make the reasons from reject feedback set as must haves so that
+most resumes who will be rejected in the future get rejected early"; README "Later"; nothing built). Design: on request,
+the AI groups the reasons recruiters gave for rejecting after screening (as data) and proposes at most one new
+must-have, with the reasons it came from; code shows the impact first, as the draft preview does: how many current
+candidates it would screen out, naming any who were later advanced or hired (a must-have that would have cut a hire is
+a warning), and what it costs a goal already short; it is refused if it is about who a person is (ProtectedTrait) or
+cannot be shown on a CV (NotOnACv: it can at most become critical-to-hire); the recruiter approves it as a new profile
+version through the same rules, and its facts are read from resumes after that (rule 2 still holds for the rest).
+Never on its own and never a hard reject without approval (rule 3).
 Learning from past outcomes to suggest advance or reject (company, department, team, hiring manager, red flags,
 interview feedback; README "Later"). Not built on purpose: it can copy past bias (a legal risk in hiring), it sees
 outcomes only for people who were hired, and a new company has no history. The safe version: the AI suggests with

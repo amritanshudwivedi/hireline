@@ -61,6 +61,7 @@ class AgentFlowTest {
     @Autowired ReviewRoleProfile review;
     @Autowired GoalRepository goals;
     @Autowired RoleProfileRepository profiles;
+    @Autowired com.hireline.app.pipeline.DropReport drops;
     @Autowired CandidateRepository candidates;
     @Autowired ResumeFactRepository facts;
     @Autowired MoveStage moveStage;
@@ -89,10 +90,10 @@ class AgentFlowTest {
         assertThat(done.stopReason()).isEqualTo("Finished. 2 proposals saved.");
         assertThat(done.steps()).isEqualTo(2); // read, then propose: the numbers reach the AI before its "why"
         assertThat(done.model()).isEqualTo("fake"); // one model answered every step: named once
-        assertThat(done.promptVersion()).isEqualTo("v1");
+        assertThat(done.promptVersion()).isEqualTo("v2");
         String trace = jdbc.sql("SELECT trace::text FROM agent_run WHERE id = :id").param("id", run.id()).query(String.class).single();
         assertThat(trace).containsPattern("\"model\": ?\"fake\""); // each step's entries say which model answered
-        assertThat(trace).contains("get_forecast").contains("\"option\": \"E1\"").contains("days_since_link_expired")
+        assertThat(trace).contains("get_forecast").contains("get_biggest_drop").contains("\"option\": \"E1\"").contains("days_since_link_expired")
                 .doesNotContain("Agent Candidate"); // no candidate name ever reaches the AI
 
         List<AgentAction> actions = agent.recentActions(goal, 10);
@@ -215,7 +216,7 @@ class AgentFlowTest {
                 throw new AssertionError("not an exception the agent expects");
             }
         };
-        PipelineAgent pipelineAgent = new PipelineAgent(agent, pipeline, barRelaxation, interviews, candidates, prompts,
+        PipelineAgent pipelineAgent = new PipelineAgent(agent, pipeline, barRelaxation, drops, interviews, candidates, prompts,
                 new StructuredLlmCall(exploding, noCache(), json), json);
         AgentRun run = agent.startRun(goal).orElseThrow();
         assertThatThrownBy(() -> pipelineAgent.run(run.id())).isInstanceOf(AssertionError.class);
@@ -241,7 +242,7 @@ class AgentFlowTest {
                 return new LlmResponse(answer, "scripted", request.promptVersion());
             }
         };
-        PipelineAgent pipelineAgent = new PipelineAgent(agent, pipeline, barRelaxation, interviews, candidates, prompts,
+        PipelineAgent pipelineAgent = new PipelineAgent(agent, pipeline, barRelaxation, drops, interviews, candidates, prompts,
                 new StructuredLlmCall(scripted, noCache(), json), json);
         AgentRun run = agent.startRun(goal).orElseThrow();
         pipelineAgent.run(run.id());

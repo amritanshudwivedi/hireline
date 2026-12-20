@@ -165,12 +165,17 @@ flowchart LR
    candidate page shows the full history. On a reject, "Draft with AI" writes 2 or 3
    kind feedback points from what the candidate may be told (no scores, nothing about who they are); the recruiter
    edits them, and the rejection email carries the recruiter's text, never their reason.
-6. **Dashboard** (`app/pipeline`): hires against the goal, a funnel chart of how many people reached each stage
+6. **Dashboard** (`app/pipeline`): hires against the goal in whole people ("5 hired, about 4–5 more expected from
+   people already in the pipeline, so about 11 short of 20"), a funnel chart of how many people reached each stage
    ("N reached · M here now") with measured or assumed pass rates, one line on how many more applicants or screened
    candidates would close the gap, a gap alert and "lower the bar" suggestions showing how many hires each would add.
+   A "Biggest drop" card names the step that loses the most people, its most common reason from the saved data (the
+   must-have most missed, invites left unopened, the weakest interview skill, "Do not hire" verdicts) and one fix.
+   Before a relaxed profile is approved, the goal page names exactly who would start (or stop) meeting the bar;
+   after, it lists who now meets every must-have, with their old and new rank. No AI in any of it.
 
    ![The dashboard's funnel on the demo data](docs/images/dashboard-funnel.jpg)
-7. **Pipeline agent** (`app/agent`): "Ask the agent" reads the forecast through fixed tools and proposes up to 3
+7. **Pipeline agent** (`app/agent`): "Ask the agent" reads the forecast and the biggest drop through fixed tools and proposes up to 3
    actions with a reason; nothing happens until the recruiter approves. Code's own line says how many proposals it
    saved, beside the AI's summary.
 8. **Company context and candidate Q&A** (`app/company`, `app/qa`): documents about the company, the sales
@@ -183,9 +188,10 @@ flowchart LR
    it was about; cost comes from configured per-model prices, and a cache hit counts as money saved. The page shows
    spend per feature, per goal (with cost per hire), per candidate and per model.
 10. **Hiring manager chat** (`app/manager`): the manager gets a private link per goal and asks in their own words
-   ("who are the top candidates?", "why is Priya above Rahul?", "shortlist Priya, strong discovery calls"). The AI
+   ("who are the finalists?", "why is Priya above Rahul?", "shortlist Priya, strong discovery calls"). The AI
    answers through fixed tools that read the ranked list and the checked evidence, and proposes; the manager confirms
-   each shortlist or pass with their reason. The recruiter gets an email and sees it on the candidate page, and makes
+   each shortlist (an offer) or pass with their reason. Only finalists get a decision: people who finished their last
+   round with its feedback in; the manager can still ask about anyone. The recruiter gets an email and sees it on the candidate page, and makes
    the move. The AI never sees email addresses or notes, and a reason is always the manager's own words.
 
 ## Assumptions
@@ -228,8 +234,6 @@ flowchart LR
 - A per-skill scorecard on the interviewer's page.
 - Restore a booking when a reject is undone.
 - Budget-aware resume unlocking.
-- The hiring manager's chat decides only on finalists (people in the last rounds), not on everyone in the funnel.
-- Before relaxing a must-have, a preview of exactly who would change (who would now meet the bar), not only how many.
 - The review's "nice to have" list: one query for the dashboard's stage history, friendlier errors on a double click
   or an oversized resume, forged buyer lines flagged, cached AI answers deleted with a candidate's data, and others.
 
@@ -257,6 +261,20 @@ Not built, on purpose or for time. Each is a talking point, not a promise.
 - **Login and spam protection** for the public pages, **several app instances** (the startup job and the email
   sender assume one), and **a real calendar** behind interview scheduling.
 - RAG stays under "Left out on purpose" above: the documents are small enough for the prompt.
+
+### Learn must-haves from reject reasons
+
+From the user: turn the reasons recruiters give when they reject into must-haves, so resumes that would be rejected
+later are screened out early. The design, not built:
+
+- On request, the AI groups the reasons given for rejections after screening (as data) and proposes at most one new
+  must-have, showing the reasons it came from.
+- Code shows the impact before anything changes, as the draft preview does: how many current candidates it would
+  screen out, naming any who were later advanced or hired (a must-have that would have cut a hire is a warning), and
+  what it costs a goal that is already short.
+- It is refused if it is about who a person is, and a quality a CV cannot show can at most become critical-to-hire.
+- The recruiter approves it as a new profile version, through the same rules; the new criterion is read from resumes
+  after that. Never applied on its own.
 
 ### Learn from past outcomes to suggest advance or reject
 

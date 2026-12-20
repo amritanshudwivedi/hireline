@@ -6,7 +6,8 @@
         "calls": [
           { "tool": "get_forecast" },
           { "tool": "get_relax_options" },
-          { "tool": "get_expired_invites" }
+          { "tool": "get_expired_invites" },
+          { "tool": "get_biggest_drop" }
         ]
       }
     },

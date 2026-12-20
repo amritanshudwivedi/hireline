@@ -32,7 +32,7 @@ import com.hireline.core.port.RoleProfileRepository;
 import com.hireline.core.port.RoundFeedbackRepository;
 
 /**
- * The hiring manager's assistant: answers one chat message (prompt manager-chat v1). Each step the AI asks for tool
+ * The hiring manager's assistant: answers one chat message (prompt manager-chat v2). Each step the AI asks for tool
  * calls; code runs them ({@link ManagerTools}) and sends the results back as JSON data, until it replies or a code
  * limit is hit ({@value ManagerCall#MAX_STEPS} steps, {@value ManagerCall#MAX_PROPOSALS} proposals). It only proposes;
  * the manager confirms each decision ({@link DecideAsManager}). Not cached, like the pipeline agent: the right answer
@@ -42,7 +42,7 @@ import com.hireline.core.port.RoundFeedbackRepository;
 public class ManagerAssistant {
 
     static final String PROMPT_NAME = "manager-chat";
-    static final String PROMPT_VERSION = "v1";
+    static final String PROMPT_VERSION = "v2";
     /** Earlier answers the AI sees, so "and the next one?" makes sense. */
     static final int EARLIER_TURNS = 3;
 
@@ -56,13 +56,16 @@ public class ManagerAssistant {
     private final RoundFeedbackRepository feedback;
     private final PromptLibrary prompts;
     private final RoundPlans roundPlans;
+    private final Finalists finalists;
     private final StructuredLlmCall llm;
     private final ObjectMapper json;
 
     public ManagerAssistant(ManagerRepository manager, CandidateRepository candidates, RoleProfileRepository profiles,
                             ResumeFactRepository facts, InterviewRepository interviews, RoundFeedbackRepository feedback,
-                            PromptLibrary prompts, StructuredLlmCall llm, RoundPlans roundPlans, ObjectMapper json) {
+                            PromptLibrary prompts, StructuredLlmCall llm, RoundPlans roundPlans, Finalists finalists,
+                            ObjectMapper json) {
         this.roundPlans = roundPlans;
+        this.finalists = finalists;
         this.manager = manager;
         this.candidates = candidates;
         this.profiles = profiles;
@@ -92,7 +95,7 @@ public class ManagerAssistant {
     void answer(long turnId) {
         ManagerTurn turn = manager.findTurn(turnId).orElseThrow();
         ManagerTools tools = new ManagerTools(turn.goalId(), turnId, turn.message(), candidates, profiles, facts,
-                interviews, feedback, manager, roundPlans, json);
+                interviews, feedback, manager, roundPlans, finalists, json);
         ArrayNode trace = json.createArrayNode();
         Set<String> models = new LinkedHashSet<>();
         String promptVersion = PROMPT_VERSION;
