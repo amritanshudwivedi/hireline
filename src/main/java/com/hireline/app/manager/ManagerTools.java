@@ -55,6 +55,9 @@ class ManagerTools {
     private static final int PAGE = 500;
 
     private final Map<String, Long> handles = new LinkedHashMap<>();
+    /** The step each handle was handed out in: a proposal takes only one the AI saw in an earlier step. */
+    private final Map<String, Integer> handedOutIn = new LinkedHashMap<>();
+    private int step;
     private int proposals;
     private String reply;
 
@@ -76,6 +79,10 @@ class ManagerTools {
 
     String reply() {
         return reply;
+    }
+
+    void startStep(int step) {
+        this.step = step;
     }
 
     void dropReply() {
@@ -171,7 +178,8 @@ class ManagerTools {
                 } else if (f == null) {
                     line.put("shown", "not checked");
                 } else {
-                    line.put("shown", f.quoteVerified() ? f.match().name().toLowerCase(Locale.ROOT) : "unverified");
+                    // As scoring counts it: a NO needs no quote; a YES or PARTIAL whose quote was not found is unverified.
+                    line.put("shown", f.isTrusted() ? f.match().name().toLowerCase(Locale.ROOT) : "unverified");
                     if (f.quoteVerified() && f.evidenceQuote() != null) {
                         line.put("evidence", f.evidenceQuote());
                     }
@@ -205,6 +213,9 @@ class ManagerTools {
         Candidate c = candidate(call.candidate());
         if (c == null) {
             return error("unknown candidate " + call.candidate() + ": use a handle from list_candidates in this answer");
+        }
+        if (handedOutIn.get(call.candidate()) == step) {
+            return error("propose in a later step, after you have seen who " + call.candidate() + " is");
         }
         if (proposals >= ManagerCall.MAX_PROPOSALS) {
             return error("at most " + ManagerCall.MAX_PROPOSALS + " proposals per answer");
@@ -257,6 +268,7 @@ class ManagerTools {
         }
         String h = "C" + (handles.size() + 1);
         handles.put(h, candidateId);
+        handedOutIn.put(h, step);
         return h;
     }
 

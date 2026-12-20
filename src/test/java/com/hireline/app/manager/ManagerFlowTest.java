@@ -230,8 +230,9 @@ class ManagerFlowTest {
         assertThat(trace(turn.id())).contains("Rahul Low").doesNotContain("Pool Person").contains("\"run_by\"");
         assertThat(manager.decisionsFor(rahul)).singleElement()
                 .satisfies(d -> assertThat(d.decision()).isEqualTo(ManagerDecision.Kind.PASS));
-        // The reply came in the same step as the read, so it was dropped once and given again in a later step.
-        assertThat(trace(turn.id())).contains("Reply dropped");
+        // The proposal and the reply came in the same step as the read: the AI had not seen who C1 was yet. Both
+        // waited for a later step (the scripted AI sends the same calls again).
+        assertThat(trace(turn.id())).contains("propose in a later step").contains("Reply dropped");
         assertThat(turn.answer()).startsWith("Proposed passing on Rahul Low.");
     }
 
@@ -284,7 +285,7 @@ class ManagerFlowTest {
 
         // A handle it was not given, a reason that is not the manager's words, and a proposal before any list: refused.
         ManagerTurn madeUp = scripted(goal, "Pass on Priya, no SaaS background", """
-                {"calls": [{"tool": "propose_decision", "candidate": "C1", "decision": "pass", "reason": ""},
+                {"calls": [{"tool": "propose_decision", "candidate": "C1", "decision": "pass", "reason": "no SaaS background"},
                            {"tool": "list_candidates"},
                            {"tool": "propose_decision", "candidate": "C9", "decision": "pass", "reason": ""},
                            {"tool": "propose_decision", "candidate": "C1", "decision": "pass", "reason": "weak closer"},

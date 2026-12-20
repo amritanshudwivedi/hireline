@@ -590,8 +590,9 @@ Candidate communication (added; built in this order, one step at a time):
      not rejected, offered or hired; handles C1, C2, … for this answer; name, stage, resume score, all must-haves, the AI
      interview's decision, interviewers' verdicts; a "name" filter finds someone the manager named wherever they rank;
      with the approved plan's rounds by name and who runs them, so "my round" maps to a stage), explain_candidate (each requirement as the resume showed it, with the
-     verified quote, a critical-to-hire one as "checked in the interview"; each counted skill with its quote; verdicts), propose_decision (a handle from this answer, shortlist
-     or pass, and a reason that must be the manager's own words from their message, else empty), reply. Never an email
+     verified quote, as scoring counts it: a NO needs no quote, a YES or PARTIAL whose quote
+     was not found is "unverified"; a critical-to-hire one as "checked in the interview"; each counted skill with its quote; verdicts), propose_decision (a handle handed out in an earlier step of this answer, so the AI
+     has seen who it is; shortlist or pass, and a reason that must be the manager's own words from their message, else empty), reply. Never an email
      address, resume text, recruiter notes, interviewer notes or transcripts. The AI interview shown is the newest, and
      only once it is scored (after a re-invite an old result no longer counts). Every call of a step runs before the
      reply ends the turn, and a reply sent in the same step as a read is dropped (it was written before the results)

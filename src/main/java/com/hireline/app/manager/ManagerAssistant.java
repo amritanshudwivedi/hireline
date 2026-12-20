@@ -103,6 +103,7 @@ public class ManagerAssistant {
                 var result = llm.callUncached(new LlmRequest(prompt.name(), prompt.version(), prompt.text(),
                         input(turn, step, tools, trace)).forGoal(turn.goalId()), new ManagerStepReader());
                 models.add(result.model());
+                tools.startStep(step);
                 for (ManagerCall call : result.value().calls()) {
                     ObjectNode entry = trace.addObject().put("step", step).put("tool", call.tool()).put("model", result.model());
                     if (call.candidate() != null) {
