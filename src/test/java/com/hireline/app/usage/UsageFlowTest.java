@@ -59,15 +59,33 @@ class UsageFlowTest {
         assertThat((long) paid[2]).isPositive(); // estimated by the fake AI
         assertThat((long) paid[3]).isPositive();
         assertThat((java.math.BigDecimal) paid[4]).isEqualByComparingTo("0"); // the fake AI is free
-        // The goal's draft is recorded too, about no candidate.
-        assertThat(jdbc.sql("SELECT count(*) FROM llm_usage WHERE feature = 'INTAKE_AND_PROFILE' AND candidate_id IS NULL")
-                .query(Long.class).single()).isPositive();
+        // The goal's draft is recorded too, about no candidate but for the goal; the screening is for the goal too.
+        assertThat(jdbc.sql("SELECT count(*) FROM llm_usage WHERE feature = 'INTAKE_AND_PROFILE' AND candidate_id IS NULL "
+                + "AND goal_id = :goal").param("goal", goal).query(Long.class).single()).isPositive();
+        assertThat(jdbc.sql("SELECT goal_id FROM llm_usage WHERE candidate_id = :id").param("id", first)
+                .query(Long.class).single()).isEqualTo(goal);
 
         String page = http.getForObject("/usage", String.class);
         assertThat(page).contains("data-testid=\"usage-total\"").contains("data-feature=\"SCREENING\"")
                 .contains("Resume screening").contains("data-candidate=\"" + first + "\"")
                 .contains("fake: $0 in, $0 out");
         assertThat(http.getForObject("/goals", String.class)).contains("data-testid=\"nav-usage\"");
+        assertThat(goalRow(page, goal)).contains("No hires yet");
+
+        // Cost per hire: what the goal spent ÷ its hires, and that rate times the target.
+        jdbc.sql("INSERT INTO llm_usage (prompt_name, feature, model, outcome, goal_id, input_tokens, output_tokens, cost_usd) "
+                + "VALUES ('pipeline-agent', 'PIPELINE_AGENT', 'priced', 'PAID', :goal, 1, 1, 3.000000)").param("goal", goal).update();
+        jdbc.sql("UPDATE candidate SET stage = 'HIRED' WHERE id IN (:a, :b)").param("a", first).param("b", second).update();
+        int target = goals.find(goal).orElseThrow().targetHires();
+        String row = goalRow(http.getForObject("/usage", String.class), goal);
+        assertThat(row).contains("2 of " + target).contains("$1.5000").contains("$" + "%.2f".formatted(1.5 * target));
+    }
+
+    /** The goal's row on the AI usage page. */
+    private static String goalRow(String page, long goal) {
+        int start = page.indexOf("data-goal=\"" + goal + "\"");
+        assertThat(start).as("a row for goal " + goal).isPositive();
+        return page.substring(start, page.indexOf("</tr>", start));
     }
 
     private long rows(long candidateId, String outcome) {

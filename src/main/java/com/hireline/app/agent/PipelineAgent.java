@@ -113,7 +113,7 @@ public class PipelineAgent {
                 step++;
                 // Not cached: the right answer depends on the goal's live data, which step 1's input does not hold.
                 var result = llm.callUncached(new LlmRequest(prompt.name(), prompt.version(), prompt.text(),
-                        input(step, tools, trace)), new AgentStepReader());
+                        input(step, tools, trace)).forGoal(started.goalId()), new AgentStepReader());
                 models.add(result.model());
                 promptVersion = result.promptVersion();
                 for (AgentCall call : result.value().calls()) {

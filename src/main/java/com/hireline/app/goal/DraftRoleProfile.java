@@ -84,7 +84,7 @@ public class DraftRoleProfile {
             String input = input(LocalDate.now(), goal.rawText(), goal.plannedRounds(), goal.recruiterAssumptions(),
                     answersJson(goal.intake()), before.filter(p -> !p.isApproved()).map(this::currentDraftJson).orElse(null),
                     companyJson);
-            var result = llm.call(new LlmRequest(prompt.name(), prompt.version(), prompt.text(), input),
+            var result = llm.call(new LlmRequest(prompt.name(), prompt.version(), prompt.text(), input).forGoal(goalId),
                     new ProfileDraftReader(goal.plannedRounds()));
 
             ProfileDraft draft = result.value().profile();
