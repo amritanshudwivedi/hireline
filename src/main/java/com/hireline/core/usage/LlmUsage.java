@@ -10,8 +10,9 @@ import java.math.BigDecimal;
  * @param candidateId the candidate it was about; null for goal-level calls (intake, profile, agent)
  * @param cost        in dollars; null when the model has no configured price
  */
+/** @param goalId the goal of a goal-level call; null for a call about a candidate (their goal is looked up) */
 public record LlmUsage(String promptName, Feature feature, String model, Outcome outcome, Long candidateId,
-                       long inputTokens, long outputTokens, BigDecimal cost) {
+                       Long goalId, long inputTokens, long outputTokens, BigDecimal cost) {
 
     public enum Outcome { PAID, INVALID, CACHE_HIT }
 }

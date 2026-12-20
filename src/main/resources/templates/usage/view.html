@@ -35,9 +35,28 @@
     </tr>
 </table>
 
+<h2>By goal</h2>
+<p class="muted">Every call for a goal: its intake, role profile and agent, and the calls about its candidates. Cost per
+    hire is what the goal has spent so far divided by its hires; "all hires" is that rate times the target, an estimate.</p>
+<table data-testid="usage-by-goal" th:unless="${report.byGoal().isEmpty()}">
+    <tr><th>Goal</th><th>Calls</th><th>Cost</th><th>Hired</th><th>Cost per hire</th><th>All hires (estimate)</th><th>Saved</th></tr>
+    <tr th:each="g : ${report.byGoal()}" data-testid="usage-goal" th:attr="data-goal=${g.goalId()}">
+        <td><a th:href="@{/goals/{id}(id=${g.goalId()})}" th:text="${g.name()}">SDR</a></td>
+        <td th:text="${#numbers.formatInteger(g.usage().calls(), 1, 'COMMA')}">40</td>
+        <td th:text="|$${#numbers.formatDecimal(g.usage().cost(), 1, 'COMMA', 4, 'POINT')}|"
+            th:title="${g.usage().unpriced() > 0} ? |${g.usage().unpriced()} calls had no price set and are not counted|">$0.1200</td>
+        <td data-testid="usage-goal-hired" th:text="${g.target() == null} ? ${g.hired()} : |${g.hired()} of ${g.target()}|">2 of 20</td>
+        <td data-testid="usage-goal-per-hire"
+            th:text="${g.perHire() == null} ? 'No hires yet' : |$${#numbers.formatDecimal(g.perHire(), 1, 'COMMA', 4, 'POINT')}|">$0.0600</td>
+        <td th:text="${g.forTarget() == null} ? '' : |$${#numbers.formatDecimal(g.forTarget(), 1, 'COMMA', 2, 'POINT')}|">$1.20</td>
+        <td th:text="|$${#numbers.formatDecimal(g.usage().saved(), 1, 'COMMA', 4, 'POINT')}|">$0.0040</td>
+    </tr>
+</table>
+<p class="muted" th:if="${report.byGoal().isEmpty()}">No AI calls for a goal yet.</p>
+
 <h2>Candidates who cost the most</h2>
 <p class="muted">Screening, the AI interview, the Q&amp;A and transcript summaries are about one candidate; the intake,
-    the role profile and the agent are about the goal, so they are only in the totals.</p>
+    the role profile and the agent are about the goal, so they are in "By goal" only.</p>
 <table data-testid="usage-by-candidate" th:unless="${report.topCandidates().isEmpty()}">
     <tr><th>Candidate</th><th>Calls</th><th>Tokens in</th><th>Tokens out</th><th>Cost</th><th>Cache hits</th><th>Saved</th></tr>
     <tr th:each="l : ${report.topCandidates()}" data-testid="usage-candidate" th:attr="data-candidate=${l.candidateId()}">

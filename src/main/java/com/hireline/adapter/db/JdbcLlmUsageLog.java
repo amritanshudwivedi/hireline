@@ -20,14 +20,19 @@ class JdbcLlmUsageLog implements LlmUsageLog {
     @Override
     public void record(LlmUsage usage) {
         jdbc.sql("""
-                INSERT INTO llm_usage (prompt_name, feature, model, outcome, candidate_id, input_tokens, output_tokens, cost_usd)
-                VALUES (:promptName, :feature, :model, :outcome, :candidateId, :inputTokens, :outputTokens, :cost)
+                INSERT INTO llm_usage (prompt_name, feature, model, outcome, candidate_id, goal_id, input_tokens,
+                                       output_tokens, cost_usd)
+                VALUES (:promptName, :feature, :model, :outcome, :candidateId,
+                        -- a call about a candidate is for their goal, kept even if they later delete their data
+                        coalesce(:goalId, (SELECT goal_id FROM candidate WHERE id = :candidateId)),
+                        :inputTokens, :outputTokens, :cost)
                 """)
                 .param("promptName", usage.promptName())
                 .param("feature", usage.feature().name())
                 .param("model", usage.model())
                 .param("outcome", usage.outcome().name())
                 .param("candidateId", usage.candidateId())
+                .param("goalId", usage.goalId())
                 .param("inputTokens", usage.inputTokens())
                 .param("outputTokens", usage.outputTokens())
                 .param("cost", usage.cost())
@@ -41,8 +46,13 @@ class JdbcLlmUsageLog implements LlmUsageLog {
             case FEATURE -> "feature";
             case MODEL -> "model";
             case CANDIDATE -> "candidate_id::text";
+            case GOAL -> "goal_id::text";
         };
-        String where = group == Group.CANDIDATE ? "WHERE candidate_id IS NOT NULL" : "";
+        String where = switch (group) {
+            case CANDIDATE -> "WHERE candidate_id IS NOT NULL";
+            case GOAL -> "WHERE goal_id IS NOT NULL";
+            default -> "";
+        };
         return jdbc.sql("""
                 SELECT %s AS key,
                        count(*) FILTER (WHERE outcome <> 'CACHE_HIT') AS calls,

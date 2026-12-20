@@ -72,7 +72,8 @@ public class UsageMeter {
             BigDecimal cost = priceOf(response.model())
                     .map(p -> p.cost(response.inputTokens(), response.outputTokens())).orElse(null);
             usageLog.record(new LlmUsage(request.promptName(), Feature.of(request.promptName()), response.model(),
-                    outcome, request.candidateId(), response.inputTokens(), response.outputTokens(), cost));
+                    outcome, request.candidateId(), request.goalId(), response.inputTokens(), response.outputTokens(),
+                    cost));
         } catch (RuntimeException e) {
             log.warn("Could not record AI usage for '{}': {}", request.promptName(), e.getMessage());
         }

@@ -58,6 +58,9 @@ class DemoPathE2ETest extends E2eSupport {
             assertThat(page.getByTestId("usage-total")).isVisible();
             assertThat(page.locator("[data-testid=usage-feature][data-feature=SCREENING]")).isVisible();
             assertThat(page.locator("[data-testid=usage-feature][data-feature=INTAKE_AND_PROFILE]")).isVisible();
+            var goalRow = page.locator("[data-testid=usage-goal][data-goal=\"" + goalId + "\"]");
+            assertThat(goalRow.getByTestId("usage-goal-hired")).hasText("0 of 20");
+            assertThat(goalRow.getByTestId("usage-goal-per-hire")).hasText("No hires yet");
         });
     }
 }

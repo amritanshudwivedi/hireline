@@ -70,7 +70,8 @@ public class AskIntakeQuestions {
         }
         try {
             Prompt prompt = prompts.load(PROMPT_NAME, PROMPT_VERSION);
-            var result = llm.call(new LlmRequest(prompt.name(), prompt.version(), prompt.text(), input(goal, chat)),
+            var result = llm.call(new LlmRequest(prompt.name(), prompt.version(), prompt.text(), input(goal, chat))
+                            .forGoal(goalId),
                     new IntakeTurnReader(chat.questions()));
             if (result.value().isEmpty()) {
                 draftNow(goalId, chat);

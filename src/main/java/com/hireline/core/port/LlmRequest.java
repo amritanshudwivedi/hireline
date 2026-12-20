@@ -12,7 +12,7 @@ import java.util.Objects;
  * @param candidateId   who the call is about, for cost per candidate only; null for goal-level calls
  */
 public record LlmRequest(String promptName, String promptVersion, String systemPrompt, String userContent,
-                         Long candidateId) {
+                         Long candidateId, Long goalId) {
 
     public LlmRequest {
         Objects.requireNonNull(promptName, "promptName");
@@ -22,7 +22,7 @@ public record LlmRequest(String promptName, String promptVersion, String systemP
     }
 
     public LlmRequest(String promptName, String promptVersion, String systemPrompt, String userContent) {
-        this(promptName, promptVersion, systemPrompt, userContent, null);
+        this(promptName, promptVersion, systemPrompt, userContent, null, null);
     }
 
     /**
@@ -30,6 +30,14 @@ public record LlmRequest(String promptName, String promptVersion, String systemP
      * never sent to the AI.
      */
     public LlmRequest about(long candidateId) {
-        return new LlmRequest(promptName, promptVersion, systemPrompt, userContent, candidateId);
+        return new LlmRequest(promptName, promptVersion, systemPrompt, userContent, candidateId, goalId);
+    }
+
+    /**
+     * The goal a goal-level call is for (intake, profile drafts, the agent), for cost per goal. A call about a
+     * candidate needs none: the candidate's goal is used. Not part of the cache key and never sent to the AI.
+     */
+    public LlmRequest forGoal(long goalId) {
+        return new LlmRequest(promptName, promptVersion, systemPrompt, userContent, candidateId, goalId);
     }
 }

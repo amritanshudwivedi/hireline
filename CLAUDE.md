@@ -188,7 +188,8 @@ Rule: core never imports from adapter or Spring. Dependencies point inward.
 18. `llm_usage` (AI usage): one row per AI answer: prompt_name, feature (from the prompt name, core/usage Feature),
     model, outcome (PAID / INVALID: refused by our checks, paid for and retried / CACHE_HIT: no call, its tokens and
     cost are what it saved), candidate_id (who it was about; NULL for goal-level calls; SET NULL when the candidate
-    deletes their data, the spend stays), input_tokens, output_tokens, cost_usd (at the configured price when made;
+    deletes their data, the spend stays), goal_id (the goal it was for: set by goal-level calls, or the candidate's
+    goal when recorded, so it stays after a deletion; V31 filled it from the candidate on older rows), input_tokens, output_tokens, cost_usd (at the configured price when made;
     NULL when the model has no price). Add-only.
 
 ## Stages (state machine)
@@ -499,10 +500,16 @@ Candidate communication (added; built in this order, one step at a time):
      no price is recorded without a cost, and the page says how many calls that is.
    - The candidate a call is about travels on LlmRequest (about(id): screening, the AI interview's turns and scoring,
      the Q&A, transcript summaries); never sent to the AI and not in the cache key. Intake, profile drafts and the
-     agent are about the goal; the demo simulator is about no one.
-   - Page /usage (sidebar "AI usage"): total spent, tokens, cache hits and dollars saved; by feature; the 20
+     agent are for the goal (LlmRequest.forGoal); the demo simulator is about no one.
+   - Page /usage (sidebar "AI usage"): total spent, tokens, cache hits and dollars saved; by feature; by goal; the 20
      candidates who cost the most; by model with the prices used.
-   - Cut: per-goal totals, budgets and alerts, a time filter, cached-token discounts some providers give.
+   - By goal: every call for the goal (its intake, profile drafts and agent, and the calls about its candidates),
+     hires so far of the target, cost per hire (spent ÷ hires; "No hires yet" before the first), and that rate times
+     the target, shown as an estimate. Every goal is listed. Goal-level calls from before per-goal cost have no goal
+     (only in the totals). Hires are counted as on the dashboard: a hire who deletes their data is erased with their
+     stage history, so they no longer count and the spend stays (cost per hire rises). Keeping an anonymous hire count
+     would be a change to erasure, not made here.
+   - Cut: budgets and alerts, a time filter, cached-token discounts some providers give.
    Code: core/usage (Feature, Price, LlmUsage, UsageLine), app/usage (UsageMeter, UsageReport), adapter/web
    (UsageController).
 ✓ AI provider fallback (after AI usage, not a numbered phase; was a P1 item).
