@@ -22,6 +22,7 @@ import java.util.Map;
 public class UsageReport {
 
     static final int TOP_CANDIDATES = 20;
+    static final int ALL_GOALS = 10_000;
 
     /** A line with a readable name: a feature's label, a model id, or a candidate's name. */
     public record Line(String name, Long candidateId, UsageLine usage) {
@@ -76,7 +77,8 @@ public class UsageReport {
                 }).toList();
         List<ModelPrice> prices = meter.prices().entrySet().stream().sorted(Map.Entry.comparingByKey())
                 .map(e -> new ModelPrice(e.getKey(), e.getValue())).toList();
-        List<GoalCost> byGoal = usage.summary(LlmUsageLog.Group.GOAL, 50).stream().map(this::goalCost).toList();
+        // Every goal, not a top N: found in review, a goal with no cost (the fake AI) fell off a capped list.
+        List<GoalCost> byGoal = usage.summary(LlmUsageLog.Group.GOAL, ALL_GOALS).stream().map(this::goalCost).toList();
         return new Report(total, byFeature, byModel, topCandidates, prices, byGoal);
     }
 
@@ -85,6 +87,7 @@ public class UsageReport {
         Optional<HiringGoal> goal = goals.find(goalId);
         String name = goal.map(HiringGoal::role).filter(r -> r != null && !r.isBlank()).orElse("Goal " + goalId);
         Integer target = goal.map(HiringGoal::targetHires).orElse(null);
+        // As on the dashboard. A hire who deletes their data is erased with their history, so is no longer counted.
         long hired = candidates.findByGoal(goalId).stream().filter(c -> c.stage() == Stage.HIRED).count();
         BigDecimal perHire = hired == 0 ? null : line.cost().divide(BigDecimal.valueOf(hired), 6, RoundingMode.HALF_UP);
         BigDecimal forTarget = perHire == null || target == null ? null : perHire.multiply(BigDecimal.valueOf(target));

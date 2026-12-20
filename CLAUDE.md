@@ -505,7 +505,10 @@ Candidate communication (added; built in this order, one step at a time):
      candidates who cost the most; by model with the prices used.
    - By goal: every call for the goal (its intake, profile drafts and agent, and the calls about its candidates),
      hires so far of the target, cost per hire (spent ÷ hires; "No hires yet" before the first), and that rate times
-     the target, shown as an estimate. Goal-level calls from before per-goal cost have no goal (only in the totals).
+     the target, shown as an estimate. Every goal is listed. Goal-level calls from before per-goal cost have no goal
+     (only in the totals). Hires are counted as on the dashboard: a hire who deletes their data is erased with their
+     stage history, so they no longer count and the spend stays (cost per hire rises). Keeping an anonymous hire count
+     would be a change to erasure, not made here.
    - Cut: budgets and alerts, a time filter, cached-token discounts some providers give.
    Code: core/usage (Feature, Price, LlmUsage, UsageLine), app/usage (UsageMeter, UsageReport), adapter/web
    (UsageController).
