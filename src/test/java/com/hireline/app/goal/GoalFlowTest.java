@@ -19,6 +19,7 @@ import com.hireline.HireLineIntegrationTest;
 import com.hireline.app.InvalidInputException;
 import com.hireline.core.goal.AiDraftStatus;
 import com.hireline.core.goal.HiringGoal;
+import com.hireline.core.port.CandidateRepository;
 import com.hireline.core.port.GoalRepository;
 import com.hireline.core.port.RoleProfileRepository;
 import com.hireline.core.profile.Criterion;
@@ -38,6 +39,7 @@ class GoalFlowTest {
     @Autowired RoleProfileRepository profiles;
     @Autowired TestRestTemplate http;
     @Autowired JdbcClient jdbc;
+    @Autowired CandidateRepository candidates;
 
     @Test
     void aiDraftsInBackgroundThenRecruiterEditsApprovesAndRevises() {
@@ -209,6 +211,21 @@ class GoalFlowTest {
 
         assertThat(rowFor(list, draft)).contains("v1 draft · needs approval");
         assertThat(rowFor(list, approved)).contains("v1 approved");
+    }
+
+    /** Hires so far of the target, counted as the dashboard counts them: people now in HIRED. */
+    @Test
+    void goalListShowsHiredOfTarget() {
+        long id = createdAndDrafted("Hire 4 SDRs for the hired-count test");
+        jdbc.sql("UPDATE hiring_goal SET target_hires = 4 WHERE id = :id").param("id", id).update();
+        for (int i = 0; i < 3; i++) {
+            long c = candidates.create(id, "Hired " + i, "hired.count" + i + "@example.com", "cv.txt", "CV").id();
+            if (i < 2) jdbc.sql("UPDATE candidate SET stage = 'HIRED' WHERE id = :id").param("id", c).update();
+        }
+
+        String list = http.getForObject("/goals", String.class);
+
+        assertThat(rowFor(list, id)).contains("data-hired=\"2\"").contains(">2 / 4<");
     }
 
     /** The HTML of the list row that links to this goal. */

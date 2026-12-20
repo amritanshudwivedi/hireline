@@ -14,11 +14,12 @@
 <p><a class="primary" href="/goals/new" data-testid="new-goal">New goal</a></p>
 
 <table th:unless="${rows.isEmpty()}">
-    <tr><th>Goal</th><th>Target</th><th>Deadline</th><th>Status</th></tr>
+    <tr><th>Goal</th><th>Hired</th><th>Deadline</th><th>Status</th></tr>
     <tr th:each="row : ${rows}" th:with="g=${row.goal()}">
         <td><a th:href="@{/goals/{id}(id=${g.id()})}" th:text="${g.role()} ?: 'New hiring goal'">role</a>
             <div class="muted" th:text="${g.rawText()}">goal text</div></td>
-        <td th:text="${g.targetHires()} ?: '—'">20</td>
+        <td data-testid="goal-hired" th:attr="data-hired=${row.hired()}"
+            th:text="${g.targetHires() != null} ? |${row.hired()} / ${g.targetHires()}| : (${row.hired() > 0} ? ${row.hired()} : '—')">3 / 20</td>
         <td th:text="${g.deadline() != null} ? ${@labels.day(g.deadline())} : '—'">31 Mar 2027</td>
         <td><span class="badge" th:classappend="${row.status().css()}"
                   th:text="${row.status().label()}">v1 draft · needs approval</span></td>

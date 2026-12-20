@@ -1,6 +1,7 @@
 package com.hireline.core.port;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import com.hireline.core.candidate.Candidate;
@@ -39,6 +40,9 @@ public interface CandidateRepository {
     List<RankedCandidate> findRanked(long goalId, int profileVersion, int limit, int offset);
 
     int countByGoal(long goalId);
+
+    /** People now in HIRED, per goal (counted as the dashboard counts hires); a goal with none is left out. */
+    Map<Long, Integer> countHiredPerGoal();
 
     /** Moves the candidate only if they are still at {@code from}, so a double click or a stale page moves no one. */
     boolean moveStage(long id, Stage from, Stage to);
