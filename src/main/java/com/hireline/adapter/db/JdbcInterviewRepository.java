@@ -248,7 +248,7 @@ class JdbcInterviewRepository implements InterviewRepository {
     @Override
     public int closeOpen(long candidateId) {
         return jdbc.sql("""
-                UPDATE interview SET status = 'EXPIRED', awaiting_buyer = false
+                UPDATE interview SET status = 'EXPIRED', awaiting_buyer = false, closed_by_move = true
                 WHERE candidate_id = :candidateId AND status IN ('PENDING', 'IN_PROGRESS')
                 """)
                 .param("candidateId", candidateId)
@@ -260,9 +260,10 @@ class JdbcInterviewRepository implements InterviewRepository {
         return jdbc.sql("""
                 UPDATE interview
                 SET status = CASE WHEN started_at IS NULL THEN 'PENDING' ELSE 'IN_PROGRESS' END,
-                    awaiting_buyer = started_at IS NOT NULL AND transcript -> -1 ->> 'speaker' = 'CANDIDATE'
+                    awaiting_buyer = started_at IS NOT NULL AND transcript -> -1 ->> 'speaker' = 'CANDIDATE',
+                    closed_by_move = false
                 WHERE id = (SELECT max(id) FROM interview WHERE candidate_id = :candidateId)
-                  AND status = 'EXPIRED' AND scoring_status IS NULL
+                  AND status = 'EXPIRED' AND closed_by_move AND scoring_status IS NULL
                   AND (started_at IS NOT NULL OR expires_at > now())
                 RETURNING id
                 """)

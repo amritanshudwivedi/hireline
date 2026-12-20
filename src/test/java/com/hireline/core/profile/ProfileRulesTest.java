@@ -31,7 +31,8 @@ class ProfileRulesTest {
                 "Aged 22-28", "Below 30 years", "Max 28 yrs", "Candidates between 22 and 28 years",
                 "25 years old or younger", "Below 30 years of age", "Under 28", "Unmarried", "Hindu candidates preferred",
                 "Caste: any", "No kids", "Young candidates", "Fair complexion", "Gender: male", "Able-bodied", "Male",
-                "Women-only (field team)", "Female-only role", "Males-only", "women  only", "Married candidates preferred")) {
+                "Women-only (field team)", "Female-only role", "Males-only", "women  only", "Married candidates preferred",
+                "Under 30 years, 2+ years in sales", "Max 28 yrs, B2B sales experience")) {
             assertThat(ProfileRules.check(new ProfileDraft("SDR", 20, null, List.of(B2B,
                     new Criterion(name, NICE, 5, "")), DefaultRoundPlan.PLAN))).as(name)
                     .singleElement().asString().startsWith("'" + name + "' is about who a person is")
@@ -45,12 +46,23 @@ class ProfileRulesTest {
                 "Managed a team of over 10", "Typing speed above 40", "Selling to religious institutions",
                 "Below 30 years of experience is fine", "Max 25 years in sales", "Under 25 calls a day",
                 "Selling to the 18-25 age group", "Experience selling to young people",
-                "Experience selling to pregnancy and fertility clinics", "B2B sales experience (max 25 yrs)",
+                "Experience selling to pregnancy and fertility clinics",
                 "Female health products sales", "Sold only women's health products", "Response time under 30",
-                "Gender-neutral writing")) {
+                "Gender-neutral writing", "Experience selling to women-only fitness studios",
+                "Selling to clinics for patients aged 40 and above")) {
             assertThat(ProfileRules.check(new ProfileDraft("SDR", 20, null, List.of(B2B,
                     new Criterion(name, NICE, 5, "")), DefaultRoundPlan.PLAN))).as(name).isEmpty();
         }
+    }
+
+    /** An interview round or skill never checks who a person is either (code review). */
+    @Test
+    void roundsAndInterviewSkillsNeverCheckAProtectedTrait() {
+        RoundPlan plan = new RoundPlan(List.of(DefaultRoundPlan.PLAN.round(1),
+                new Round("Team fit", RoundOwner.HUMAN, "Sales manager", "Female candidates preferred for this team"),
+                DefaultRoundPlan.PLAN.round(3), DefaultRoundPlan.PLAN.round(4)));
+        assertThat(ProfileRules.check(new ProfileDraft("SDR", 20, null, List.of(B2B, CRM), plan)))
+                .singleElement().asString().startsWith("Round 'Team fit' is about who a person is");
     }
 
     /** The job description is public: a protected trait there is refused too (code review). */
@@ -61,7 +73,10 @@ class ProfileRulesTest {
                 List.of("Two years of B2B sales", "Women candidates preferred"));
         assertThat(jd.problems()).singleElement().asString()
                 .startsWith("A line in \"What we look for\" is about who a person is (\"women candidates\")");
-        // An equal-chances line is welcome.
+        // An equal-chances line is welcome, and so is a fact about the company.
+        assertThat(new JobDescription("Medibook Labs is a 6 years old company. Women candidates are encouraged to apply.",
+                List.of("Book meetings with clinic owners", "Keep the CRM up to date"),
+                List.of("Two years of B2B sales", "Curiosity")).problems()).isEmpty();
         assertThat(new JobDescription("A gender-diverse team. We hire regardless of gender, religion, caste or marital status.",
                 List.of("Book meetings with clinic owners", "Keep the CRM up to date"),
                 List.of("Two years of B2B sales", "Curiosity")).problems()).isEmpty();

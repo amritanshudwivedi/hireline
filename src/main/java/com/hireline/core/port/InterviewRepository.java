@@ -80,12 +80,14 @@ public interface InterviewRepository {
 
     /**
      * The candidate left round 1 (a forward move or a reject): their unused or unfinished interview is closed
-     * (PENDING or IN_PROGRESS → EXPIRED), so the link no longer starts or takes messages. Returns how many.
+     * (PENDING or IN_PROGRESS → EXPIRED, marked as closed by a move), so the link no longer starts or takes messages.
+     * Returns how many.
      */
     int closeOpen(long candidateId);
 
     /**
-     * An undo back into round 1: the candidate's latest interview, if a move closed it unscored, opens again as it was
+     * An undo back into round 1: the candidate's latest interview, if a move closed it (never one that ended on its
+     * own), opens again as it was
      * (PENDING if never started and its link is still valid, else IN_PROGRESS; the time limit still runs from its
      * start, so one past it is ended and scored as usual). If the candidate's message was waiting for the buyer, it
      * waits again. Returns the reopened interview's id.

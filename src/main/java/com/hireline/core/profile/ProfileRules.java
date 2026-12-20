@@ -67,6 +67,19 @@ public final class ProfileRules {
         }
         problems.addAll(mustHavesACvCanShow(draft.criteria()));
         problems.addAll(protectedTraits(draft.criteria()));
+        // Nor is it checked in an interview round or scored as an interview skill.
+        if (draft.roundPlan() != null) {
+            for (Round round : draft.roundPlan().rounds()) {
+                ProtectedTrait.phrase(round.name() + ". " + round.checks()).ifPresent(phrase ->
+                        problems.add(ProtectedTrait.problem("Round '" + round.name() + "'", phrase)));
+            }
+        }
+        if (draft.interviewSpec() != null) {
+            for (var skill : draft.interviewSpec().skills()) {
+                ProtectedTrait.phrase(skill.name() + ". " + skill.description()).ifPresent(phrase ->
+                        problems.add(ProtectedTrait.problem("Interview skill '" + skill.name() + "'", phrase)));
+            }
+        }
 
         Set<String> seen = new HashSet<>();
         for (int i = 0; i < draft.criteria().size(); i++) {

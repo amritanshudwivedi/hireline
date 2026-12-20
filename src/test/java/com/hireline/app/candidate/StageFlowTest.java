@@ -250,6 +250,23 @@ class StageFlowTest {
                 .isEqualTo(com.hireline.core.interview.TranscriptTurn.Speaker.BUYER);
     }
 
+    /** Code review: an interview that ended on its own (time ran out, no answers) stays ended after a reject and undo. */
+    @Test
+    void anUndoNeverReopensAnInterviewThatEndedOnItsOwn() {
+        long id = candidate(goal(3), "ended-own@example.com");
+        moveStage.move(id, Stage.APPLIED, Stage.SCREENED, null, null);
+        invite.invite(id);
+        var start = new LinkedMultiValueMap<String, String>();
+        start.add("consent", "true");
+        http.postForObject("/interview/" + interviews.findByCandidate(id).getFirst().token() + "/start", start, String.class);
+        long interview = interviews.findByCandidate(id).getFirst().id();
+        interviews.markExpired(interview); // the time limit, with no answers
+
+        moveStage.move(id, Stage.ROUND_1, Stage.REJECTED, "No answers", null);
+        moveStage.move(id, Stage.REJECTED, Stage.ROUND_1, "Undo", null);
+        assertThat(interviews.find(interview).orElseThrow().status()).isEqualTo(InterviewStatus.EXPIRED);
+    }
+
     @Test
     void anUnknownInterviewLinksChatIsNotFound() {
         assertThat(http.getForEntity("/interview/no-such-token/chat", String.class).getStatusCode().value())

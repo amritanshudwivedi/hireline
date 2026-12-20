@@ -17,6 +17,8 @@ import java.util.regex.Pattern;
  * people", "pregnancy clinics", "the 18-25 age group", "disability insurance") or a statement of equal chances
  * ("regardless of gender, religion or caste"). An age is caught as an upper bound or a range in years in text that is
  * not about experience ("below 30 years", "max 28 yrs", "between 22 and 28 years"), or with an age word ("age limit").
+ * Each clause is read on its own, and one about a market, a product or equal chances is skipped. It is a heuristic,
+ * like {@link NotOnACv}: it catches the usual ways of writing such a requirement, not every one.
  */
 public final class ProtectedTrait {
 
@@ -47,19 +49,24 @@ public final class ProtectedTrait {
             Pattern.compile("\\b(able[- ]bodied|no disabilit(y|ies)|not (disabled|handicapped))\\b"),
             Pattern.compile("\\b(heterosexual|straight)[\\s-]+" + WANTED + "\\b"),
             Pattern.compile("\\b(fair skin(ned)?|fair complexion|good[- ]looking)\\b"),
-            // age in words
+            Pattern.compile("\\b(young|youthful)[\\s-]+" + WANTED + "\\b"));
+
+    /** An age, in words or as an upper bound or range in years: only in a clause that is not about experience. */
+    private static final List<Pattern> AGES = List.of(
             Pattern.compile("\\b(age|aged)\\s*(limit|bar|below|under|up to|upto|max|maximum|[:-]?\\s*" + AGE + "\\b)"),
             Pattern.compile("\\byears? old\\b"),
             Pattern.compile("\\byears? of age\\b"),
-            Pattern.compile("\\b(young|youthful)[\\s-]+" + WANTED + "\\b"));
-
-    /** An age as an upper bound or a range in years: only when the text is not about experience at all. */
-    private static final List<Pattern> AGE_BOUNDS = List.of(
             Pattern.compile("\\b(under|below|less than|younger than|not more than|not above|max(imum)?|up to|upto)\\s+"
                     + AGE + "\\s*(years?|yrs?|y)\\b" + NOT_EXPERIENCE),
             Pattern.compile("^\\s*(under|below|younger than|not more than|max(imum)?)\\s+" + AGE + "\\s*$"),
             Pattern.compile("\\bbetween\\s+" + AGE + "\\s*(and|to|-)\\s*" + AGE + "\\s*(years?|yrs?|y)\\b" + NOT_EXPERIENCE));
-    private static final Pattern EXPERIENCE = Pattern.compile("\\b(experience|exp|tenure|in sales|selling|quota|deals?)\\b");
+    private static final Pattern EXPERIENCE = Pattern.compile("\\b(experience|exp|tenure|in sales|quota|deals?)\\b");
+    /** A clause about a market or product, or one stating equal chances: about other people, never a requirement. */
+    private static final Pattern NOT_ABOUT_THE_CANDIDATE = Pattern.compile("\\b(sell(s|ing)?|sold|customers?|clients?"
+            + "|patients|buyers|users|audience|market|segment|studios?|gyms?|clinics?|stores?|salons?|company|firm"
+            + "|encouraged|welcome[ds]?|regardless|equal opportunit(y|ies)|divers(e|ity)|inclusive)\\b");
+    /** Clauses: a requirement and a market often share one line ("B2B sales experience, women only"). */
+    private static final Pattern CLAUSE = Pattern.compile("[,;()\\[\\]|\\n]|\\.\\s");
 
     private ProtectedTrait() {
     }
@@ -69,9 +76,19 @@ public final class ProtectedTrait {
         if (text == null) {
             return Optional.empty();
         }
-        String lower = text.toLowerCase(Locale.ROOT);
-        Optional<String> found = first(PATTERNS, lower);
-        return found.isPresent() || EXPERIENCE.matcher(lower).find() ? found : first(AGE_BOUNDS, lower);
+        for (String clause : CLAUSE.split(text.toLowerCase(Locale.ROOT))) {
+            if (clause.isBlank() || NOT_ABOUT_THE_CANDIDATE.matcher(clause).find()) {
+                continue;
+            }
+            Optional<String> found = first(PATTERNS, clause);
+            if (found.isEmpty() && !EXPERIENCE.matcher(clause).find()) {
+                found = first(AGES, clause);
+            }
+            if (found.isPresent()) {
+                return found;
+            }
+        }
+        return Optional.empty();
     }
 
     private static Optional<String> first(List<Pattern> patterns, String lower) {
