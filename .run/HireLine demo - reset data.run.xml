@@ -1,0 +1,17 @@
+<!-- Empties the demo database (hireline_demo) and loads the demo data, then keeps running on :8080 like "HireLine demo".
+     Run it once before presenting, not during: it wipes anything done live. -->
+<component name="ProjectRunConfigurationManager">
+  <configuration default="false" name="HireLine demo - reset data" type="Application" factoryName="Application">
+    <envs>
+      <env name="SPRING_PROFILES_ACTIVE" value="demo" />
+      <env name="DB_URL" value="jdbc:postgresql://localhost:5432/hireline_demo" />
+    </envs>
+    <option name="MAIN_CLASS_NAME" value="com.hireline.HireLineApplication" />
+    <module name="hireline" />
+    <option name="PROGRAM_PARAMETERS" value="--seed-demo" />
+    <option name="WORKING_DIRECTORY" value="$PROJECT_DIR$" />
+    <method v="2">
+      <option name="Make" enabled="true" />
+    </method>
+  </configuration>
+</component>
