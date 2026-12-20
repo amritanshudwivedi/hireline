@@ -108,6 +108,14 @@ hireline:
   # Where a candidate's question the AI passed on is emailed (step 11). Made up by default: with MAIL_REDIRECT_TO set
   # it goes to that inbox like every other email; locally Mailpit catches it.
   recruiter-email: ${RECRUITER_EMAIL:recruiter@example.com}
+  # AI usage page: US dollars per million tokens, per model id as the provider reports it. A model with no entry is
+  # recorded without a cost (the page says so). Example prices: check your provider's price list and set your own.
+  # Keys with characters other than letters, digits and '-' go in brackets, e.g. "[gpt-4.1-mini]".
+  usage:
+    prices:
+      fake: { input-per-million: 0, output-per-million: 0 }
+      deepseek-chat: { input-per-million: 0.27, output-per-million: 1.10 }
+      deepseek-flash: { input-per-million: 0.27, output-per-million: 1.10 }
   # Start of links in emails (e.g. "delete my data"). Set to the public address when deployed.
   public-base-url: ${PUBLIC_BASE_URL:http://localhost:8080}
   # Uploaded resume files (git-ignored).

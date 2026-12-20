@@ -53,5 +53,11 @@ class DemoPathE2ETest extends E2eSupport {
             assertThat(page.locator("[data-testid=funnel] tr[data-stage=ROUND_2] td").nth(1)).hasText("1");
             assertThat(page.getByTestId("hours-saved")).containsText("hours (estimate)");
         });
+        step("the AI usage page counts the calls this path made, by feature", () -> {
+            page.getByTestId("nav-usage").click();
+            assertThat(page.getByTestId("usage-total")).isVisible();
+            assertThat(page.locator("[data-testid=usage-feature][data-feature=SCREENING]")).isVisible();
+            assertThat(page.locator("[data-testid=usage-feature][data-feature=INTAKE_AND_PROFILE]")).isVisible();
+        });
     }
 }

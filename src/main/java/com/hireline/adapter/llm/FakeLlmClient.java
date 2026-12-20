@@ -45,7 +45,11 @@ public class FakeLlmClient implements LlmClient {
         }
         try (InputStream in = resource.getInputStream()) {
             String json = new String(in.readAllBytes(), StandardCharsets.UTF_8);
-            return new LlmResponse(scripted(json, request.userContent()), MODEL, request.promptVersion());
+            String answer = scripted(json, request.userContent());
+            // No provider to count tokens: an estimate (about 4 characters a token), so the AI usage page shows the
+            // shape of real use. The fake model is priced at zero.
+            return new LlmResponse(answer, MODEL, request.promptVersion(),
+                    estimateTokens(request.systemPrompt()) + estimateTokens(request.userContent()), estimateTokens(answer));
         } catch (IOException e) {
             throw new LlmException("Could not read canned response for '" + request.promptName() + "'", e);
         }
@@ -62,5 +66,9 @@ public class FakeLlmClient implements LlmClient {
             }
         }
         throw new LlmException("No scripted response matches this input");
+    }
+
+    static long estimateTokens(String text) {
+        return text == null ? 0 : (text.length() + 3) / 4;
     }
 }

@@ -149,7 +149,8 @@ Rule: core never imports from adapter or Spring. Dependencies point inward.
 7. `stage_event`: candidate_id, from_stage, to_stage, actor, reason (or round notes), created_at,
    recommendation (the AI interview's, when it applied), overrides_recommendation, interviewer_id,
    source (MANUAL; AGENT is kept for an agent action that moves a stage, and none does yet; NULL on older rows)
-8. `llm_cache`: hash of (prompt, version, model, input) → validated answer
+8. `llm_cache`: hash of (prompt, version, model, input) → validated answer, with the input and output tokens of the
+   call that paid for it (0 on rows from before AI usage), so a cache hit can count what it saved
 9. `email_message`: candidate_id, kind (THANK_YOU, INTERVIEW_INVITE, NEXT_ROUND, REJECTION, BOOKING_CONFIRMED,
    BOOKING_REMINDER, INTERVIEWER_BOOKING, RECRUITER_QUESTION, RECRUITER_REPLY), for_stage (the stage
    a stage email was for; NULL for THANK_YOU), to, subject, body, status, send_after, sent_at
@@ -183,6 +184,11 @@ Rule: core never imports from adapter or Spring. Dependencies point inward.
     RECRUITER_REPLIED), answer (the AI's, or the recruiter's reply typed in the app), sources (the ids it cited), reason (why it went to the recruiter), prompt_version,
     model, created_at, answered_at. At most 20 per candidate; one being answered at a time (a partial unique index,
     so two sends at once save one).
+18. `llm_usage` (AI usage): one row per AI answer: prompt_name, feature (from the prompt name, core/usage Feature),
+    model, outcome (PAID / INVALID: refused by our checks, paid for and retried / CACHE_HIT: no call, its tokens and
+    cost are what it saved), candidate_id (who it was about; NULL for goal-level calls; SET NULL when the candidate
+    deletes their data, the spend stays), input_tokens, output_tokens, cost_usd (at the configured price when made;
+    NULL when the model has no price). Add-only.
 
 ## Stages (state machine)
 
@@ -480,6 +486,24 @@ Candidate communication (added; built in this order, one step at a time):
      documents.
    Code: core/company, app/company (CompanyContext), app/qa (AskAboutTheJob, AnswerQuestion, QaSources, AnswerReader),
    adapter/web (CompanyController, QuestionController).
+✓ AI usage: token and cost monitoring (after step 11, not a numbered phase).
+   - Every answer through StructuredLlmCall (the one place AI calls go) is recorded in llm_usage by UsageMeter: paid,
+     refused by the checks (paid, then retried), or a cache hit (what it saved, from the tokens kept on llm_cache). A
+     reply the client cannot use (cut off at max_tokens, empty, no choices) was still billed: it is recorded as
+     INVALID with the provider's counts (LlmException.billed). A call with no reply at all (timeout, HTTP error) has
+     no tokens and is not recorded. Recording never breaks a call (logged).
+   - Tokens: the provider's "usage" (prompt_tokens, completion_tokens); the fake AI estimates them (4 characters a
+     token) and is priced at zero. Cost = tokens × hireline.usage.prices (dollars per million, per model id as the
+     provider reports it; a dated id like deepseek-flash-1214 uses deepseek-flash's), worked out when the call is made so a price change does not rewrite history. A model with
+     no price is recorded without a cost, and the page says how many calls that is.
+   - The candidate a call is about travels on LlmRequest (about(id): screening, the AI interview's turns and scoring,
+     the Q&A, transcript summaries); never sent to the AI and not in the cache key. Intake, profile drafts and the
+     agent are about the goal; the demo simulator is about no one.
+   - Page /usage (sidebar "AI usage"): total spent, tokens, cache hits and dollars saved; by feature; the 20
+     candidates who cost the most; by model with the prices used.
+   - Cut: per-goal totals, budgets and alerts, a time filter, cached-token discounts some providers give.
+   Code: core/usage (Feature, Price, LlmUsage, UsageLine), app/usage (UsageMeter, UsageReport), adapter/web
+   (UsageController).
 ✓ UI declutter (after 5c and 6, not a numbered phase): `docs/ui-declutter-plan.md`.
    Dark left sidebar (Goals, Dashboard) on the recruiter pages; plain stage names and IST times (adapter/web Labels);
    a "Next:" line on each recruiter page; audit data in Details. The goal page shows a read-only stage board

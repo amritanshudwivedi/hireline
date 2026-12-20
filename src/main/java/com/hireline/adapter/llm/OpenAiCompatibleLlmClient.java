@@ -71,19 +71,27 @@ public class OpenAiCompatibleLlmClient implements LlmClient {
             throw new LlmException("AI provider unreachable or timed out: " + e.getMessage(), e);
         }
 
+        // Every OpenAI-format API reports what it billed in "usage" (0 if a provider leaves it out). Read first: a reply
+        // we cannot use below (cut off, empty) was still billed, and the AI usage page counts it.
+        JsonNode usage = reply == null ? null : reply.path("usage");
+        String replyModel = reply == null ? model : reply.path("model").asText(model);
+        long in = usage == null ? 0 : usage.path("prompt_tokens").asLong(0);
+        long out = usage == null ? 0 : usage.path("completion_tokens").asLong(0);
+        LlmResponse billed = in + out == 0 ? null : new LlmResponse("", replyModel, request.promptVersion(), in, out);
+
         JsonNode choice = reply == null ? null : reply.path("choices").path(0);
         if (choice == null || choice.isMissingNode()) {
-            throw new LlmException("AI provider reply has no choices");
+            throw new LlmException("AI provider reply has no choices", billed);
         }
         if ("length".equals(choice.path("finish_reason").asText())) {
-            throw new LlmException("AI answer was cut off at max_tokens=" + maxTokens);
+            throw new LlmException("AI answer was cut off at max_tokens=" + maxTokens, billed);
         }
         String content = choice.path("message").path("content").asText("");
         if (content.isBlank()) {
             // DeepSeek JSON mode returns blank content when the model's output was not valid JSON.
-            throw new LlmException("AI provider returned an empty answer");
+            throw new LlmException("AI provider returned an empty answer", billed);
         }
-        return new LlmResponse(content, reply.path("model").asText(model), request.promptVersion());
+        return new LlmResponse(content, replyModel, request.promptVersion(), in, out);
     }
 
     private static String abbreviate(String text) {

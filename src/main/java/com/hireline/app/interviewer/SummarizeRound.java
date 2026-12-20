@@ -48,7 +48,7 @@ public class SummarizeRound {
         }
         try {
             Prompt prompt = prompts.load(PROMPT_NAME, PROMPT_VERSION);
-            var result = llm.call(new LlmRequest(prompt.name(), prompt.version(), prompt.text(), input(row.transcript())),
+            var result = llm.call(new LlmRequest(prompt.name(), prompt.version(), prompt.text(), input(row.transcript())).about(row.candidateId()),
                     new RoundSummaryReader(row.transcript()));
             feedback.saveSummary(feedbackId, result.value(), result.promptVersion(), result.model());
         } catch (LlmCallFailedException e) {
