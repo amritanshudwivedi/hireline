@@ -41,9 +41,10 @@ public class DeleteMyData {
         if (candidate.isEmpty()) {
             return false;
         }
-        // The hiring manager's chat turns that showed their data (decisions go with the candidate row).
-        manager.forget(candidate.get().id(), candidate.get().goalId(), candidate.get().name());
         candidates.delete(candidate.get().id());
+        // Then the hiring manager's chat turns that showed or named them (decisions went with the row). After the
+        // delete, so an answer finishing meanwhile finds the row gone and forgets them itself.
+        manager.forget(candidate.get().id(), candidate.get().goalId(), candidate.get().name());
         fileStore.delete(candidate.get().resumeFile());
         log.info("Candidate {} deleted their data", candidate.get().id());
         return true;

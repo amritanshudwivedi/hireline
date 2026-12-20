@@ -44,8 +44,17 @@ public interface ManagerRepository {
 
     List<ManagerDecision> decisionsFor(long candidateId);
 
-    /** PROPOSED → CONFIRMED with the manager's reason; false if decided already. */
+    /**
+     * PROPOSED → CONFIRMED with the manager's reason; false if decided already, or if the candidate left the stage or
+     * made any move (a reject and undo too) since it was proposed.
+     */
     boolean confirm(long id, String reason);
+
+    /** Waiting proposals on this goal whose candidate moved since (any stage event) become STALE. */
+    int markMovedStale(long goalId);
+
+    /** The manager's newest confirmed decision that still stands: the candidate has not moved since it was proposed. */
+    Optional<ManagerDecision> standing(long candidateId);
 
     /** PROPOSED → DISMISSED or STALE. */
     boolean close(long id, ManagerDecision.Status status);

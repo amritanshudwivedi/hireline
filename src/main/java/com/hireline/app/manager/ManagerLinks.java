@@ -25,10 +25,8 @@ public class ManagerLinks {
         return publicBaseUrl + "/manager/" + manager.token(goalId);
     }
 
-    /** The manager's newest confirmed decision, while the candidate is still in the stage it was made in. */
+    /** The manager's newest confirmed decision, while the candidate has not moved since (a reject and undo too). */
     public Optional<ManagerDecision> pending(Candidate candidate) {
-        return manager.decisionsFor(candidate.id()).stream()
-                .filter(d -> d.status() == ManagerDecision.Status.CONFIRMED).findFirst()
-                .filter(d -> d.forStage() == candidate.stage());
+        return manager.standing(candidate.id());
     }
 }

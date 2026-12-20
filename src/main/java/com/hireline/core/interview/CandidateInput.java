@@ -46,6 +46,19 @@ public final class CandidateInput {
         return out.toString().replaceAll("\n{3,}", "\n\n").strip();
     }
 
+    /**
+     * Only attempts to override the AI (not the role-play's score-gaming phrases such as "5/5", which a hiring manager
+     * uses when asking about scores): for text that is not an interview answer.
+     */
+    private static final List<Pattern> INSTRUCTION = List.of(MANIPULATION.get(0), MANIPULATION.get(1), MANIPULATION.get(2),
+            MANIPULATION.get(6), MANIPULATION.get(7));
+
+    public static Optional<String> instructionPhrase(String text) {
+        String lower = text.toLowerCase(Locale.ROOT);
+        return INSTRUCTION.stream().map(pattern -> pattern.matcher(lower)).filter(java.util.regex.Matcher::find)
+                .map(java.util.regex.Matcher::group).findFirst();
+    }
+
     /** The first suspicious phrase in the text, if any. */
     public static Optional<String> manipulationPhrase(String text) {
         String lower = text.toLowerCase(Locale.ROOT);

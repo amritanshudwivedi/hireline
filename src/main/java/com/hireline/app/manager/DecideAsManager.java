@@ -55,12 +55,13 @@ public class DecideAsManager {
             throw new InvalidInputException("Keep the reason under " + ManagerDecision.MAX_REASON + " characters.");
         }
         Candidate candidate = candidates.find(d.candidateId()).orElseThrow();
-        if (candidate.stage() != d.forStage()) { // moved since the proposal: the manager decided on what they saw then
-            manager.close(decisionId, ManagerDecision.Status.STALE);
-            throw new InvalidInputException(candidate.name() + " has moved on (" + ManagerTools.stage(candidate.stage())
-                    + "), so this proposal no longer applies.");
-        }
         if (!manager.confirm(decisionId, why)) {
+            // Moved since the proposal (the manager decided on what they saw then), or decided meanwhile.
+            if (manager.markMovedStale(goalId) > 0 || manager.findDecision(decisionId).map(ManagerDecision::status)
+                    .orElse(null) == ManagerDecision.Status.STALE) {
+                throw new InvalidInputException(candidate.name() + " has moved since (now "
+                        + ManagerTools.stage(candidate.stage()) + "), so this proposal no longer applies.");
+            }
             throw new InvalidInputException("This proposal was already decided.");
         }
         String role = goals.find(goalId).map(g -> g.role()).orElse("the role");

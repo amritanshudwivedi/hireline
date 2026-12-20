@@ -53,6 +53,7 @@ class ManagerController {
     @GetMapping("/manager/{token}")
     String page(@PathVariable String token, Model model) {
         long goalId = goalId(token);
+        manager.markMovedStale(goalId); // a proposal for someone who moved since is not offered to confirm
         model.addAttribute("token", token);
         model.addAttribute("goal", goals.find(goalId).orElseThrow());
         List<ManagerTurn> turns = manager.turns(goalId);

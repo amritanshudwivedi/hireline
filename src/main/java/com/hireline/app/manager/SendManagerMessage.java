@@ -27,7 +27,7 @@ public class SendManagerMessage {
         if (text.length() > ManagerTurn.MAX_MESSAGE) {
             throw new InvalidInputException("Keep it under " + ManagerTurn.MAX_MESSAGE + " characters.");
         }
-        CandidateInput.manipulationPhrase(text).ifPresent(found -> {
+        CandidateInput.instructionPhrase(text).ifPresent(found -> {
             throw new InvalidInputException("That reads like an instruction to the AI (\"" + found
                     + "\"). Ask about the candidates instead.");
         });

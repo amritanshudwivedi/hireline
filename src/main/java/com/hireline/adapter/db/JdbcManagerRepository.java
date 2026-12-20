@@ -81,10 +81,23 @@ class JdbcManagerRepository implements ManagerRepository {
                        answer = CASE WHEN answer IS NULL THEN NULL ELSE '(Removed: a candidate in it deleted their data.)' END,
                        trace = NULL, candidate_ids = '{}'
                 WHERE :id = ANY(candidate_ids)
-                   OR (goal_id = :goalId AND :name <> '' AND (position(lower(:name) IN lower(message)) > 0
-                       OR position(lower(:name) IN lower(coalesce(answer, ''))) > 0))
-                """).param("id", candidateId).param("goalId", goalId).param("name", name == null ? "" : name.strip())
-                .update();
+                   OR (goal_id = :goalId AND :names <> '' AND (message ~* :names OR coalesce(answer, '') ~* :names))
+                """).param("id", candidateId).param("goalId", goalId).param("names", namePattern(name)).update();
+    }
+
+    /**
+     * The full name or the first name as whole words (managers write "Priya"), case ignored; '' when there is none.
+     * Whole words only, so erasing "Ali" leaves "all" and "quality" alone.
+     */
+    static String namePattern(String name) {
+        String full = name == null ? "" : name.strip().replaceAll("\\s+", " ");
+        if (full.isEmpty()) {
+            return "";
+        }
+        String first = full.split(" ")[0];
+        java.util.function.Function<String, String> quote = s -> s.replaceAll("([\\\\.^$|?*+()\\[\\]{}])", "\\\\$1");
+        return "\\m(" + quote.apply(full) + (first.length() >= 2 && !first.equals(full) ? "|" + quote.apply(first) : "")
+                + ")\\M";
     }
 
     @Override
@@ -132,10 +145,35 @@ class JdbcManagerRepository implements ManagerRepository {
 
     @Override
     public boolean confirm(long id, String reason) {
+        // Checked in the same statement: the candidate is still in the stage and made no move since the proposal.
         return jdbc.sql("""
-                UPDATE manager_decision SET status = 'CONFIRMED', reason = :reason, decided_at = now()
-                WHERE id = :id AND status = 'PROPOSED'
+                UPDATE manager_decision d SET status = 'CONFIRMED', reason = :reason, decided_at = now()
+                WHERE d.id = :id AND d.status = 'PROPOSED'
+                  AND EXISTS (SELECT 1 FROM candidate c WHERE c.id = d.candidate_id AND c.stage = d.for_stage)
+                  AND NOT EXISTS (SELECT 1 FROM stage_event e WHERE e.candidate_id = d.candidate_id AND e.created_at >= d.created_at)
                 """).param("id", id).param("reason", reason).update() == 1;
+    }
+
+    @Override
+    public int markMovedStale(long goalId) {
+        return jdbc.sql("""
+                UPDATE manager_decision d SET status = 'STALE', decided_at = now()
+                FROM candidate c
+                WHERE d.goal_id = :goalId AND d.status = 'PROPOSED' AND c.id = d.candidate_id
+                  AND (c.stage <> d.for_stage OR EXISTS (SELECT 1 FROM stage_event e
+                       WHERE e.candidate_id = d.candidate_id AND e.created_at >= d.created_at))
+                """).param("goalId", goalId).update();
+    }
+
+    @Override
+    public Optional<ManagerDecision> standing(long candidateId) {
+        return jdbc.sql("""
+                SELECT d.* FROM manager_decision d JOIN candidate c ON c.id = d.candidate_id
+                WHERE d.candidate_id = :id AND d.status = 'CONFIRMED' AND d.for_stage = c.stage
+                  AND NOT EXISTS (SELECT 1 FROM stage_event e WHERE e.candidate_id = d.candidate_id
+                                  AND e.created_at >= d.created_at)
+                ORDER BY d.decided_at DESC LIMIT 1
+                """).param("id", candidateId).query(this::decision).optional();
     }
 
     @Override

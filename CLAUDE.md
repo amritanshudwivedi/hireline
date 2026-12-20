@@ -580,8 +580,8 @@ Candidate communication (added; built in this order, one step at a time):
    - A private link per goal (hiring_goal.manager_token, no login, like the interviewer's page): /manager/{token}, a
      chat where the hiring manager asks about the candidates in their own words and shortlists or passes. The goal page
      has the link with a copy button; the demo guide prints it.
-   - One message at a time (500 characters; a partial unique index); instruction-like text is refused before any AI
-     call (CandidateInput). The answer runs in the background (rule 5) as the pipeline agent does: prompt manager-chat v1
+   - One message at a time (500 characters; a partial unique index); text that tries to instruct the AI is refused
+     before any AI call (CandidateInput.instructionPhrase: not the role-play's score phrases, so "who got 5/5?" is fine). The answer runs in the background (rule 5) as the pipeline agent does: prompt manager-chat v1
      through StructuredLlmCall.callUncached (validated, retried once; not cached, rule 8's exception, the data is live),
      for the goal; each step the AI returns tool calls as JSON, code runs them and sends the results back as JSON data,
      with the manager's message and the last 3 answers as data. Code limits: 5 steps, 8 calls a step, 3 proposals a
@@ -589,7 +589,7 @@ Candidate communication (added; built in this order, one step at a time):
    - Fixed tools (app/manager ManagerTools): list_candidates (ranked as on the goal page, only people still to decide:
      not rejected, offered or hired; handles C1, C2, … for this answer; name, stage, resume score, all must-haves, the AI
      interview's decision, interviewers' verdicts), explain_candidate (each requirement as the resume showed it, with the
-     verified quote; each counted skill with its quote; verdicts), propose_decision (a handle from this answer, shortlist
+     verified quote, a critical-to-hire one as "checked in the interview"; each counted skill with its quote; verdicts), propose_decision (a handle from this answer, shortlist
      or pass, and a reason that must be the manager's own words from their message, else empty), reply. Never an email
      address, resume text, recruiter notes, interviewer notes or transcripts. The AI interview shown is the newest, and
      only once it is scored (after a re-invite an old result no longer counts). Every call of a step runs before the
@@ -599,12 +599,15 @@ Candidate communication (added; built in this order, one step at a time):
    - The manager decides: each proposal shows under the chat with a reason box (required, 500 characters) and
      Confirm / Dismiss. Confirm records it (manager_decision CONFIRMED, with the stage the candidate was in) and emails
      the recruiter (MANAGER_DECISION, template, outbox, the same redirect rules; not to the candidate, not a stage email,
-     no "delete my data" link), in one transaction. A candidate who moved at all since the proposal (for_stage is the
-     stage it was made in): STALE, nothing sent, and the page says why. The page reloads while the assistant answers,
-     but never over a reason being typed. "Delete my data" clears the message, answer and trace of every turn whose
-     tools returned the candidate (manager_turn.candidate_ids) or that names them, and of a turn still answering when
+     no "delete my data" link), in one transaction. A candidate who moved at all since the proposal (a stage_event after
+     it, a reject and undo included; checked in the same UPDATE as the confirm): STALE, nothing sent, and the page says
+     why. Waiting proposals for someone who moved are marked STALE when the page loads and before a new proposal. The page reloads while the assistant answers,
+     but never over a reason being typed. "Delete my data" (after the row is deleted) clears the message, answer and
+     trace of every turn whose tools returned the candidate (manager_turn.candidate_ids) or that names them (the full
+     name or the first name, whole words, case ignored), and of a turn still answering when
      it ends; their decisions go with the candidate row. One proposal waits per candidate (never a shortlist and a pass
-     side by side), and a decision already confirmed for their stage is not proposed again. Saving an answer that
+     side by side), and a decision that still stands (confirmed, no move since) is not proposed again; only a standing
+     one shows on the candidate page and to the AI. Saving an answer that
      fails still ends the turn as FAILED.
    - No stage move: the recruiter acts. The candidate page shows "Hiring manager: Shortlisted “reason”" in the Decide card
      and a line in Next, while the candidate is still in the stage the decision was made in. (The user's plan said

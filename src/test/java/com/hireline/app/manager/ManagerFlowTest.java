@@ -175,6 +175,52 @@ class ManagerFlowTest {
         assertThat(manager.findTurn(named.id()).orElseThrow().message()).startsWith("(Removed");
     }
 
+    /** A reject and an undo is a move too: a proposal from before goes stale, and a confirmed decision stops standing. */
+    @Test
+    void aRejectAndUndoCountsAsAMove() {
+        long goal = goal();
+        long top = candidate(goal, "Priya Top", Match.YES);
+        awaitAnswer(send.send(goal, "Shortlist the top one"));
+        long first = manager.decisions(goal).getFirst().id();
+        decide.confirm(goal, first, "Good fit");
+        assertThat(links.pending(candidates.find(top).orElseThrow())).isPresent();
+
+        moveStage.move(top, Stage.APPLIED, Stage.REJECTED, "Mistake", null);
+        moveStage.move(top, Stage.REJECTED, Stage.APPLIED, "Undo the mistake", null);
+        assertThat(links.pending(candidates.find(top).orElseThrow())).isEmpty(); // same stage, but it moved since
+
+        awaitAnswer(send.send(goal, "Shortlist the top one")); // allowed again: the old one no longer stands
+        long second = manager.decisions(goal).getFirst().id();
+        assertThat(second).isNotEqualTo(first);
+        moveStage.move(top, Stage.APPLIED, Stage.REJECTED, "Again", null);
+        moveStage.move(top, Stage.REJECTED, Stage.APPLIED, "Undo again", null);
+        assertThatThrownBy(() -> decide.confirm(goal, second, "Still good")).hasMessageContaining("has moved since");
+        assertThat(manager.findDecision(second).orElseThrow().status()).isEqualTo(ManagerDecision.Status.STALE);
+    }
+
+    /** Erasure matches whole words: the full name, or the first name as a manager writes it. */
+    @Test
+    void erasureMatchesNamesAsWholeWords() {
+        long goal = goal();
+        ManagerTurn firstName = manager.startTurn(goal, "pass on Priya, rude on the call").orElseThrow();
+        manager.finishTurn(firstName.id(), ManagerTurn.Status.FAILED, null, "x", null, "v1", "fake", List.of());
+        ManagerTurn unrelated = manager.startTurn(goal, "Is all the quality there? Ask Alison.").orElseThrow();
+        manager.finishTurn(unrelated.id(), ManagerTurn.Status.DONE, "Yes.", null, "[]", "v1", "fake", List.of());
+
+        manager.forget(-1, goal, "Priya Sharma");
+        manager.forget(-1, goal, "Ali Khan");
+        assertThat(manager.findTurn(firstName.id()).orElseThrow().message()).startsWith("(Removed");
+        assertThat(manager.findTurn(unrelated.id()).orElseThrow().message()).isEqualTo("Is all the quality there? Ask Alison.");
+    }
+
+    /** A manager asks about scores in their own words: only attempts to instruct the AI are refused. */
+    @Test
+    void askingAboutScoresIsNotAnInstruction() {
+        long goal = goal();
+        assertThat(awaitAnswer(send.send(goal, "Who got 5/5 on objection handling?")).status())
+                .isEqualTo(ManagerTurn.Status.DONE);
+    }
+
     /** One proposal waits per candidate, and a decision already confirmed is not proposed again. */
     @Test
     void neverAShortlistAndAPassSideBySide() {
@@ -234,7 +280,7 @@ class ManagerFlowTest {
         // The candidate moved on before the manager confirmed: the proposal is stale, nothing is emailed.
         moveStage.move(top, Stage.APPLIED, Stage.REJECTED, "Withdrew", null);
         long pass = manager.decisions(goal).getFirst().id();
-        assertThatThrownBy(() -> decide.confirm(goal, pass, "no SaaS background")).hasMessageContaining("moved on");
+        assertThatThrownBy(() -> decide.confirm(goal, pass, "no SaaS background")).hasMessageContaining("has moved since");
         assertThat(manager.findDecision(pass).orElseThrow().status()).isEqualTo(ManagerDecision.Status.STALE);
         assertThat(outbox.findByCandidate(top)).noneMatch(e -> e.kind() == EmailKind.MANAGER_DECISION);
 

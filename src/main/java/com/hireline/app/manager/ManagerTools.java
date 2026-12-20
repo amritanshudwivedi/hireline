@@ -25,6 +25,7 @@ import com.hireline.core.port.ManagerRepository;
 import com.hireline.core.port.ResumeFactRepository;
 import com.hireline.core.port.RoleProfileRepository;
 import com.hireline.core.port.RoundFeedbackRepository;
+import com.hireline.core.profile.Importance;
 import com.hireline.core.profile.RoleProfile;
 import com.hireline.core.resume.ResumeFact;
 import com.hireline.core.scoring.RankedCandidate;
@@ -129,8 +130,7 @@ class ManagerTools {
         latestInterview(c.id()).ifPresent(i -> row.put("ai_interview", i.decision() == null ? "scored" : i.decision().name()));
         ArrayNode verdicts = row.putArray("interviewer_verdicts");
         verdicts(c.id()).forEach((round, verdict) -> verdicts.addObject().put("round", round).put("verdict", verdict));
-        manager.decisionsFor(c.id()).stream().filter(d -> d.status() == ManagerDecision.Status.CONFIRMED).findFirst()
-                .ifPresent(d -> row.put("your_decision", d.decision().name().toLowerCase(Locale.ROOT)));
+        manager.standing(c.id()).ifPresent(d -> row.put("your_decision", d.decision().name().toLowerCase(Locale.ROOT)));
         return row;
     }
 
@@ -149,7 +149,9 @@ class ManagerTools {
                 ResumeFact f = byCriterion.get(criterion.name());
                 ObjectNode line = resume.addObject().put("requirement", criterion.name())
                         .put("importance", criterion.importance().name().toLowerCase(Locale.ROOT));
-                if (f == null) {
+                if (criterion.importance() == Importance.CRITICAL) {
+                    line.put("shown", "checked in the interview, not from a CV"); // never "missing" (CriticalToHire)
+                } else if (f == null) {
                     line.put("shown", "not checked");
                 } else {
                     line.put("shown", f.quoteVerified() ? f.match().name().toLowerCase(Locale.ROOT) : "unverified");
@@ -205,11 +207,11 @@ class ManagerTools {
         if (!reason.isEmpty() && !ManagerCall.ownWords(reason, managerMessage)) {
             return error("the reason must be the manager's own words from their message; leave it empty and they will type it");
         }
-        var current = manager.decisionsFor(c.id()).stream()
-                .filter(d -> d.status() == ManagerDecision.Status.CONFIRMED).findFirst();
-        if (current.isPresent() && current.get().decision() == kind && current.get().forStage() == c.stage()) {
+        var current = manager.standing(c.id());
+        if (current.isPresent() && current.get().decision() == kind) {
             return error("the manager already " + kind.verb() + " " + c.name() + "; the recruiter has it");
         }
+        manager.markMovedStale(goalId); // a waiting one for someone who moved no longer blocks a new one
         var saved = manager.propose(goalId, c.id(), turnId, kind, reason.isEmpty() ? null : reason, c.stage());
         if (saved.isEmpty()) {
             return error("a proposal for " + c.name() + " is already waiting: the manager confirms or dismisses it first");
