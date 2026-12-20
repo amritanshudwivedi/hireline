@@ -1,7 +1,11 @@
 package com.hireline.app.candidate;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -17,6 +21,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.hireline.app.llm.LlmCallFailedException;
 import com.hireline.app.llm.StructuredLlmCall;
+import com.hireline.core.candidate.AiFactsStatus;
 import com.hireline.core.candidate.Candidate;
 import com.hireline.core.candidate.RejectionFeedback;
 import com.hireline.core.candidate.RejectionFeedbackDraft;
@@ -76,9 +81,13 @@ public class DraftRejectionFeedback {
         this.json = json;
     }
 
-    /** Only for someone a rejection email would reach (StageEmails), and who can still be rejected. */
+    /**
+     * Only for someone a rejection email would reach (StageEmails), who can still be rejected, and whose resume has
+     * been read (while it is read the page reloads itself, and there would be nothing to draft from).
+     */
     public static boolean offered(Candidate candidate) {
         return candidate.stage() != Stage.REJECTED && candidate.stage() != Stage.HIRED
+                && candidate.aiFactsStatus() != AiFactsStatus.EXTRACTING
                 && StageEmails.knowsTheyAreInOurProcess(candidate);
     }
 
@@ -88,8 +97,10 @@ public class DraftRejectionFeedback {
         return candidate.isPresent() && offered(candidate.get()) ? drafts.startDrafting(candidateId) : Optional.empty();
     }
 
+    /** The draft, unless it was written from facts that have changed since (then the recruiter drafts again). */
     public Optional<RejectionFeedbackDraft> current(long candidateId) {
-        return drafts.find(candidateId);
+        return drafts.find(candidateId).filter(d -> d.status() != RejectionFeedbackDraft.Status.DONE
+                || candidates.find(candidateId).map(c -> hash(input(c, null).text()).equals(d.inputHash())).orElse(false));
     }
 
     @Async
@@ -105,12 +116,21 @@ public class DraftRejectionFeedback {
             Prompt prompt = prompts.load(PROMPT_NAME, PROMPT_VERSION);
             var result = llm.call(new LlmRequest(prompt.name(), prompt.version(), prompt.text(), in.text())
                     .about(candidateId), new RejectionFeedbackReader(in.given()));
-            drafts.saveDraft(candidateId, run, RejectionFeedback.text(result.value()), result.promptVersion(), result.model());
+            drafts.saveDraft(candidateId, run, RejectionFeedback.text(result.value()), hash(input(candidate, null).text()),
+                    result.promptVersion(), result.model());
         } catch (LlmCallFailedException e) {
             drafts.markFailed(candidateId, run, e.getMessage());
         } catch (RuntimeException e) { // never leave it DRAFTING
             log.error("Drafting rejection feedback for candidate {} failed", candidateId, e);
             drafts.markFailed(candidateId, run, "Unexpected error: " + e.getMessage());
+        }
+    }
+
+    static String hash(String text) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(text.getBytes(StandardCharsets.UTF_8)));
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
         }
     }
 

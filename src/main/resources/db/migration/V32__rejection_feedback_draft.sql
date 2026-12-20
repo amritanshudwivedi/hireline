@@ -8,6 +8,9 @@ CREATE TABLE rejection_feedback_draft (
     -- (before a stage move or a restart) never lands on the draft the recruiter asked for.
     run            uuid NOT NULL DEFAULT gen_random_uuid(),
     draft          text,
+    -- What the draft was written from (a hash of the AI's input, without the previous draft): a draft whose facts
+    -- changed since (the AI interview was scored, a new profile approved) is not shown.
+    input_hash     text,
     error          text,
     prompt_version text,
     model          text,

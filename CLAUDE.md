@@ -194,7 +194,7 @@ Rule: core never imports from adapter or Spring. Dependencies point inward.
     goal when recorded, so it stays after a deletion; V31 filled it from the candidate on older rows), input_tokens, output_tokens, cost_usd (at the configured price when made;
     NULL when the model has no price). Add-only.
 19. `rejection_feedback_draft`: candidate_id (one per candidate, a new draft replaces it; deleted by any stage
-    move and with the candidate), status (DRAFTING/DONE/FAILED), run (uuid, new per press; only that call saves), draft (the AI's points, "- " lines), error, prompt_version, model,
+    move and with the candidate), status (DRAFTING/DONE/FAILED), run (uuid, new per press; only that call saves), draft, input_hash (the AI's points, "- " lines), error, prompt_version, model,
     created_at. Only the draft shown to the recruiter: what the candidate got is in the rejection email's body.
 
 ## Stages (state machine)
@@ -540,7 +540,9 @@ Candidate communication (added; built in this order, one step at a time):
 ✓ Rejection feedback (after the UI declutter, not a numbered phase; from the user: "candidate must get feedback
    also in the reject email"; the user chose the AI drafts and the recruiter approves).
    - The Reject form has "Feedback for the candidate (optional; goes in the rejection email)" and "Draft with AI",
-     only for someone the rejection email reaches (they applied, or reached round 1; StageEmails). The draft runs in
+     only for someone the rejection email reaches (they applied, or reached round 1; StageEmails) whose resume has been
+     read. A draft saves a hash of its input: one written from facts that changed since (the AI interview was scored,
+     a new profile approved) is not shown. The draft runs in
      the background (rule 5; prompt draft-rejection-feedback v1; cached, rule 8); the form's script (reject-feedback.js)
      polls it and fills the box in place, so nothing typed is lost; text the recruiter wrote is replaced only when they
      press "Replace my text with it". "Draft again" sends the last draft as the version to differ from (so a cached
@@ -548,7 +550,7 @@ Candidate communication (added; built in this order, one step at a time):
      from an earlier press or stage never lands. A restart marks a draft still writing FAILED
      (FailInterruptedFeedbackDrafts); a slow one is never cut off. A failed request shows "could not draft" and the
      button again. Every stage move deletes the draft: it is for the stage it was written in. The recruiter edits or clears it; Reject
-     sends their text (at most 1200 characters) in our rejection template under "A few notes from us that may help
+     sends their text (at most 1200 characters, a line break counted once as the browser does) in our rejection template under "A few notes from us that may help
      you". Empty: the email reads as before.
    - The AI gets only what the candidate may be told, as JSON data: the role, how far they got, each must-have and
      nice-to-have with whether the resume showed it (yes / partly / no / unclear; never critical-to-hire), and the AI

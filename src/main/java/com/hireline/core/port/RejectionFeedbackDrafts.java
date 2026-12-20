@@ -18,7 +18,7 @@ public interface RejectionFeedbackDrafts {
     Optional<RejectionFeedbackDraft> find(long candidateId);
 
     /** Saves only into the run it was asked for (a stage move or a newer press makes an older run's answer land nowhere). */
-    void saveDraft(long candidateId, UUID run, String draft, String promptVersion, String model);
+    void saveDraft(long candidateId, UUID run, String draft, String inputHash, String promptVersion, String model);
 
     void markFailed(long candidateId, UUID run, String error);
 

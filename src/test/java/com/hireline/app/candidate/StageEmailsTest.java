@@ -158,6 +158,27 @@ class StageEmailsTest {
         assertThat(draftFeedback.start(id)).isPresent();
     }
 
+    /** A draft written from facts that changed since (here the goal's role was renamed) is not offered any more. */
+    @Test
+    void aDraftFromChangedFactsIsNotShown() {
+        long id = inRoundOne("changed-facts@example.com");
+        draftFeedback.draft(id, draftFeedback.start(id).orElseThrow());
+        assertThat(draftFeedback.current(id)).isPresent();
+        long goalId = candidates.find(id).orElseThrow().goalId();
+        jdbc.sql("UPDATE hiring_goal SET role = 'Account Executive' WHERE id = :id").param("id", goalId).update();
+        assertThat(draftFeedback.current(id)).isEmpty();
+        jdbc.sql("UPDATE hiring_goal SET role = 'Sales Development Representative' WHERE id = :id").param("id", goalId).update();
+    }
+
+    /** The browser counts a line break as one character; so does the limit. */
+    @Test
+    void lineBreaksCountAsTheBrowserCountsThem() {
+        long id = inRoundOne("crlf@example.com");
+        String feedback = ("x".repeat(99) + "\r\n").repeat(12); // 1200 as the textarea counts it, 1212 as sent
+        moveStage.move(id, Stage.ROUND_1, Stage.REJECTED, "No", null, feedback);
+        assertThat(only(id, EmailKind.REJECTION).body()).contains("x".repeat(99) + "\n" + "x".repeat(99));
+    }
+
     @Test
     void aRejectionWithoutFeedbackReadsAsBefore() {
         long id = inRoundOne("nofeedback@example.com");
@@ -353,6 +374,8 @@ class StageEmailsTest {
 
     private long inRoundOne(String email) {
         long id = candidates.create(goal(), "Email Candidate", email, "f", "text").id();
+        // The resume is read, as for anyone a recruiter screens (create alone starts no reading).
+        jdbc.sql("UPDATE candidate SET ai_facts_status = 'DONE' WHERE id = :id").param("id", id).update();
         moveStage.move(id, Stage.APPLIED, Stage.SCREENED, null, null);
         invite.invite(id);
         return id;

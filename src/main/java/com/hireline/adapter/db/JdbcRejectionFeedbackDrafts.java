@@ -39,11 +39,12 @@ class JdbcRejectionFeedbackDrafts implements RejectionFeedbackDrafts {
     }
 
     @Override
-    public void saveDraft(long candidateId, UUID run, String draft, String promptVersion, String model) {
+    public void saveDraft(long candidateId, UUID run, String draft, String inputHash, String promptVersion, String model) {
         jdbc.sql("""
-                UPDATE rejection_feedback_draft SET status = 'DONE', draft = :draft, prompt_version = :pv, model = :model
+                UPDATE rejection_feedback_draft SET status = 'DONE', draft = :draft, input_hash = :hash, prompt_version = :pv,
+                       model = :model
                 WHERE candidate_id = :id AND run = :run AND status = 'DRAFTING'
-                """).param("id", candidateId).param("run", run).param("draft", draft).param("pv", promptVersion)
+                """).param("id", candidateId).param("run", run).param("draft", draft).param("hash", inputHash).param("pv", promptVersion)
                 .param("model", model).update();
     }
 
@@ -70,7 +71,8 @@ class JdbcRejectionFeedbackDrafts implements RejectionFeedbackDrafts {
 
     private RejectionFeedbackDraft map(ResultSet rs, int row) throws SQLException {
         return new RejectionFeedbackDraft(rs.getLong("candidate_id"),
-                RejectionFeedbackDraft.Status.valueOf(rs.getString("status")), rs.getString("draft"), rs.getString("error"),
+                RejectionFeedbackDraft.Status.valueOf(rs.getString("status")), rs.getString("draft"), rs.getString("input_hash"),
+                rs.getString("error"),
                 rs.getString("prompt_version"), rs.getString("model"), rs.getTimestamp("created_at").toInstant());
     }
 }

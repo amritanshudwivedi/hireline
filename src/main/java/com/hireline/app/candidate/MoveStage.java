@@ -107,7 +107,9 @@ public class MoveStage {
         if (expectedFrom == Stage.SCREENED && to == Stage.ROUND_1) {
             throw new InvalidInputException("Use \"Invite to AI interview\" to move a screened candidate into round 1.");
         }
-        String forCandidate = to == Stage.REJECTED && feedback != null && !feedback.isBlank() ? feedback.strip() : null;
+        // A browser sends line breaks as CRLF but its maxlength counts them as one: count as the recruiter saw it.
+        String forCandidate = to == Stage.REJECTED && feedback != null && !feedback.isBlank()
+                ? feedback.replace("\r\n", "\n").strip() : null;
         if (forCandidate != null && forCandidate.length() > RejectionFeedback.MAX_TEXT) {
             throw new InvalidInputException("The feedback for the candidate is over " + RejectionFeedback.MAX_TEXT
                     + " characters. Shorten it.");
