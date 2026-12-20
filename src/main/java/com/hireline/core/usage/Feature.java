@@ -8,6 +8,7 @@ public enum Feature {
     PIPELINE_AGENT("Pipeline agent"),
     CANDIDATE_QA("Candidate Q&A"),
     ROUND_SUMMARY("Interviewer transcript summary"),
+    REJECTION_FEEDBACK("Rejection feedback"),
     DEMO_SIMULATOR("Demo candidate simulator"),
     OTHER("Other");
 
@@ -30,6 +31,7 @@ public enum Feature {
             case "pipeline-agent" -> PIPELINE_AGENT;
             case "answer-candidate-question" -> CANDIDATE_QA;
             case "summarize-round" -> ROUND_SUMMARY;
+            case "draft-rejection-feedback" -> REJECTION_FEEDBACK;
             case "simulate-candidate" -> DEMO_SIMULATOR;
             default -> OTHER;
         };

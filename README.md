@@ -140,7 +140,9 @@ flowchart LR
    private link to their page. There they read the resume and send their verdict (Strong hire / Weak hire / Do not
    hire), notes and an optional transcript, which the AI summarizes with checked quotes. The recruiter then decides.
 5. **Stage moves** (`core/candidate/StageRules`): one step at a time; a reason for every reject, undo and override
-   of the AI's recommendation. The candidate page shows the full history.
+   of the AI's recommendation. The candidate page shows the full history. On a reject, "Draft with AI" writes 2 or 3
+   kind feedback points from what the candidate may be told (no scores, nothing about who they are); the recruiter
+   edits them, and the rejection email carries the recruiter's text, never their reason.
 6. **Dashboard** (`app/pipeline`): hires against the goal, the funnel with measured or assumed pass rates, a gap
    alert and "lower the bar" suggestions showing how many hires each would add.
 7. **Pipeline agent** (`app/agent`): "Ask the agent" reads the forecast through fixed tools and proposes up to 3

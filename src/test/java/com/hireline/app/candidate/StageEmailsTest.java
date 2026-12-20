@@ -32,6 +32,8 @@ import com.hireline.core.port.CandidateRepository;
 import com.hireline.core.port.EmailOutbox;
 import com.hireline.core.port.GoalRepository;
 import com.hireline.core.port.InterviewerRepository;
+import com.hireline.core.port.RejectionFeedbackDrafts;
+import com.hireline.core.candidate.RejectionFeedbackDraft;
 
 /**
  * Phase 5b.1: emails on stage moves. Addresses are on example.com, which is reserved and reaches no one;
@@ -51,6 +53,8 @@ class StageEmailsTest {
     @Autowired TestRestTemplate http;
     @Autowired RetryEmail retryEmail;
     @Autowired JdbcClient jdbc;
+    @Autowired DraftRejectionFeedback draftFeedback;
+    @Autowired RejectionFeedbackDrafts feedbackDrafts;
 
     @Test
     void movingIntoAHumanRoundQueuesTheNextRoundEmailFifteenMinutesLater() {
@@ -78,6 +82,67 @@ class StageEmailsTest {
 
         moveStage.move(id, Stage.REJECTED, Stage.ROUND_1, "Rejected the wrong candidate", null);
         assertThat(only(id, EmailKind.REJECTION).status()).isEqualTo(EmailStatus.CANCELLED);
+    }
+
+    /** The AI drafts feedback, the recruiter edits it, and the rejection email carries the recruiter's text only. */
+    @Test
+    void aRejectionCarriesTheFeedbackTheRecruiterApproved() {
+        long id = inRoundOne("feedback@example.com");
+        assertThat(draftFeedback.start(id)).isTrue();
+        assertThat(draftFeedback.start(id)).as("a double click starts one draft").isFalse();
+        draftFeedback.draft(id);
+        RejectionFeedbackDraft draft = feedbackDrafts.find(id).orElseThrow();
+        assertThat(draft.status()).isEqualTo(RejectionFeedbackDraft.Status.DONE);
+        assertThat(draft.draft()).startsWith("- ").contains("outbound prospecting");
+        assertThat(draft.promptVersion()).isEqualTo("v1");
+
+        moveStage.move(id, Stage.ROUND_1, Stage.REJECTED, "Weak objection handling", null,
+                "- Show your cold-calling results on your resume.");
+
+        assertThat(only(id, EmailKind.REJECTION).body())
+                .contains("not to move forward with your application.\n\nA few notes from us that may help you:\n\n"
+                        + "- Show your cold-calling results on your resume.\n\nWe appreciate")
+                .doesNotContain("Weak objection handling").doesNotContain("outbound prospecting"); // the AI's draft was replaced
+    }
+
+    @Test
+    void aRejectionWithoutFeedbackReadsAsBefore() {
+        long id = inRoundOne("nofeedback@example.com");
+        moveStage.move(id, Stage.ROUND_1, Stage.REJECTED, "Weak objection handling", null, "  ");
+
+        assertThat(only(id, EmailKind.REJECTION).body())
+                .contains("not to move forward with your application.\n\nWe appreciate").doesNotContain("A few notes");
+    }
+
+    @Test
+    void feedbackOverTheLimitIsRefusedAndNothingMoves() {
+        long id = inRoundOne("long-feedback@example.com");
+        assertThatThrownBy(() -> moveStage.move(id, Stage.ROUND_1, Stage.REJECTED, "No", null, "x".repeat(1201)))
+                .isInstanceOf(InvalidInputException.class).hasMessageContaining("over 1200 characters");
+        assertThat(candidates.find(id).orElseThrow().stage()).isEqualTo(Stage.ROUND_1);
+    }
+
+    /** The AI gets what the candidate may be told: no name, address, resume text, reasons or scores as numbers. */
+    @Test
+    void theAiGetsOnlyWhatTheCandidateMayBeTold() {
+        long id = inRoundOne("ai-input@example.com");
+        moveStage.move(id, Stage.ROUND_1, Stage.ROUND_2, "Private note on the decision", kavya());
+        String input = draftFeedback.input(candidates.find(id).orElseThrow());
+
+        assertThat(input).contains("\"role\":\"Sales Development Representative\"").contains("interview round 2")
+                .contains("\"requirement\"").contains("\"shown_on_resume\"")
+                .doesNotContain("Email Candidate").doesNotContain("ai-input@example.com")
+                .doesNotContain("Private note on the decision").doesNotContain("\"text\"");
+    }
+
+    /** A recruiter-uploaded CV that never heard from us gets no rejection email, so no feedback is drafted. */
+    @Test
+    void noFeedbackForSomeoneTheRejectionEmailDoesNotReach() {
+        long id = candidates.create(goal(), "Never Contacted", "never@example.com", "f", "text").id();
+        assertThat(draftFeedback.start(id)).isFalse();
+        assertThat(http.getForObject("/candidates/" + id, String.class)).doesNotContain("data-testid=\"reject-feedback\"");
+        assertThat(http.getForObject("/candidates/" + inRoundOne("offered@example.com"), String.class))
+                .contains("data-testid=\"reject-feedback\"").contains("Draft with AI");
     }
 
     @Test

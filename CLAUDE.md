@@ -94,7 +94,9 @@ Rule: core never imports from adapter or Spring. Dependencies point inward.
 
 11. **Candidate emails go through an outbox table** and a background sender, so every email can be delayed,
     cancelled before it goes, and shown on the candidate page. Email text comes from template files we wrote,
-    never from the AI. (Two kinds go to someone else: INTERVIEWER_BOOKING to the interviewer, step 10, and
+    never from the AI, with one exception the recruiter approves: feedback in a rejection, which the AI drafts and the
+    recruiter edits in the Reject form before it goes (Rejection feedback, below); what is sent is the recruiter's
+    text. (Two kinds go to someone else: INTERVIEWER_BOOKING to the interviewer, step 10, and
     RECRUITER_QUESTION to the recruiter, step 11; each is about the candidate, so it sits on their page, and has no
     "delete my data" link. RECRUITER_REPLY carries the recruiter's own words, typed in the app, inside our template.) Locally, Mailpit (Docker Compose) catches every email; nothing reaches a real person
     unless a real mail provider is configured through environment variables. Every email has a
@@ -108,8 +110,8 @@ Rule: core never imports from adapter or Spring. Dependencies point inward.
     Redirect (MAIL_REDIRECT_TO) sends every email to one address with a +tag per candidate (you+c21@...);
     a real mail server needs it unless real recipients are allowed on purpose, and the demo profile never allows them.
     Credentials (MAIL_PASSWORD) come from the environment only. Test addresses use example.com.
-    Stage emails: "next round" on moves into a human round (after 15 min), a rejection without the reason
-    (after 24 h) only to people who applied or reached round 1; none for OFFER/HIRED. Every move cancels the
+    Stage emails: "next round" on moves into a human round (after 15 min), a rejection without the reason (with the
+    recruiter's feedback when they kept some; after 24 h) only to people who applied or reached round 1; none for OFFER/HIRED. Every move cancels the
     candidate's unsent stage emails (invite included); undoing a reject sends none. The candidate page can cancel any unsent email. Profile "demo": both 30 s.
 
 ## Tables
@@ -191,6 +193,9 @@ Rule: core never imports from adapter or Spring. Dependencies point inward.
     deletes their data, the spend stays), goal_id (the goal it was for: set by goal-level calls, or the candidate's
     goal when recorded, so it stays after a deletion; V31 filled it from the candidate on older rows), input_tokens, output_tokens, cost_usd (at the configured price when made;
     NULL when the model has no price). Add-only.
+19. `rejection_feedback_draft`: candidate_id (one per candidate, a new draft replaces it; deleted with the
+    candidate), status (DRAFTING/DONE/FAILED), draft (the AI's points, "- " lines), error, prompt_version, model,
+    created_at. Only the draft shown to the recruiter: what the candidate got is in the rejection email's body.
 
 ## Stages (state machine)
 
@@ -532,6 +537,28 @@ Candidate communication (added; built in this order, one step at a time):
      Known limit: in an outage each call still waits for one timeout of the main provider (hireline.llm.read-timeout,
      120 s) before the fallback is asked.
    Code: core/port (FallbackLlm), adapter/llm (LlmClientConfig, FallbackLlmProperties), app/llm (StructuredLlmCall).
+✓ Rejection feedback (after the UI declutter, not a numbered phase; from the user: "candidate must get feedback
+   also in the reject email"; the user chose the AI drafts and the recruiter approves).
+   - The Reject form has "Feedback for the candidate (optional; goes in the rejection email)" and "Draft with AI",
+     only for someone the rejection email reaches (they applied, or reached round 1; StageEmails). The draft runs in
+     the background (rule 5; prompt draft-rejection-feedback v1; cached, rule 8) and the page reopens the form with it,
+     the reason typed so far kept. The recruiter edits or clears it; Reject sends their text (at most 1200 characters)
+     in our rejection template under "A few notes from us that may help you". Empty: the email reads as before.
+   - The AI gets only what the candidate may be told, as JSON data: the role, how far they got, each must-have and
+     nice-to-have with whether the resume showed it (yes / partly / no / unclear; never critical-to-hire), and the AI
+     interview's skills in words (strong / fair / needs work / not shown / not reached, never the numbers) with its
+     strengths and areas to work on. Never the name, address, resume text, the recruiter's reasons or notes,
+     interviewer feedback or transcripts.
+   - Code checks the draft (core/candidate RejectionFeedback): 1 to 3 points of at most 240 characters; no scores,
+     ranks, percentages or internal labels (must-have, recommendation, …); nothing about who the candidate is (age,
+     gender, accent, family, health, …); no instruction-like text. Retry once, then FAILED: the box stays empty and
+     the recruiter writes their own or sends none. The fake AI returns fixed points.
+   - The recruiter's reason never reaches the email; the feedback is not in stage_event (the email body is the
+     record, on the candidate page). Undo cancels the unsent email as before.
+   - Cut: feedback for people the rejection email does not reach; a separate audit of AI draft vs sent text (the
+     draft row keeps the AI's last draft until a new one).
+   Code: core/candidate (RejectionFeedback), app/candidate (DraftRejectionFeedback, RejectionFeedbackReader),
+   adapter/web (CandidateController).
 ✓ UI declutter (after 5c and 6, not a numbered phase): `docs/ui-declutter-plan.md`.
    Dark left sidebar (Goals, Dashboard) on the recruiter pages; plain stage names and IST times (adapter/web Labels);
    a "Next:" line on each recruiter page; audit data in Details. The goal page shows a read-only stage board

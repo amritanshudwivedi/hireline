@@ -18,40 +18,42 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.multipart.MultipartFile;
-import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 import com.hireline.app.InvalidInputException;
-import com.hireline.app.qa.AskAboutTheJob;
-import com.hireline.app.qa.QaLinks;
-import com.hireline.core.candidate.CandidateQuestion;
-import com.hireline.app.interviewer.InterviewerLinks;
-import com.hireline.app.interviewer.SuggestInterviewer;
+import com.hireline.app.candidate.DraftRejectionFeedback;
 import com.hireline.app.candidate.MoveStage;
-import com.hireline.app.candidate.SaveRoundFeedback;
 import com.hireline.app.candidate.RetryScreening;
+import com.hireline.app.candidate.SaveRoundFeedback;
 import com.hireline.app.candidate.UploadResumes;
 import com.hireline.app.email.CancelEmail;
 import com.hireline.app.email.RetryEmail;
 import com.hireline.app.interview.InviteToInterview;
 import com.hireline.app.interview.RetryInterviewScoring;
+import com.hireline.app.interviewer.InterviewerLinks;
+import com.hireline.app.interviewer.SuggestInterviewer;
+import com.hireline.app.qa.AskAboutTheJob;
+import com.hireline.app.qa.QaLinks;
 import com.hireline.app.scheduling.BookingLinks;
-import com.hireline.core.profile.RoundPlan;
-import com.hireline.core.scoring.ResumeScore;
-import com.hireline.core.port.InterviewRepository;
-import com.hireline.core.port.InterviewerRepository;
-import com.hireline.core.port.RoundFeedbackRepository;
 import com.hireline.core.candidate.Candidate;
+import com.hireline.core.candidate.CandidateQuestion;
 import com.hireline.core.candidate.RoundFeedback;
 import com.hireline.core.candidate.Stage;
 import com.hireline.core.candidate.StageEvent;
 import com.hireline.core.port.CandidateRepository;
 import com.hireline.core.port.EmailOutbox;
 import com.hireline.core.port.GoalRepository;
+import com.hireline.core.port.InterviewRepository;
+import com.hireline.core.port.InterviewerRepository;
+import com.hireline.core.port.RejectionFeedbackDrafts;
 import com.hireline.core.port.ResumeFactRepository;
 import com.hireline.core.port.ResumeScoreRepository;
 import com.hireline.core.port.RoleProfileRepository;
+import com.hireline.core.port.RoundFeedbackRepository;
 import com.hireline.core.profile.RoleProfile;
+import com.hireline.core.profile.RoundPlan;
+import com.hireline.core.scoring.ResumeScore;
 
 /** Resume upload (on the goal page) and the candidate page. */
 @Controller
@@ -80,6 +82,8 @@ class CandidateController {
     private final InterviewerLinks interviewerLinks;
     private final AskAboutTheJob qa;
     private final QaLinks qaLinks;
+    private final DraftRejectionFeedback draftFeedback;
+    private final RejectionFeedbackDrafts feedbackDrafts;
 
     CandidateController(UploadResumes uploadResumes, GoalRepository goals, CandidateRepository candidates,
                         ResumeFactRepository facts, ResumeScoreRepository scores, RoleProfileRepository profiles,
@@ -88,7 +92,10 @@ class CandidateController {
                         InterviewRepository interviews, MoveStage moveStage, BookingLinks bookingLinks,
                         Labels labels, SaveRoundFeedback saveFeedback, RoundFeedbackRepository roundFeedback,
                         InterviewerRepository interviewers, CancelEmail cancelEmail, SuggestInterviewer suggest,
-                        InterviewerLinks interviewerLinks, AskAboutTheJob qa, QaLinks qaLinks) {
+                        InterviewerLinks interviewerLinks, AskAboutTheJob qa, QaLinks qaLinks,
+                        DraftRejectionFeedback draftFeedback, RejectionFeedbackDrafts feedbackDrafts) {
+        this.draftFeedback = draftFeedback;
+        this.feedbackDrafts = feedbackDrafts;
         this.qa = qa;
         this.qaLinks = qaLinks;
         this.suggest = suggest;
@@ -129,13 +136,32 @@ class CandidateController {
     @PostMapping("/candidates/{id}/stage")
     String move(@PathVariable long id, @RequestParam Stage from, @RequestParam Stage to,
                 @RequestParam(required = false) String reason, @RequestParam(required = false) Long interviewerId,
-                Model model) {
+                @RequestParam(required = false) String feedback, Model model) {
         try {
-            moveStage.move(id, from, to, reason, interviewerId);
+            moveStage.move(id, from, to, reason, interviewerId, feedback);
             return "redirect:/candidates/" + id + "#stage";
         } catch (InvalidInputException e) {
+            if (to == Stage.REJECTED) { // keep what they typed, in the open Reject form
+                model.addAttribute("rejectOpen", true);
+                model.addAttribute("rejectReason", reason);
+                model.addAttribute("rejectFeedback", feedback);
+            }
             return render(id, model, e.problems());
         }
+    }
+
+    /**
+     * "Draft with AI" in the Reject form: the AI drafts feedback for the candidate in the background; the page
+     * reopens the form and shows the draft to edit. The reason typed so far comes back with it.
+     */
+    @PostMapping("/candidates/{id}/rejection-feedback")
+    String draftRejectionFeedback(@PathVariable long id, @RequestParam(required = false) String reason,
+                                  RedirectAttributes redirect) {
+        if (draftFeedback.start(id)) {
+            draftFeedback.draftInBackground(id);
+        }
+        redirect.addFlashAttribute("rejectReason", reason);
+        return "redirect:/candidates/" + id + "?reject#stage";
     }
 
     /** The interviewer's feedback on the human round the candidate is in: saved without a move. */
@@ -260,6 +286,8 @@ class CandidateController {
         Candidate candidate = candidates.find(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No candidate " + id));
         model.addAttribute("candidate", candidate);
+        model.addAttribute("feedbackOffered", DraftRejectionFeedback.offered(candidate));
+        model.addAttribute("feedbackDraft", feedbackDrafts.find(id).orElse(null));
         model.addAttribute("goal", goals.find(candidate.goalId()).orElseThrow());
         model.addAttribute("facts", facts.findByCandidate(id));
         RoleProfile approved = profiles.findLatestApproved(candidate.goalId()).orElse(null);

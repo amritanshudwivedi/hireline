@@ -1,0 +1,12 @@
+-- Feedback for a candidate the recruiter is about to reject: the AI's draft, shown in the Reject form for the
+-- recruiter to edit. One per candidate (a new draft replaces it). What the candidate gets is the recruiter's edited
+-- text, kept in the rejection email's body (email_message); this row is only the draft.
+CREATE TABLE rejection_feedback_draft (
+    candidate_id   bigint PRIMARY KEY REFERENCES candidate (id) ON DELETE CASCADE,
+    status         text NOT NULL CHECK (status IN ('DRAFTING', 'DONE', 'FAILED')),
+    draft          text,
+    error          text,
+    prompt_version text,
+    model          text,
+    created_at     timestamptz NOT NULL DEFAULT now()
+);
