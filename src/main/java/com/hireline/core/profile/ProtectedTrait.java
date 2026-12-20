@@ -17,7 +17,8 @@ import java.util.regex.Pattern;
  * people", "pregnancy clinics", "the 18-25 age group", "disability insurance") or a statement of equal chances
  * ("regardless of gender, religion or caste"). An age is caught as an upper bound or a range in years in text that is
  * not about experience ("below 30 years", "max 28 yrs", "between 22 and 28 years"), or with an age word ("age limit").
- * Each clause is read on its own, and one about a market, a product or equal chances is skipped. It is a heuristic,
+ * Each clause is read on its own; one stating equal chances is skipped, and so is a match describing a market, a place
+ * or both genders ("selling to young people", "women-only studios", "male and female candidates"). It is a heuristic,
  * like {@link NotOnACv}: it catches the usual ways of writing such a requirement, not every one.
  */
 public final class ProtectedTrait {
@@ -53,18 +54,32 @@ public final class ProtectedTrait {
 
     /** An age, in words or as an upper bound or range in years: only in a clause that is not about experience. */
     private static final List<Pattern> AGES = List.of(
-            Pattern.compile("\\b(age|aged)\\s*(limit|bar|below|under|up to|upto|max|maximum|[:-]?\\s*" + AGE + "\\b)"),
-            Pattern.compile("\\byears? old\\b"),
+            Pattern.compile("\\bage\\s*(limit|bar|below|under|up to|upto|max|maximum|[:-]?\\s*" + AGE + "\\b)"),
             Pattern.compile("\\byears? of age\\b"),
             Pattern.compile("\\b(under|below|less than|younger than|not more than|not above|max(imum)?|up to|upto)\\s+"
                     + AGE + "\\s*(years?|yrs?|y)\\b" + NOT_EXPERIENCE),
             Pattern.compile("^\\s*(under|below|younger than|not more than|max(imum)?)\\s+" + AGE + "\\s*$"),
             Pattern.compile("\\bbetween\\s+" + AGE + "\\s*(and|to|-)\\s*" + AGE + "\\s*(years?|yrs?|y)\\b" + NOT_EXPERIENCE));
-    private static final Pattern EXPERIENCE = Pattern.compile("\\b(experience|exp|tenure|in sales|quota|deals?)\\b");
-    /** A clause about a market or product, or one stating equal chances: about other people, never a requirement. */
-    private static final Pattern NOT_ABOUT_THE_CANDIDATE = Pattern.compile("\\b(sell(s|ing)?|sold|customers?|clients?"
-            + "|patients|buyers|users|audience|market|segment|studios?|gyms?|clinics?|stores?|salons?|company|firm"
-            + "|encouraged|welcome[ds]?|regardless|equal opportunit(y|ies)|divers(e|ity)|inclusive)\\b");
+    /**
+     * "Aged 25" or "25 years old" says how old someone is, not who: it counts only when it opens the clause or follows
+     * a word for the candidate ("candidates aged 22-28"), never "patients aged 40" or "a 6 years old company".
+     */
+    private static final List<Pattern> AGE_OF_SOMEONE = List.of(
+            Pattern.compile("\\baged\\s*[:-]?\\s*" + AGE + "\\b"),
+            Pattern.compile("\\b" + AGE + "\\s*(years?|yrs?)[\\s-]+old\\b"));
+    private static final Pattern CANDIDATE = Pattern.compile("\\b(candidates?|applicants?|freshers?|graduates?|you)\\s*$");
+
+    /** A clause stating equal chances ("regardless of gender", "women candidates are encouraged"): never a requirement. */
+    private static final Pattern EQUAL_CHANCES = Pattern.compile("\\b(encouraged|welcome[ds]?|regardless|equal opportunit"
+            + "(y|ies)|divers(e|ity)|inclusive|any gender|all genders|can apply)\\b");
+    /** Just before a match: the trait describes a market or other people ("selling to women", "patients aged 40"). */
+    private static final Pattern MARKET_BEFORE = Pattern.compile("\\b(sell(s|ing)?|sold|serv(e|es|ing)|to|for|of|among"
+            + "|customers?|clients?|patients|buyers|users|doctors|audience|market|segment)\\s+(the\\s+)?(\\w+\\s+)?$");
+    /** Just after a match: a place or product, not people ("women-only fitness studios"). */
+    private static final Pattern MARKET_AFTER = Pattern.compile("^[\\s-]+(\\w+\\s+)?(studios?|gyms?|clinics?|stores?|salons?"
+            + "|hostels?|colleges?|schools?|events?|products?|brands?|segments?|markets?)\\b");
+    /** Both genders named: inclusive ("male and female candidates"). */
+    private static final Pattern BOTH_BEFORE = Pattern.compile("\\b" + GROUP + "\\s+(and|or|&|/)\\s*$");
     /** Clauses: a requirement and a market often share one line ("B2B sales experience, women only"). */
     private static final Pattern CLAUSE = Pattern.compile("[,;()\\[\\]|\\n]|\\.\\s");
 
@@ -77,13 +92,11 @@ public final class ProtectedTrait {
             return Optional.empty();
         }
         for (String clause : CLAUSE.split(text.toLowerCase(Locale.ROOT))) {
-            if (clause.isBlank() || NOT_ABOUT_THE_CANDIDATE.matcher(clause).find()) {
+            if (clause.isBlank() || EQUAL_CHANCES.matcher(clause).find()) {
                 continue;
             }
-            Optional<String> found = first(PATTERNS, clause);
-            if (found.isEmpty() && !EXPERIENCE.matcher(clause).find()) {
-                found = first(AGES, clause);
-            }
+            Optional<String> found = first(PATTERNS, clause).or(() -> first(AGES, clause))
+                    .or(() -> ageOfTheCandidate(clause));
             if (found.isPresent()) {
                 return found;
             }
@@ -91,11 +104,30 @@ public final class ProtectedTrait {
         return Optional.empty();
     }
 
-    private static Optional<String> first(List<Pattern> patterns, String lower) {
+    private static Optional<String> ageOfTheCandidate(String clause) {
+        for (Pattern pattern : AGE_OF_SOMEONE) {
+            Matcher matcher = pattern.matcher(clause);
+            while (matcher.find()) {
+                String before = clause.substring(0, matcher.start());
+                if (before.isBlank() || CANDIDATE.matcher(before).find()) {
+                    return Optional.of(matcher.group().strip());
+                }
+            }
+        }
+        return Optional.empty();
+    }
+
+    /** The first match about the candidate: one describing a market, a place or both genders is passed over. */
+    private static Optional<String> first(List<Pattern> patterns, String clause) {
         for (Pattern pattern : patterns) {
-            Matcher matcher = pattern.matcher(lower);
-            if (matcher.find()) {
-                return Optional.of(matcher.group().strip());
+            Matcher matcher = pattern.matcher(clause);
+            while (matcher.find()) {
+                String before = clause.substring(0, matcher.start());
+                String after = clause.substring(matcher.end());
+                if (!MARKET_BEFORE.matcher(before).find() && !MARKET_AFTER.matcher(after).find()
+                        && !BOTH_BEFORE.matcher(before).find()) {
+                    return Optional.of(matcher.group().strip());
+                }
             }
         }
         return Optional.empty();

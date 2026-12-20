@@ -32,7 +32,10 @@ class ProfileRulesTest {
                 "25 years old or younger", "Below 30 years of age", "Under 28", "Unmarried", "Hindu candidates preferred",
                 "Caste: any", "No kids", "Young candidates", "Fair complexion", "Gender: male", "Able-bodied", "Male",
                 "Women-only (field team)", "Female-only role", "Males-only", "women  only", "Married candidates preferred",
-                "Under 30 years, 2+ years in sales", "Max 28 yrs, B2B sales experience")) {
+                "Under 30 years, 2+ years in sales", "Max 28 yrs, B2B sales experience",
+                "Male candidates with B2B selling experience", "Women only - sell to clinics",
+                "Female candidates from a SaaS company", "Under 28 years with 2 years sales experience",
+                "Candidates aged 22-28")) {
             assertThat(ProfileRules.check(new ProfileDraft("SDR", 20, null, List.of(B2B,
                     new Criterion(name, NICE, 5, "")), DefaultRoundPlan.PLAN))).as(name)
                     .singleElement().asString().startsWith("'" + name + "' is about who a person is")
@@ -49,7 +52,8 @@ class ProfileRulesTest {
                 "Experience selling to pregnancy and fertility clinics",
                 "Female health products sales", "Sold only women's health products", "Response time under 30",
                 "Gender-neutral writing", "Experience selling to women-only fitness studios",
-                "Selling to clinics for patients aged 40 and above")) {
+                "Selling to clinics for patients aged 40 and above", "Both male and female candidates can apply",
+                "Selling to doctors, mostly men aged 40-60")) {
             assertThat(ProfileRules.check(new ProfileDraft("SDR", 20, null, List.of(B2B,
                     new Criterion(name, NICE, 5, "")), DefaultRoundPlan.PLAN))).as(name).isEmpty();
         }

@@ -233,15 +233,16 @@ Forward one step at a time; only allowed moves pass, everything else is refused.
 
 - Never a requirement: who a person is (code: ProtectedTrait; gender, age, religion, caste, marital status or family
   plans, disability, sexual orientation, looks). ProfileRules refuses such a criterion, round ("what it checks") or
-  interview skill on save, the criteria and the job description on approve too, and JobDescription such a line (the
-  job page is public); an AI draft leaves the criterion out,
+  interview skill on save and on approve, and JobDescription such a line (the job page is public; on approve too); an AI draft leaves the criterion out,
   with an assumption saying so, and the interview skills drawn from it go too (a draft left with fewer than 3 skills,
   or whose only must-have was such a criterion, fails its checks and is retried, as any draft the rules refuse). Correction text is not
   checked ("No age limit" is a fine request): what the AI drafts from it is. A trait counts only as a requirement on
   the candidate ("women only", "women-only", "gender: male"), never as a market ("selling to young people", "pregnancy clinics") or
-  an equal-chances line ("regardless of gender, religion or caste", "women candidates are encouraged"); each clause is
-  read on its own; an age is an upper bound or range in years in a clause not about experience ("below 30 years",
-  "max 28 yrs"). A heuristic like NotOnACv: it catches the usual wordings, not every one.
+  an equal-chances line ("regardless of gender, religion or caste", "women candidates are encouraged", "male and
+  female candidates"); each clause is read on its own, and a match right after a market word ("selling to", "patients")
+  or before a place ("women-only studios") is passed over; an age is an upper bound or range in years that is not
+  experience ("below 30 years", "max 28 yrs"), or "aged 25" about the candidate. A heuristic like NotOnACv: it catches
+  the usual wordings, not every one.
 - Resume criteria are only what a CV can show. Communication, spoken or written English, fluency in any
   language and soft skills (code: NotOnACv, language-aware phrases) are never a resume must-have.
 - Critical-to-hire (Importance.CRITICAL): a must-have a CV cannot prove stays on the role profile with that label.

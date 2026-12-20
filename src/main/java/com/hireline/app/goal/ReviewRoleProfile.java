@@ -99,6 +99,7 @@ public class ReviewRoleProfile {
         // no round plan) were approvable before and stay so.
         List<String> problems = new java.util.ArrayList<>(ProfileRules.mustHavesACvCanShow(draft.criteria()));
         problems.addAll(ProfileRules.protectedTraits(draft.criteria())); // a draft saved before this rule, too
+        problems.addAll(ProfileRules.protectedTraitsIn(draft.roundPlan(), draft.interviewSpec()));
         if (draft.jobDescription() != null) { // and its job description, which goes on the public job page
             problems.addAll(draft.jobDescription().protectedTraitProblems());
         }
