@@ -36,6 +36,14 @@ class UsageFlowTest {
     @Autowired ScreenCandidate screen;
     @Autowired TestRestTemplate http;
     @Autowired JdbcClient jdbc;
+    @Autowired UsageMeter meter;
+
+    /** A model id with a dot binds only in [brackets]: without them the price would be silently dropped. */
+    @Test
+    void theFallbacksPriceIsConfiguredUnderItsExactModelId() {
+        assertThat(meter.priceOf("gpt-6.2-sol")).hasValueSatisfying(price ->
+                assertThat(price.cost(1_000_000, 1_000_000)).isEqualByComparingTo("12.00"));
+    }
 
     @Test
     void screeningIsRecordedPerCandidateAndAgainAsACacheHitAndThePageShowsIt() {
