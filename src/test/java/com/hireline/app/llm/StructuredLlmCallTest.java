@@ -12,6 +12,9 @@ import java.util.Optional;
 import java.util.function.Supplier;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.hireline.core.port.LlmCache;
@@ -20,6 +23,7 @@ import com.hireline.core.port.LlmException;
 import com.hireline.core.port.LlmRequest;
 import com.hireline.core.port.LlmResponse;
 
+@ExtendWith(OutputCaptureExtension.class)
 class StructuredLlmCallTest {
 
     private static final LlmRequest REQUEST = new LlmRequest("test-prompt", "v3", "system", "input");
@@ -50,6 +54,36 @@ class StructuredLlmCallTest {
     };
 
     private final StructuredLlmCall call = new StructuredLlmCall(llm, cache, new ObjectMapper());
+
+    /** One log line per answer, paid or from the cache; never what was asked or answered (resumes, names). */
+    @Test
+    void logsEachAnswerWithoutWhatWasAskedOrAnswered(CapturedOutput output) {
+        LlmRequest personal = new LlmRequest("test-prompt", "v3", "system", "Resume of Priya Sharma, priya@example.com");
+        answers.add(() -> "{\"ok\": true, \"note\": \"Priya closed 40 deals\"}");
+
+        call.call(personal, READER);
+        call.call(personal, READER); // the same input again: from the cache
+
+        assertThat(output.getOut())
+                .contains("AI Other (test-prompt v3): test-model, 0 in / 0 out tokens, no price, ")
+                .contains("cache miss, main provider")
+                .contains("cache hit, main provider")
+                .doesNotContain("Priya").doesNotContain("example.com");
+    }
+
+    @Test
+    void theLineSaysTheCostTheCheckAndTheProvider() {
+        LlmResponse response = new LlmResponse("{}", "deepseek-flash", "v4", 1_000_000, 500_000);
+        var price = Optional.of(new com.hireline.core.usage.Price(new java.math.BigDecimal("0.27"), new java.math.BigDecimal("1.10")));
+
+        assertThat(StructuredLlmCall.line(new LlmRequest("extract-resume-facts", "v4", "s", "u"), response,
+                com.hireline.core.usage.LlmUsage.Outcome.INVALID, 2140, "miss", true, price))
+                .isEqualTo("AI Resume screening (extract-resume-facts v4): deepseek-flash, 1000000 in / 500000 out tokens,"
+                        + " $0.820000, 2140ms, cache miss, fallback provider, refused by our checks");
+        assertThat(StructuredLlmCall.line(new LlmRequest("extract-resume-facts", "v4", "s", "u"), response,
+                com.hireline.core.usage.LlmUsage.Outcome.CACHE_HIT, 0, "hit", false, price))
+                .contains("saved $0.820000, 0ms, cache hit, main provider");
+    }
 
     @Test
     void returnsValueWithTraceInfo() {

@@ -16,7 +16,9 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.hireline.app.usage.UsageMeter;
+import com.hireline.core.usage.Feature;
 import com.hireline.core.usage.LlmUsage;
+import com.hireline.core.usage.Price;
 import com.hireline.core.port.FallbackLlm;
 import com.hireline.core.port.LlmCache;
 import com.hireline.core.port.LlmClient;
@@ -41,6 +43,9 @@ public class StructuredLlmCall {
     static final int MAX_ATTEMPTS = 2;
 
     private static final Logger log = LoggerFactory.getLogger(StructuredLlmCall.class);
+
+    /** One line per AI answer (see {@link #line}): a logger of its own, so it can be filtered or turned off. */
+    private static final Logger calls = LoggerFactory.getLogger("hireline.ai");
 
     private final LlmClient llm;
     private final LlmCache cache;
@@ -112,7 +117,7 @@ public class StructuredLlmCall {
                         request.promptName(), llm.model(), provider.model());
             }
             boolean another = i < providers.size() - 1;
-            Optional<Result<T>> result = callProvider(provider, another, request, reader, useCache, failures);
+            Optional<Result<T>> result = callProvider(provider, another, i > 0, request, reader, useCache, failures);
             if (result.isPresent()) {
                 return result.get();
             }
@@ -128,6 +133,7 @@ public class StructuredLlmCall {
         try {
             Result<T> result = read(cached.get(), reader);
             usage.record(request, cached.get(), LlmUsage.Outcome.CACHE_HIT); // what it saved
+            logCall(request, cached.get(), LlmUsage.Outcome.CACHE_HIT, 0, "hit", false);
             return Optional.of(result);
         } catch (JsonProcessingException | InvalidLlmOutputException e) {
             // Validation rules got stricter since it was cached: ask again and replace it.
@@ -143,26 +149,36 @@ public class StructuredLlmCall {
      * not retried: the next one is tried at once. The cache key holds this provider's model, so an answer is never
      * credited to a model that did not write it.
      */
-    private <T> Optional<Result<T>> callProvider(LlmClient provider, boolean another, LlmRequest request,
-                                                 OutputReader<T> reader, boolean useCache, List<String> failures) {
+    private <T> Optional<Result<T>> callProvider(LlmClient provider, boolean another, boolean fallback,
+                                                 LlmRequest request, OutputReader<T> reader, boolean useCache,
+                                                 List<String> failures) {
+        String cacheState = useCache ? "miss" : "off";
         for (int attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+            long start = System.nanoTime();
             try {
                 LlmResponse response = provider.complete(request);
+                long ms = (System.nanoTime() - start) / 1_000_000;
                 Result<T> result;
                 try {
                     result = read(response, reader);
                 } catch (JsonProcessingException | InvalidLlmOutputException e) {
                     usage.record(request, response, LlmUsage.Outcome.INVALID); // paid for, then refused
+                    logCall(request, response, LlmUsage.Outcome.INVALID, ms, cacheState, fallback);
                     throw e;
                 }
                 usage.record(request, response, LlmUsage.Outcome.PAID); // under the model that answered
+                logCall(request, response, LlmUsage.Outcome.PAID, ms, cacheState, fallback);
                 if (useCache) {
                     saveToCache(cacheKey(request, provider.model()), request, response);
                 }
                 return Optional.of(result);
             } catch (LlmException | JsonProcessingException | InvalidLlmOutputException e) {
                 if (e instanceof LlmException failed) { // billed but unusable (cut off, empty): still counted
-                    failed.billed().ifPresent(billed -> usage.record(request, billed, LlmUsage.Outcome.INVALID));
+                    long ms = (System.nanoTime() - start) / 1_000_000;
+                    failed.billed().ifPresent(billed -> {
+                        usage.record(request, billed, LlmUsage.Outcome.INVALID);
+                        logCall(request, billed, LlmUsage.Outcome.INVALID, ms, cacheState, fallback);
+                    });
                 }
                 log.warn("AI call '{}' attempt {} of {} on {} failed: {}",
                         request.promptName(), attempt, MAX_ATTEMPTS, provider.model(), e.getMessage());
@@ -173,6 +189,29 @@ public class StructuredLlmCall {
             }
         }
         return Optional.empty();
+    }
+
+    private void logCall(LlmRequest request, LlmResponse response, LlmUsage.Outcome outcome, long ms, String cache,
+                         boolean fallback) {
+        if (calls.isInfoEnabled()) {
+            calls.info(line(request, response, outcome, ms, cache, fallback, usage.priceOf(response.model())));
+        }
+    }
+
+    /**
+     * e.g. {@code AI Resume screening (extract-resume-facts v4): deepseek-flash, 1820 in / 310 out tokens, $0.000412,
+     * 2140ms, cache miss, main provider}. What was asked and answered is never logged: it holds resumes, names and
+     * candidates' own words. A cache hit's tokens and cost are what it saved.
+     */
+    static String line(LlmRequest request, LlmResponse response, LlmUsage.Outcome outcome, long ms, String cache,
+                       boolean fallback, Optional<Price> price) {
+        String cost = price.map(p -> "$" + p.cost(response.inputTokens(), response.outputTokens()).toPlainString())
+                .orElse("no price");
+        return "AI " + Feature.of(request.promptName()).label() + " (" + request.promptName() + " "
+                + request.promptVersion() + "): " + response.model() + ", " + response.inputTokens() + " in / "
+                + response.outputTokens() + " out tokens, " + (outcome == LlmUsage.Outcome.CACHE_HIT ? "saved " : "")
+                + cost + ", " + ms + "ms, cache " + cache + ", " + (fallback ? "fallback" : "main") + " provider"
+                + (outcome == LlmUsage.Outcome.INVALID ? ", refused by our checks" : "");
     }
 
     private <T> Result<T> read(LlmResponse response, OutputReader<T> reader) throws JsonProcessingException {

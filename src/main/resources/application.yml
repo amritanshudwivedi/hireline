@@ -108,6 +108,10 @@ hireline:
   # Where a candidate's question the AI passed on is emailed (step 11). Made up by default: with MAIL_REDIRECT_TO set
   # it goes to that inbox like every other email; locally Mailpit catches it.
   recruiter-email: ${RECRUITER_EMAIL:recruiter@example.com}
+  log:
+    # For testing only: also log each request's values (names, emails and phone numbers masked; files as their size).
+    # Free text is logged as typed, so keep it off with real candidates (README, "Logs").
+    request-values: ${HIRELINE_LOG_REQUEST_VALUES:false}
   # AI usage page: US dollars per million tokens, per model id as the provider reports it. A model with no entry is
   # recorded without a cost (the page says so). Example prices: check your provider's price list and set your own.
   # Keys with characters other than letters, digits and '-' go in brackets, e.g. "[gpt-4.1-mini]".
