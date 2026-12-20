@@ -11,6 +11,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.hireline.app.goal.RoundPlans;
 import com.hireline.core.candidate.Candidate;
 import com.hireline.core.candidate.RoundFeedback;
 import com.hireline.core.candidate.Stage;
@@ -48,6 +49,7 @@ class ManagerTools {
     private final InterviewRepository interviews;
     private final RoundFeedbackRepository feedback;
     private final ManagerRepository manager;
+    private final RoundPlans roundPlans;
     private final ObjectMapper json;
 
     private static final int PAGE = 500;
@@ -58,7 +60,8 @@ class ManagerTools {
 
     ManagerTools(long goalId, long turnId, String managerMessage, CandidateRepository candidates,
                  RoleProfileRepository profiles, ResumeFactRepository facts, InterviewRepository interviews,
-                 RoundFeedbackRepository feedback, ManagerRepository manager, ObjectMapper json) {
+                 RoundFeedbackRepository feedback, ManagerRepository manager, RoundPlans roundPlans, ObjectMapper json) {
+        this.roundPlans = roundPlans;
         this.goalId = goalId;
         this.turnId = turnId;
         this.managerMessage = managerMessage;
@@ -75,6 +78,10 @@ class ManagerTools {
         return reply;
     }
 
+    void dropReply() {
+        reply = null;
+    }
+
     /** Everyone whose data a tool returned in this answer. */
     java.util.Collection<Long> seen() {
         return List.copyOf(handles.values());
@@ -86,7 +93,7 @@ class ManagerTools {
 
     JsonNode run(ManagerCall call) {
         return switch (call.tool()) {
-            case ManagerCall.LIST -> list(call.stage(), call.limit());
+            case ManagerCall.LIST -> list(call.stage(), call.limit(), call.text());
             case ManagerCall.EXPLAIN -> explain(call.candidate());
             case ManagerCall.PROPOSE -> propose(call);
             case ManagerCall.REPLY -> reply(call.text());
@@ -95,7 +102,7 @@ class ManagerTools {
     }
 
     /** Ranked as on the goal page (all must-haves first, then score); only people the manager can decide on. */
-    private JsonNode list(String stage, Integer limit) {
+    private JsonNode list(String stage, Integer limit, String name) {
         int max = limit == null || limit < 1 ? ManagerCall.MAX_LIST : Math.min(limit, ManagerCall.MAX_LIST);
         RoleProfile profile = profiles.findLatestApproved(goalId).orElse(null);
         ArrayNode out = json.createArrayNode();
@@ -107,7 +114,7 @@ class ManagerTools {
                     : candidates.findRanked(goalId, profile.version(), PAGE, offset);
             for (RankedCandidate r : page) {
                 if (out.size() < max && ManagerDecision.decidable(r.candidate().stage())
-                        && stageMatches(r.candidate().stage(), stage)) {
+                        && stageMatches(r.candidate().stage(), stage) && nameMatches(r.candidate().name(), name)) {
                     out.add(summary(r));
                 }
             }
@@ -117,6 +124,16 @@ class ManagerTools {
         }
         ObjectNode result = json.createObjectNode();
         result.set("candidates", out);
+        // The rounds by name and who runs them, so "my round" can be found (from the approved plan).
+        if (profile != null) {
+            ArrayNode rounds = result.putArray("rounds");
+            var plan = roundPlans.inUse(profile).plan();
+            for (int n = 1; n <= plan.size(); n++) {
+                var round = plan.round(n);
+                rounds.addObject().put("stage", n == 1 ? "Round 1 (AI interview)" : "Round " + n).put("name", round.name())
+                        .put("run_by", round.ownerRole() == null ? round.owner().name() : round.ownerRole());
+            }
+        }
         result.put("note", "Ranked: everyone with all must-haves first, then by resume score. Handles are for this answer only.");
         return result;
     }
@@ -263,6 +280,20 @@ class ManagerTools {
             }
         }
         return out;
+    }
+
+    /** Every word the manager gave appears in the name, as a whole word or its start ("priya" finds "Priya Sharma"). */
+    private static boolean nameMatches(String candidateName, String wanted) {
+        if (wanted == null || wanted.isBlank()) {
+            return true;
+        }
+        List<String> words = List.of(candidateName.toLowerCase(Locale.ROOT).split("[^\\p{L}\\p{N}]+"));
+        for (String w : wanted.toLowerCase(Locale.ROOT).split("[^\\p{L}\\p{N}]+")) {
+            if (!w.isEmpty() && words.stream().noneMatch(x -> x.startsWith(w))) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static boolean stageMatches(Stage stage, String wanted) {

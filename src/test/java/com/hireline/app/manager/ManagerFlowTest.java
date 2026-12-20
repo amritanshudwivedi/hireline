@@ -65,6 +65,7 @@ class ManagerFlowTest {
     @Autowired com.hireline.app.candidate.DeleteMyData deleteMyData;
     @Autowired EmailOutbox outbox;
     @Autowired PromptLibrary prompts;
+    @Autowired com.hireline.app.goal.RoundPlans roundPlans;
     @Autowired ObjectMapper json;
     @Autowired TestRestTemplate http;
     @Autowired JdbcClient jdbc;
@@ -213,6 +214,27 @@ class ManagerFlowTest {
         assertThat(manager.findTurn(unrelated.id()).orElseThrow().message()).isEqualTo("Is all the quality there? Ask Alison.");
     }
 
+    /** Someone the manager names is found wherever they rank; the rounds come with their names and who runs them. */
+    @Test
+    void aNamedCandidateIsFoundBeyondTheTopTen() {
+        long goal = goal();
+        for (int i = 0; i < 12; i++) {
+            candidate(goal, "Pool Person " + i, Match.YES);
+        }
+        long rahul = candidate(goal, "Rahul Low", Match.NO);
+        ManagerTurn turn = scripted(goal, "Pass on Rahul, no SaaS", """
+                {"calls": [{"tool": "list_candidates", "name": "rahul"},
+                           {"tool": "propose_decision", "candidate": "C1", "decision": "pass", "reason": "no SaaS"},
+                           {"tool": "reply", "text": "Proposed passing on C1."}]}
+                """);
+        assertThat(trace(turn.id())).contains("Rahul Low").doesNotContain("Pool Person").contains("\"run_by\"");
+        assertThat(manager.decisionsFor(rahul)).singleElement()
+                .satisfies(d -> assertThat(d.decision()).isEqualTo(ManagerDecision.Kind.PASS));
+        // The reply came in the same step as the read, so it was dropped once and given again in a later step.
+        assertThat(trace(turn.id())).contains("Reply dropped");
+        assertThat(turn.answer()).startsWith("Proposed passing on Rahul Low.");
+    }
+
     /** A manager asks about scores in their own words: only attempts to instruct the AI are refused. */
     @Test
     void askingAboutScoresIsNotAnInstruction() {
@@ -332,7 +354,7 @@ class ManagerFlowTest {
             }
         };
         ManagerAssistant assistant = new ManagerAssistant(manager, candidates, profiles, facts, interviews, feedback,
-                prompts, new StructuredLlmCall(client, noCache, json), json);
+                prompts, new StructuredLlmCall(client, noCache, json), roundPlans, json);
         ManagerTurn turn = manager.startTurn(goal, message).orElseThrow();
         assistant.answer(turn.id());
         return manager.findTurn(turn.id()).orElseThrow();

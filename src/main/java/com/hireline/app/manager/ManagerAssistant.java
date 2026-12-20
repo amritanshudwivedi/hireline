@@ -15,6 +15,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.hireline.app.goal.RoundPlans;
 import com.hireline.app.llm.LlmCallFailedException;
 import com.hireline.app.llm.StructuredLlmCall;
 import com.hireline.core.manager.ManagerCall;
@@ -53,12 +54,14 @@ public class ManagerAssistant {
     private final InterviewRepository interviews;
     private final RoundFeedbackRepository feedback;
     private final PromptLibrary prompts;
+    private final RoundPlans roundPlans;
     private final StructuredLlmCall llm;
     private final ObjectMapper json;
 
     public ManagerAssistant(ManagerRepository manager, CandidateRepository candidates, RoleProfileRepository profiles,
                             ResumeFactRepository facts, InterviewRepository interviews, RoundFeedbackRepository feedback,
-                            PromptLibrary prompts, StructuredLlmCall llm, ObjectMapper json) {
+                            PromptLibrary prompts, StructuredLlmCall llm, RoundPlans roundPlans, ObjectMapper json) {
+        this.roundPlans = roundPlans;
         this.manager = manager;
         this.candidates = candidates;
         this.profiles = profiles;
@@ -88,7 +91,7 @@ public class ManagerAssistant {
     void answer(long turnId) {
         ManagerTurn turn = manager.findTurn(turnId).orElseThrow();
         ManagerTools tools = new ManagerTools(turn.goalId(), turnId, turn.message(), candidates, profiles, facts,
-                interviews, feedback, manager, json);
+                interviews, feedback, manager, roundPlans, json);
         ArrayNode trace = json.createArrayNode();
         Set<String> models = new LinkedHashSet<>();
         String promptVersion = PROMPT_VERSION;
@@ -111,7 +114,15 @@ public class ManagerAssistant {
                     entry.set("result", tools.run(call));
                 }
                 if (tools.reply() != null) { // every call of the step ran, a proposal after the reply included
-                    break;
+                    boolean read = result.value().calls().stream().anyMatch(c -> c.tool().equals(ManagerCall.LIST)
+                            || c.tool().equals(ManagerCall.EXPLAIN));
+                    if (!read || step == ManagerCall.MAX_STEPS) {
+                        break;
+                    }
+                    // A reply written before it saw what it read in the same step: not kept, it answers next step.
+                    trace.addObject().put("step", step).put("note", "Reply dropped: written in the same step as a read, "
+                            + "before its results. Reply in a step of its own.");
+                    tools.dropReply();
                 }
             }
         } catch (LlmCallFailedException e) {

@@ -588,12 +588,14 @@ Candidate communication (added; built in this order, one step at a time):
      message, a reply of 800 characters. A restart fails a cut-off answer (the manager asks again).
    - Fixed tools (app/manager ManagerTools): list_candidates (ranked as on the goal page, only people still to decide:
      not rejected, offered or hired; handles C1, C2, … for this answer; name, stage, resume score, all must-haves, the AI
-     interview's decision, interviewers' verdicts), explain_candidate (each requirement as the resume showed it, with the
+     interview's decision, interviewers' verdicts; a "name" filter finds someone the manager named wherever they rank;
+     with the approved plan's rounds by name and who runs them, so "my round" maps to a stage), explain_candidate (each requirement as the resume showed it, with the
      verified quote, a critical-to-hire one as "checked in the interview"; each counted skill with its quote; verdicts), propose_decision (a handle from this answer, shortlist
      or pass, and a reason that must be the manager's own words from their message, else empty), reply. Never an email
      address, resume text, recruiter notes, interviewer notes or transcripts. The AI interview shown is the newest, and
      only once it is scored (after a re-invite an old result no longer counts). Every call of a step runs before the
-     reply ends the turn; handles in the reply become names (the manager never sees one, as they change between
+     reply ends the turn, and a reply sent in the same step as a read is dropped (it was written before the results)
+     until the last step; handles in the reply become names (the manager never sees one, as they change between
      answers); the line "N proposals wait for your confirmation below" is code's, from what was saved. The prompt
      treats tool results (quotes a candidate wrote) as data, like the manager's message.
    - The manager decides: each proposal shows under the chat with a reason box (required, 500 characters) and
@@ -613,8 +615,8 @@ Candidate communication (added; built in this order, one step at a time):
      and a line in Next, while the candidate is still in the stage the decision was made in. (The user's plan said
      shortlisted candidates move to the next step; a move into a human round needs an interviewer and emails the
      candidate, so it stays with the recruiter, through the same rules and guards.)
-   - The fake AI: step 1 lists the candidates; a message starting "Shortlist" proposes C1 with no reason; otherwise it
-     replies.
+   - The fake AI: step 1 lists the candidates; a message starting "Shortlist" or "shortlist" proposes C1 (the
+     top-ranked, whoever was named) with no reason; otherwise it replies.
    - Cut: moving from the chat; "ask the recruiter" (the decision email covers it); several managers per goal; memory
      beyond the last 3 answers.
    Code: core/manager (ManagerCall, ManagerDecision, ManagerTurn), app/manager (ManagerAssistant, ManagerTools,

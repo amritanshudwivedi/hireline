@@ -35,7 +35,7 @@ class ManagerStepReader implements StructuredLlmCall.OutputReader<ManagerCall.St
             }
             String candidate = call.text("candidate", "candidate_id", "id");
             String decision = call.text("decision", "action");
-            String text = call.text("text", "message", "answer");
+            String text = ManagerCall.LIST.equals(tool) ? call.text("name", "text") : call.text("text", "message", "answer");
             JsonNode limit = call.get("limit");
             if ((ManagerCall.EXPLAIN.equals(tool) || ManagerCall.PROPOSE.equals(tool)) && candidate == null) {
                 throw new InvalidLlmOutputException(tool + " needs a candidate (a handle such as C1)");
