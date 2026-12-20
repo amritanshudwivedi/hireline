@@ -35,7 +35,9 @@ class ProfileRulesTest {
                 "Under 30 years, 2+ years in sales", "Max 28 yrs, B2B sales experience",
                 "Male candidates with B2B selling experience", "Women only - sell to clinics",
                 "Female candidates from a SaaS company", "Under 28 years with 2 years sales experience",
-                "Candidates aged 22-28")) {
+                "Candidates aged 22-28", "Only women can apply", "Only male candidates welcome",
+                "Preference for female candidates", "Open to men only", "Role is for males only", "Preferably male",
+                "Age: below 30")) {
             assertThat(ProfileRules.check(new ProfileDraft("SDR", 20, null, List.of(B2B,
                     new Criterion(name, NICE, 5, "")), DefaultRoundPlan.PLAN))).as(name)
                     .singleElement().asString().startsWith("'" + name + "' is about who a person is")

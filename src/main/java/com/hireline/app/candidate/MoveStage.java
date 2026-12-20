@@ -8,7 +8,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import com.hireline.app.InvalidInputException;
 import com.hireline.app.scheduling.BookingLinks;
 import com.hireline.app.goal.RoundPlans;
-import com.hireline.app.interview.BuyerTurn;
+import com.hireline.app.interview.InterviewSession;
 import com.hireline.core.candidate.Actor;
 import com.hireline.core.candidate.Candidate;
 import com.hireline.core.candidate.RejectionFeedback;
@@ -48,13 +48,13 @@ public class MoveStage {
     private final StageEmails stageEmails;
     private final RejectionFeedbackDrafts feedbackDrafts;
     private final BookingLinks bookingLinks;
-    private final BuyerTurn buyer;
+    private final InterviewSession interviewSession;
 
     public MoveStage(CandidateRepository candidates, RoleProfileRepository profiles, RoundPlans roundPlans,
                      InterviewRepository interviews, StageEventRepository events, InterviewerRepository interviewers,
                      TransactionTemplate tx, StageEmails stageEmails, BookingLinks bookingLinks, RejectionFeedbackDrafts feedbackDrafts,
-                     BuyerTurn buyer) {
-        this.buyer = buyer;
+                     InterviewSession interviewSession) {
+        this.interviewSession = interviewSession;
         this.feedbackDrafts = feedbackDrafts;
         this.stageEmails = stageEmails;
         this.bookingLinks = bookingLinks;
@@ -170,9 +170,9 @@ public class MoveStage {
             }
             return null;
         });
-        // After the commit: a message the reject left waiting for the buyer gets its reply.
-        if (reopened != null && interviews.find(reopened).map(Interview::awaitingBuyer).orElse(false)) {
-            buyer.replyInBackground(reopened);
+        // After the commit: a message the reject left waiting gets its reply, or one at the limit ends and is scored.
+        if (reopened != null) {
+            interviewSession.resume(reopened);
         }
     }
 

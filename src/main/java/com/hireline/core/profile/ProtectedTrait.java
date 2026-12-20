@@ -36,6 +36,7 @@ public final class ProtectedTrait {
             Pattern.compile("\\b" + GROUP + "[\\s-]+" + WANTED + "\\b"),
             Pattern.compile("\\bonly[\\s-]+" + GROUP + "(?![\\w'’])"),
             Pattern.compile("^\\s*(male|female)\\s*$"),
+            Pattern.compile("\\b(preferabl[ey]|preference for|prefer)[\\s:-]+" + GROUP + "\\b"),
             Pattern.compile("\\bgender\\s*[:=]\\s*" + GROUP + "\\b"),
             // religion and caste
             Pattern.compile("\\b" + FAITH + "[\\s-]+" + WANTED + "\\b"),
@@ -54,7 +55,7 @@ public final class ProtectedTrait {
 
     /** An age, in words or as an upper bound or range in years: only in a clause that is not about experience. */
     private static final List<Pattern> AGES = List.of(
-            Pattern.compile("\\bage\\s*(limit|bar|below|under|up to|upto|max|maximum|[:-]?\\s*" + AGE + "\\b)"),
+            Pattern.compile("\\bage\\s*[:-]?\\s*(limit|bar|below|under|up to|upto|max|maximum|" + AGE + "\\b)"),
             Pattern.compile("\\byears? of age\\b"),
             Pattern.compile("\\b(under|below|less than|younger than|not more than|not above|max(imum)?|up to|upto)\\s+"
                     + AGE + "\\s*(years?|yrs?|y)\\b" + NOT_EXPERIENCE),
@@ -72,9 +73,11 @@ public final class ProtectedTrait {
     /** A clause stating equal chances ("regardless of gender", "women candidates are encouraged"): never a requirement. */
     private static final Pattern EQUAL_CHANCES = Pattern.compile("\\b(encouraged|welcome[ds]?|regardless|equal opportunit"
             + "(y|ies)|divers(e|ity)|inclusive|any gender|all genders|can apply)\\b");
+    /** "Only …" turns any clause into a requirement, an equal-chances word in it notwithstanding ("only women can apply"). */
+    private static final Pattern ONLY = Pattern.compile("\\bonly\\b");
     /** Just before a match: the trait describes a market or other people ("selling to women", "patients aged 40"). */
-    private static final Pattern MARKET_BEFORE = Pattern.compile("\\b(sell(s|ing)?|sold|serv(e|es|ing)|to|for|of|among"
-            + "|customers?|clients?|patients|buyers|users|doctors|audience|market|segment)\\s+(the\\s+)?(\\w+\\s+)?$");
+    private static final Pattern MARKET_BEFORE = Pattern.compile("\\b(sell(s|ing)?|sold|serv(e|es|ing)|market(s|ing)?"
+            + "|customers?|clients?|patients|buyers|users|doctors|audience|segment)\\s+(the\\s+|to\\s+|for\\s+)?(\\w+\\s+)?$");
     /** Just after a match: a place or product, not people ("women-only fitness studios"). */
     private static final Pattern MARKET_AFTER = Pattern.compile("^[\\s-]+(\\w+\\s+)?(studios?|gyms?|clinics?|stores?|salons?"
             + "|hostels?|colleges?|schools?|events?|products?|brands?|segments?|markets?)\\b");
@@ -92,7 +95,7 @@ public final class ProtectedTrait {
             return Optional.empty();
         }
         for (String clause : CLAUSE.split(text.toLowerCase(Locale.ROOT))) {
-            if (clause.isBlank() || EQUAL_CHANCES.matcher(clause).find()) {
+            if (clause.isBlank() || EQUAL_CHANCES.matcher(clause).find() && !ONLY.matcher(clause).find()) {
                 continue;
             }
             Optional<String> found = first(PATTERNS, clause).or(() -> first(AGES, clause))

@@ -99,6 +99,20 @@ public class InterviewSession {
         end(interview, EndedBy.CANDIDATE);
     }
 
+    /**
+     * After an undo reopened an interview (MoveStage): one already at the message limit ends and is scored as it would
+     * have been; a message left waiting gets the buyer's reply. Call after the reopen is committed.
+     */
+    public void resume(long interviewId) {
+        interviews.find(interviewId).filter(i -> i.status() == InterviewStatus.IN_PROGRESS).ifPresent(interview -> {
+            if (interview.candidateTurns() >= settings.maxCandidateTurns()) {
+                end(interview, EndedBy.TURN_LIMIT);
+            } else if (interview.awaitingBuyer()) {
+                buyer.replyInBackground(interview.id());
+            }
+        });
+    }
+
     /** Ends a running interview: scored if the candidate said anything, otherwise expired. */
     void end(Interview interview, EndedBy endedBy) {
         if (interview.candidateTurns() == 0) {

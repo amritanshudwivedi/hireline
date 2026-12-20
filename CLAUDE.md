@@ -213,7 +213,8 @@ Forward one step at a time; only allowed moves pass, everything else is refused.
 - Leaving ROUND_1 (a forward move or a reject) closes the candidate's unused or unfinished AI interview (EXPIRED):
   the link no longer starts or takes messages, and an unfinished one is not scored. Undoing a reject back to ROUND_1
   reopens the latest one if a move closed it (interview.closed_by_move; never one that ended on its own), as it was ( a never-started one only while its link is valid; a
-  started one past the time limit is then ended and scored as usual; a message left waiting gets the buyer's reply, and a buyer reply lands only while one is awaited). (V34 closed the ones older moves left open.)
+  started one past the time limit is then ended and scored as usual; a message left waiting gets the buyer's reply, one at its message limit ends and is scored, and a buyer reply lands
+  only while one is awaited). (V34 closed the ones older moves left open.)
 - The AI interview's recommendation is the rule's verdict on the candidate's latest interview only. After a re-invite,
   until the new interview is scored, there is no recommendation.
 - A reason is required for every reject, every undo, and every override: a move against the AI interview's
@@ -239,7 +240,7 @@ Forward one step at a time; only allowed moves pass, everything else is refused.
   checked ("No age limit" is a fine request): what the AI drafts from it is. A trait counts only as a requirement on
   the candidate ("women only", "women-only", "gender: male"), never as a market ("selling to young people", "pregnancy clinics") or
   an equal-chances line ("regardless of gender, religion or caste", "women candidates are encouraged", "male and
-  female candidates"); each clause is read on its own, and a match right after a market word ("selling to", "patients")
+  female candidates"; but a clause with "only" is a requirement: "only women can apply"); each clause is read on its own, and a match right after a market word ("selling to", "patients")
   or before a place ("women-only studios") is passed over; an age is an upper bound or range in years that is not
   experience ("below 30 years", "max 28 yrs"), or "aged 25" about the candidate. A heuristic like NotOnACv: it catches
   the usual wordings, not every one.
