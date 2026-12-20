@@ -194,9 +194,8 @@ Rule: core never imports from adapter or Spring. Dependencies point inward.
     goal when recorded, so it stays after a deletion; V31 filled it from the candidate on older rows), input_tokens, output_tokens, cost_usd (at the configured price when made;
     NULL when the model has no price). Add-only.
 19. `rejection_feedback_draft`: candidate_id (one per candidate, a new draft replaces it; deleted by any stage
-    move and with the candidate), status (DRAFTING/DONE/FAILED), run (uuid, new per press; only that call saves), draft, input_hash (the AI's points, "- " lines), error, prompt_version, model,
+    move and with the candidate), status (DRAFTING/DONE/FAILED), run (uuid, new per press; only that call saves), draft (the AI's points, "- " lines), input_hash, error, prompt_version, model,
     created_at. Only the draft shown to the recruiter: what the candidate got is in the rejection email's body.
-
 20. `manager_turn`: goal_id, message (the hiring manager's), status (ANSWERING/DONE/FAILED), answer, error, trace
     (JSON: every tool call and its result), candidate_ids (whose data the tools returned; cleared on erasure),
     prompt_version, model, created_at, answered_at. One ANSWERING per goal.
