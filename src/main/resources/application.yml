@@ -116,6 +116,9 @@ hireline:
       fake: { input-per-million: 0, output-per-million: 0 }
       deepseek-chat: { input-per-million: 0.27, output-per-million: 1.10 }
       deepseek-flash: { input-per-million: 0.27, output-per-million: 1.10 }
+      # The OpenAI fallback (from the OpenAI pricing page: input and output; cached-input rates are not used).
+      # A model id with a dot must be in [brackets], or Spring reads the dot as nesting and drops the price.
+      "[gpt-6.2-sol]": { input-per-million: 2.00, output-per-million: 10.00 }
   # Start of links in emails (e.g. "delete my data"). Set to the public address when deployed.
   public-base-url: ${PUBLIC_BASE_URL:http://localhost:8080}
   # Uploaded resume files (git-ignored).
