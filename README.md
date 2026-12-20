@@ -143,8 +143,11 @@ flowchart LR
    of the AI's recommendation. The candidate page shows the full history. On a reject, "Draft with AI" writes 2 or 3
    kind feedback points from what the candidate may be told (no scores, nothing about who they are); the recruiter
    edits them, and the rejection email carries the recruiter's text, never their reason.
-6. **Dashboard** (`app/pipeline`): hires against the goal, the funnel with measured or assumed pass rates, a gap
-   alert and "lower the bar" suggestions showing how many hires each would add.
+6. **Dashboard** (`app/pipeline`): hires against the goal, a funnel chart of how many people reached each stage with
+   measured or assumed pass rates and how many more each stage needs, a gap alert and "lower the bar" suggestions
+   showing how many hires each would add.
+
+   ![The dashboard's funnel on the demo data](docs/images/dashboard-funnel.jpg)
 7. **Pipeline agent** (`app/agent`): "Ask the agent" reads the forecast through fixed tools and proposes up to 3
    actions with a reason; nothing happens until the recruiter approves.
 8. **Company context and candidate Q&A** (`app/company`, `app/qa`): documents about the company, the sales

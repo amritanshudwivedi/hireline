@@ -82,6 +82,40 @@ class FunnelTest {
         assertThat(notEnough.rate()).isEqualTo(0.5);
     }
 
+    /** The funnel chart: everyone who got to a stage, whether still there, moved on or rejected from it. */
+    @Test
+    void reachedCountsEveryoneWhoGotToAStage() {
+        List<Path> paths = List.of(at(Stage.APPLIED), at(Stage.APPLIED),
+                new Path(Stage.REJECTED, List.of(entry(), new Move(Stage.APPLIED, Stage.REJECTED))),
+                new Path(Stage.ROUND_1, List.of(entry(), new Move(Stage.APPLIED, Stage.SCREENED),
+                        new Move(Stage.SCREENED, Stage.ROUND_1))),
+                new Path(Stage.REJECTED, List.of(entry(), new Move(Stage.APPLIED, Stage.SCREENED),
+                        new Move(Stage.SCREENED, Stage.REJECTED))));
+        Funnel.Forecast f = Funnel.forecast(2, 3, paths, ASSUMED, 10);
+
+        assertThat(f.reached(Stage.APPLIED)).isEqualTo(5);
+        assertThat(f.reached(Stage.SCREENED)).isEqualTo(2); // one moved on, one rejected from it
+        assertThat(f.reached(Stage.ROUND_1)).isEqualTo(1);
+        assertThat(f.reached(Stage.ROUND_2)).isZero();
+        assertThat(f.reached(Stage.HIRED)).isZero();
+    }
+
+    /** Code review: someone pinned to a shorter plan, whose last round reads as the current last, counts at every
+     *  round before it too, so the funnel never widens further down. */
+    @Test
+    void someoneOnAShorterPlanCountsAtEveryRoundUpToWhereTheyAre() {
+        Path shorter = new Path(Stage.ROUND_3, List.of(entry(), new Move(Stage.APPLIED, Stage.SCREENED),
+                new Move(Stage.SCREENED, Stage.ROUND_1), new Move(Stage.ROUND_1, Stage.ROUND_2),
+                new Move(Stage.ROUND_2, Stage.ROUND_3)), 3);
+        Funnel.Forecast f = Funnel.forecast(2, 5, List.of(shorter), ASSUMED, 10);
+
+        assertThat(f.row(Stage.ROUND_5).count()).isEqualTo(1);
+        for (Stage stage : Funnel.order(5).subList(0, 7)) {
+            assertThat(f.reached(stage)).as(stage.name()).isEqualTo(1);
+        }
+        assertThat(f.reached(Stage.OFFER)).isZero();
+    }
+
     @Test
     void aCandidateOnALongerOlderPlanCountsAsInTheLastRound() {
         Funnel.Forecast f = Funnel.forecast(2, 3, List.of(at(Stage.ROUND_5)), ASSUMED, 10);

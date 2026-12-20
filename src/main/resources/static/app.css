@@ -108,6 +108,16 @@ pre.resume, pre.transcript { white-space: pre-wrap; background: #f7f8fa; border-
 
 .progress { background: var(--line-2); height: .7rem; border-radius: .4rem; overflow: hidden; max-width: 40rem; }
 .progress div { background: var(--green); height: 100%; }
+/* Dashboard funnel chart: one centred bar per stage, width by how many reached it. */
+.funnel { display: grid; grid-template-columns: minmax(8rem, 13rem) 1fr minmax(9rem, 12rem); gap: .4rem .9rem;
+    align-items: center; margin: .75rem 0 1.25rem; }
+.funnel-label { font-size: .88rem; color: var(--ink-2); text-align: right; line-height: 1.25; }
+.funnel-track { display: flex; justify-content: center; }
+.funnel-bar { background: var(--blue); color: #fff; border-radius: 6px; height: 1.9rem; min-width: 2.4rem;
+    display: flex; align-items: center; justify-content: center; font-weight: 600; font-size: .9rem; }
+.funnel-bar.hired { background: var(--green); }
+.funnel-note { font-size: .8rem; color: var(--ink-3); line-height: 1.3; }
+.funnel-note .needed { display: block; color: var(--amber); }
 
 /* ── Recruiter pages: dark sidebar, light canvas, white cards. ── */
 body.app { max-width: none; margin: 0; padding: 0; display: grid; grid-template-columns: 13.5rem 1fr; min-height: 100vh;
