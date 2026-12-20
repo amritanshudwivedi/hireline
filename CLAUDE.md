@@ -112,7 +112,13 @@ Rule: core never imports from adapter or Spring. Dependencies point inward.
     Credentials (MAIL_PASSWORD) come from the environment only. Test addresses use example.com.
     Stage emails: "next round" on moves into a human round (after 15 min), a rejection without the reason (with the
     recruiter's feedback when they kept some; after 24 h) only to people who applied or reached round 1; none for OFFER/HIRED. Every move cancels the
-    candidate's unsent stage emails (invite included); undoing a reject sends none. The candidate page can cancel any unsent email. Profile "demo": both 30 s.
+    candidate's unsent stage emails (invite included); undoing a reject sends none. The candidate page can cancel any unsent email.
+    "Send now" on a waiting next-round or rejection email not yet tried (SendEmailNow; any profile): it becomes due at once
+    by the database clock and the sender takes it on its next run, with its usual checks; never for a booking reminder
+    (meant for a later day) or a retry. When a reject sends no email (the candidate never applied and never reached
+    round 1, or has no address: StageEmails.whyNoRejectionEmail), the Reject form says so, and so does their Emails
+    record after it; who gets emails does not change. Profile "demo": both delays 5 s, and the sender checks every 5 s
+    (MAIL_SEND_EVERY still overrides it).
 
 ## Tables
 
@@ -123,7 +129,12 @@ Rule: core never imports from adapter or Spring. Dependencies point inward.
    Draft status: ASKING (the AI writes its next question), QUESTIONS (waiting for the answer to the latest one),
    DRAFTING, DONE, FAILED.
 2. `role_profile`: goal_id, version, criteria (JSON: name, must/nice/critical, weight), approved_by, approved_at.
-   Approved versions never change; editing starts a new version. One draft per goal.
+   Approved versions never change; editing starts a new version. One draft per goal. A draft over an approved version
+   can be discarded (Discard draft, with a confirm; never a goal's first version, never while the AI redrafts): the
+   row is deleted, the approved version stays live, and the goal's draft status goes back to DONE (a failed redraft
+   of the dropped draft no longer applies). Known limits: the goal's assumption lines, role, target hires and deadline
+   live on hiring_goal and keep what was saved in the draft (the confirm says so).
+   While such a draft is open, the goal page says which version is live and the Next line calls the draft optional.
    round_plan (JSON, 3 to 7 rounds: name, owner AI/HUMAN, owner role, what it checks): drafted by the AI with the
    criteria, edited and approved with them. Round 1 is the AI interview and its "what it checks" is written by code
    from the interview spec's skills. NULL on versions approved before round plans: code uses DefaultRoundPlan (4 rounds).
@@ -238,8 +249,9 @@ Forward one step at a time; only allowed moves pass, everything else is refused.
   approves (not on the AI's draft, which they review first); JobDescription refuses such a line (the job page is
   public; on approve too); an AI draft leaves the criterion out,
   with an assumption saying so, and the interview skills drawn from it go too (a draft left with fewer than 3 skills,
-  or whose only must-have was such a criterion, fails its checks and is retried, as any draft the rules refuse). Correction text is not
-  checked ("No age limit" is a fine request): what the AI drafts from it is. A trait counts only as a requirement on
+  or whose only must-have was such a criterion, fails its checks and is retried, as any draft the rules refuse). A correction or change
+  request is refused the same way ("No age limit" passes: a trait after "no" or "without" is not one); the AI's own
+  assumption lines, and lines an earlier redraft already accepted, are not checked. A trait counts only as a requirement on
   the candidate ("women only", "women-only", "gender: male"), never as a market ("selling to young people", "pregnancy clinics") or
   an equal-chances line ("regardless of gender, religion or caste", "women candidates are encouraged", "male and
   female candidates"; but a clause with "only" is a requirement: "only women can apply"); each clause is read on its own, and a match right after a market word ("selling to", "patients")
@@ -341,8 +353,11 @@ Candidate communication (added; built in this order, one step at a time):
    change"), and "about X hours saved (estimate)" (6 min per resume read, 30 per AI interview scored, config).
    A funnel chart (20 Dec, from the user) sits above the table: a centred bar per stage, as wide as how many people
    got at least as far as it (counted up to the furthest stage each person reached: Funnel.Forecast.reached), with the step's rate
-   (measured or assumed) and, while short, "+N more needed here" from the same forecast; Hired is a green bar
-   "of <target> to hire". Plain HTML and CSS, no chart library or script.
+   (measured or assumed) and "N reached · M here now"; Hired is a green bar "of <target> to hire". Headed "How many
+   reached each stage". While short, one line under the heading gives the alternatives from the same forecast
+   (neededAt): "To reach 20 hires you'd need about 52 more applicants, or about 43 more screened candidates", and
+   whether the rates behind it are measured or assumed (DashboardController.gapAlternatives; dry-run review, 20 Dec).
+   Plain HTML and CSS, no chart library or script.
    A plain "Dashboard" link sits next to Goals until the declutter adds the sidebar.
 7. ✓ Pipeline agent: hands the recruiter ready-to-approve actions, never just alerts
    ("acts, not just alerts", from PeopleStrong's recruitment page). Each action shows what it will do and why,
@@ -434,6 +449,10 @@ Candidate communication (added; built in this order, one step at a time):
      200 each, no instruction-like text). A slip in it never fails the draft: lists are cut to 8 lines, and a JD that
      still fails the checks is dropped with an assumption saying so. The manager edits it in the draft form; it is
      checked with the rest of the form and approved with it.
+   - A correction or change request about who a person is ("male, under 28") is refused with the same message as a
+     criterion (ProtectedTrait), before anything is sent; the AI's own assumption lines, sent back unchanged by the
+     box, are not checked (they may explain such a refusal), nor are lines an earlier redraft already accepted
+     ("Tell the AI what to change" resends them).
    - "Tell the AI what to change" (one line in the draft form, e.g. "make it more senior"): saves the form, then
      redrafts with the request as the last correction, after the manager's earlier ones (the AI's unconfirmed
      assumptions are not sent as corrections). Every redraft sends the current draft as saved (criteria, round plan,
@@ -451,7 +470,8 @@ Candidate communication (added; built in this order, one step at a time):
      hire, required), notes and the transcript (both optional). That is the round's feedback (round_feedback,
      source INTERVIEWER): the candidate page shows it and "feedback in". The recruiter's own box stays as a fallback;
      a recruiter note never hides the interviewer's verdict (the page shows the newest of each). An inactive
-     interviewer's link opens nothing.
+     interviewer's link opens nothing. Once a verdict is sent, the form folds behind one "Change verdict" button; it
+     is open on arrival only before the first verdict, or after an error.
    - With a transcript, the AI summarizes it in the background (prompt summarize-round v1; the transcript as data;
      cached). Code checks each quote against the transcript (shown as unverified if not found) and refuses a
      summary that gives a verdict or a recommendation (retry once, then FAILED: the verdict and notes stand).
@@ -578,7 +598,7 @@ Candidate communication (added; built in this order, one step at a time):
      a new profile approved) is not shown. The draft runs in
      the background (rule 5; prompt draft-rejection-feedback v1; cached, rule 8); the form's script (reject-feedback.js)
      polls it and fills the box in place, so nothing typed is lost; text the recruiter wrote is replaced only when they
-     press "Replace my text with it". "Draft again" sends the last draft as the version to differ from (so a cached
+     press "Replace my text with it". "Redraft with AI" (a small link at the top right of the feedback box) sends the last draft as the version to differ from (so a cached
      answer is never the same one again). Each press is a run (a uuid): only that call may save, so a late answer
      from an earlier press or stage never lands. A restart marks a draft still writing FAILED
      (FailInterruptedFeedbackDrafts); a slow one is never cut off. A failed request shows "could not draft" and the
@@ -655,7 +675,8 @@ Candidate communication (added; built in this order, one step at a time):
    a "Next:" line on each recruiter page; audit data in Details. The goal page shows a read-only stage board
    (a column per stage up to the highest round anyone is in, cards in ranked order with the AI interview verdict;
    moves only on the candidate page), with a List toggle for the ranked table. The candidate page has a timeline,
-   one action box (the forward move is the primary button, Reject sits behind "Reject…") and the interview verdict
+   one action box (the forward move is the primary button; a red-outline Reject button opens its own panel, with a
+   filled red Reject inside) and the interview verdict
    before the resume maths. No new features. Left out on purpose: the "needs my action" filter (the "Next:" lines
    cover it), starting an interview cancelling its unsent invite (a rule change, its own PR), and the
    candidate-facing pages (already lean).
@@ -697,6 +718,17 @@ LLM provider fallback: done (AI provider fallback, below the AI usage section).
 ## Out of scope (mention as future work)
 
 Voice interviews, auto-posting to job sites, RAG, real job-portal integration.
+The 20 Dec review (docs/review-2026-12-20: recruiter, QA, AI security, performance) lists what to fix now, after the
+demo and before production; the README "Later" list matches this section.
+Deploying publicly: one app and one Postgres on Render or Railway, keys in environment variables.
+After the offer: track offers accepted and joiners ("hire 20" means 20 joiners), and use the real accept and join rates
+in the forecast; an offer-negotiation helper suggesting a range from urgency, budget, the candidate's leverage and
+interview performance (the recruiter decides; the range never depends on who the candidate is, ProtectedTrait).
+"Ask the manager": the recruiter asks the hiring manager's opinion on a borderline candidate, the manager is emailed,
+and their chat answers "Anything pending on me?"; advice only (rule 3). Tell the manager when a recruiter rejects a
+finalist they shortlisted, and cancel the manager-decision email if the candidate moves before it goes.
+Planned as the next PR (dry-run review): the hiring-manager chat deciding only on finalists, and a preview of who
+changes before relaxing a must-have.
 Learning from past outcomes to suggest advance or reject (company, department, team, hiring manager, red flags,
 interview feedback; README "Later"). Not built on purpose: it can copy past bias (a legal risk in hiring), it sees
 outcomes only for people who were hired, and a new company has no history. The safe version: the AI suggests with

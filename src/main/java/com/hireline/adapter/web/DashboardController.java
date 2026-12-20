@@ -26,6 +26,7 @@ import com.hireline.app.pipeline.HoursSaved;
 import com.hireline.app.pipeline.PipelineForecast;
 import com.hireline.app.pipeline.PipelineForecast.GoalForecast;
 import com.hireline.core.candidate.Stage;
+import com.hireline.core.pipeline.Funnel;
 import com.hireline.core.goal.HiringGoal;
 import com.hireline.core.agent.AgentAction;
 import com.hireline.core.port.AgentRepository;
@@ -79,6 +80,7 @@ public class DashboardController {
         Optional<GoalForecast> forecast = goalId == null ? Optional.empty() : pipeline.forecast(goalId);
         List<Suggestion> suggestions = goalId == null ? List.of() : barRelaxation.suggest(goalId);
         model.addAttribute("f", forecast.orElse(null));
+        model.addAttribute("gapAlternatives", forecast.map(f -> gapAlternatives(f.forecast())).orElse(null));
         model.addAttribute("suggestions", suggestions);
         model.addAttribute("hours", goalId == null ? null : hoursSaved.estimate(goalId));
         List<AgentAction> actions = goalId == null ? List.of() : agent.recentActions(goalId, 10);
@@ -95,6 +97,33 @@ public class DashboardController {
             model.addAttribute("daysLeft", ChronoUnit.DAYS.between(LocalDate.now(), deadline));
         });
         return "dashboard/view";
+    }
+
+    /**
+     * The funnel's one line while short: how many more people at the top of the funnel would close the gap, as
+     * alternatives (Funnel.Forecast.neededAt), and whether the rates behind it are measured or assumed. Null when
+     * on track, or when no rate leads from those stages to a hire.
+     */
+    static String gapAlternatives(Funnel.Forecast fc) {
+        if (!fc.isShort()) {
+            return null;
+        }
+        List<String> options = new java.util.ArrayList<>();
+        Integer applied = fc.neededAt().get(Stage.APPLIED);
+        Integer screened = fc.neededAt().get(Stage.SCREENED);
+        if (applied != null && applied > 0) {
+            options.add("about " + applied + " more " + (applied == 1 ? "applicant" : "applicants"));
+        }
+        if (screened != null && screened > 0) {
+            options.add("about " + screened + " more screened " + (screened == 1 ? "candidate" : "candidates"));
+        }
+        if (options.isEmpty()) {
+            return null;
+        }
+        long assumed = fc.steps().stream().filter(step -> !step.measured()).count();
+        String rates = assumed == 0 ? "measured rates"
+                : assumed == fc.steps().size() ? "assumed rates" : "assumed rates for " + assumed + " of " + fc.steps().size() + " steps";
+        return "To reach " + fc.target() + " hires you'd need " + String.join(", or ", options) + " (from " + rates + ").";
     }
 
     /** Phase 7: the agent looks at the goal in the background and proposes actions. */

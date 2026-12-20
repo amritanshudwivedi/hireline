@@ -81,6 +81,65 @@ class RedraftFlowTest {
     }
 
     @Test
+    void aNoteAboutWhoAPersonIsIsRefusedButTheAisOwnExplanationIsNot() {
+        long id = drafted("Hire 3 sellers, trait notes");
+
+        assertThatThrownBy(() -> redraft.redraft(id, List.of("Hindi is a must", "male, under 28")))
+                .isInstanceOf(InvalidInputException.class)
+                .hasMessageContaining("'male, under 28' is about who a person is (\"male\")");
+        assertThatThrownBy(() -> redraft.change(id, "Female candidates only"))
+                .isInstanceOf(InvalidInputException.class).hasMessageContaining("is about who a person is");
+        assertThatThrownBy(() -> RedraftRoleProfile.checkInstruction("Max 28 years old"))
+                .isInstanceOf(InvalidInputException.class).hasMessageContaining("Take it out and redraft");
+        assertThat(goals.find(id).orElseThrow().aiDraftStatus()).isEqualTo(AiDraftStatus.DONE); // nothing started
+
+        // The AI's own line, sent back unchanged by the box, explains a refusal in the same words: it passes.
+        String aiLine = "A correction asking for a male candidate under 28 was not turned into a criterion.";
+        jdbc.sql("UPDATE hiring_goal SET ai_draft_assumptions = CAST(:a AS jsonb) WHERE id = :id")
+                .param("a", "[\"" + aiLine + "\"]").param("id", id).update();
+        redraft.redraft(id, List.of(aiLine, "No age limit"));
+        awaitDone(id);
+        assertThat(goals.find(id).orElseThrow().recruiterAssumptions()).containsExactly(aiLine, "No age limit");
+
+        // Once kept, the line is resent by "Tell the AI what to change" even after the AI stops repeating it: it passes.
+        jdbc.sql("UPDATE hiring_goal SET ai_draft_assumptions = '[]'::jsonb WHERE id = :id").param("id", id).update();
+        redraft.change(id, "make it more senior");
+        awaitDone(id);
+        assertThat(goals.find(id).orElseThrow().recruiterAssumptions()).containsExactly(aiLine, "No age limit", "make it more senior");
+    }
+
+    /** "Discard draft" drops a draft over the live version; a goal's first version cannot be discarded. */
+    @Test
+    void aDraftOverTheLiveVersionCanBeDiscarded() {
+        long id = drafted("Hire 3 sellers, discard a draft");
+        assertThatThrownBy(() -> review.discardDraft(id))
+                .isInstanceOf(InvalidInputException.class).hasMessageContaining("first version");
+
+        review.approve(id, "Alex Recruiter");
+        RoleProfile v1 = profiles.findLatestApproved(id).orElseThrow();
+        review.startNewVersion(id);
+        assertThat(http.getForObject("/goals/" + id, String.class)).contains("data-testid=\"live-version\"")
+                .contains("data-testid=\"discard-draft\"").contains("is optional");
+
+        http.postForObject("/goals/" + id + "/profile/discard", null, String.class);
+
+        assertThat(profiles.findLatest(id)).contains(v1); // v1 is the latest again, still approved
+        assertThatThrownBy(() -> review.discardDraft(id))
+                .isInstanceOf(InvalidInputException.class).hasMessageContaining("approved");
+        assertThat(http.getForObject("/goals/" + id, String.class)).doesNotContain("data-testid=\"live-version\"")
+                .contains("data-testid=\"start-new-version\"");
+
+        // Not while the AI drafts; and a failed redraft of the dropped draft no longer shows once it is gone.
+        review.startNewVersion(id);
+        jdbc.sql("UPDATE hiring_goal SET ai_draft_status = 'DRAFTING' WHERE id = :id").param("id", id).update();
+        assertThatThrownBy(() -> review.discardDraft(id)).isInstanceOf(InvalidInputException.class);
+        jdbc.sql("UPDATE hiring_goal SET ai_draft_status = 'FAILED', ai_draft_error = 'test' WHERE id = :id").param("id", id).update();
+        review.discardDraft(id);
+        assertThat(goals.find(id).orElseThrow().aiDraftStatus()).isEqualTo(AiDraftStatus.DONE);
+        assertThat(profiles.findLatest(id)).contains(v1);
+    }
+
+    @Test
     void draftCannotBeSavedOrApprovedWhileTheAiRedraftsIt() {
         long id = drafted("Hire 4 sellers, busy");
         goals.startRedraft(id, List.of("Account Executives")); // DRAFTING, as during a redraft

@@ -331,12 +331,20 @@ class StageEmailsTest {
         long goalId = goal();
         long uploaded = candidates.create(goalId, "Uploaded CV", "uploaded@example.com", "f", "text").id();
         long applied = candidates.create(goalId, "Applicant", "applied@example.com", "f", "text", CandidateSource.APPLIED).id();
+        // The Reject form says so before the reject, and only for the one who gets nothing.
+        assertThat(http.getForObject("/candidates/" + uploaded, String.class))
+                .contains("No email goes to Uploaded CV: their CV was uploaded by the recruiter and they never heard from us.");
+        assertThat(http.getForObject("/candidates/" + applied, String.class)).doesNotContain("No email goes to");
         for (long id : List.of(uploaded, applied)) {
             moveStage.move(id, Stage.APPLIED, Stage.SCREENED, null, null);
             moveStage.move(id, Stage.SCREENED, Stage.REJECTED, "No B2B experience", null);
         }
 
         assertThat(outbox.findByCandidate(uploaded)).isEmpty(); // never applied, never heard from us
+        // ...and the Emails record says why there is none.
+        assertThat(http.getForObject("/candidates/" + uploaded, String.class)).contains("data-testid=\"no-rejection-email-record\"")
+                .contains("No rejection email went to Uploaded CV");
+        assertThat(http.getForObject("/candidates/" + applied, String.class)).doesNotContain("no-rejection-email-record");
         assertThat(only(applied, EmailKind.REJECTION).status()).isEqualTo(EmailStatus.QUEUED);
     }
 
@@ -357,13 +365,14 @@ class StageEmailsTest {
     }
 
     @Test
-    void demoProfileSendsStageEmailsAfterThirtySecondsAndNeverToRealCandidates() {
+    void demoProfileSendsStageEmailsAfterFiveSecondsAndNeverToRealCandidates() {
         YamlPropertiesFactoryBean yaml = new YamlPropertiesFactoryBean();
         yaml.setResources(new ClassPathResource("application-demo.yml"));
         Properties demo = yaml.getObject();
 
-        assertThat(demo.getProperty("hireline.mail.next-round-delay")).isEqualTo("30s");
-        assertThat(demo.getProperty("hireline.mail.rejection-delay")).isEqualTo("30s");
+        assertThat(demo.getProperty("hireline.mail.next-round-delay")).isEqualTo("5s");
+        assertThat(demo.getProperty("hireline.mail.rejection-delay")).isEqualTo("5s");
+        assertThat(demo.getProperty("hireline.mail.send-every")).isEqualTo("${MAIL_SEND_EVERY:5s}");
         assertThat(demo.getProperty("hireline.mail.allow-real-recipients")).isEqualTo("false");
     }
 

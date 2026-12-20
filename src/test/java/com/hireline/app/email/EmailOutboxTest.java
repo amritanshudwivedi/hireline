@@ -74,6 +74,28 @@ class EmailOutboxTest {
         assertThat(outbox.cancel(email.id())).isFalse(); // only a queued email can be cancelled
     }
 
+    /** "Send now" makes a waiting rejection due at once; it is not offered for other kinds (a thank-you, a reminder). */
+    @Test
+    void sendNowMakesAWaitingStageEmailDue() {
+        long candidate = candidate("sendnow@example.com");
+        EmailMessage rejection = queueEmail.queue(candidate, "sendnow@example.com", EmailKind.REJECTION,
+                com.hireline.core.candidate.Stage.REJECTED,
+                Map.of("name", "Asha", "role", "AE", "feedback", "", "deleteLink", "http://localhost/privacy/x"),
+                Duration.ofHours(24)).orElseThrow();
+        EmailMessage thanks = queue(candidate, "sendnow@example.com", Duration.ofHours(24));
+        assertThat(SendEmailNow.offered(rejection)).isTrue();
+        assertThat(SendEmailNow.offered(thanks)).isFalse();
+        assertThat(http.getForObject("/candidates/" + candidate, String.class)).contains("data-testid=\"send-now\"");
+
+        http.postForObject("/candidates/" + candidate + "/emails/" + thanks.id() + "/send-now", null, String.class);
+        http.postForObject("/candidates/" + candidate + "/emails/" + rejection.id() + "/send-now", null, String.class);
+        sendDueEmails.sendDue();
+
+        assertThat(status(rejection)).isEqualTo(EmailStatus.SENT);
+        assertThat(status(thanks)).isEqualTo(EmailStatus.QUEUED); // not offered, so the route leaves it waiting
+        assertThat(outbox.sendNow(rejection.id())).isFalse(); // sent: nothing to hurry
+    }
+
     @Test
     void failedSendIsRetriedThenGivenUp() {
         long candidate = candidate("flaky@example.com");

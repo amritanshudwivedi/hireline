@@ -66,13 +66,18 @@
         </div>
     </div>
 
-    <form th:if="${item.inRound()}" method="post" th:action="@{/interviewer/{t}/feedback(t=${token})}">
+    <!-- Once a verdict is sent, one "Change verdict" button opens the form. It is open on arrival only when no verdict
+         has been sent yet, or after an error. -->
+    <details th:if="${item.inRound()}" class="change-verdict" data-testid="verdict-form"
+             th:attr="open=${item.sent() == null or problemsFor == c.id()} ? 'open' : null">
+    <summary data-testid="change-verdict">Change verdict</summary>
+    <form method="post" th:action="@{/interviewer/{t}/feedback(t=${token})}">
         <input type="hidden" name="candidateId" th:value="${c.id()}">
         <input type="hidden" name="round" th:value="${item.stage().name()}">
         <ul class="problems" th:if="${problemsFor == c.id()}">
             <li th:each="p : ${problems}" th:text="${p}">problem</li>
         </ul>
-        <p><b th:text="${item.sent() == null} ? 'Your verdict' : 'Send a newer verdict'">Your verdict</b><br>
+        <p><b th:text="${item.sent() == null} ? 'Your verdict' : 'Your new verdict'">Your verdict</b><br>
             <label th:each="v : ${verdicts}"><input type="radio" name="verdict" th:value="${v.name()}" required
                    th:attr="data-testid=|verdict-${v.name()}|"> <span th:text="${v.label()}">Strong hire</span></label></p>
         <label>Notes (optional)
@@ -81,6 +86,7 @@
             <textarea name="transcript" rows="6" maxlength="20000" data-testid="interviewer-transcript"></textarea></label>
         <button class="primary" data-testid="send-verdict">Send to the recruiter</button>
     </form>
+    </details>
     </th:block>
 </section>
 </th:block>

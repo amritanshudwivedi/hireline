@@ -96,6 +96,16 @@ class JdbcEmailOutbox implements EmailOutbox {
     }
 
     @Override
+    public boolean sendNow(long id) {
+        return jdbc.sql("""
+                UPDATE email_message SET send_after = now()
+                WHERE id = :id AND status = 'QUEUED' AND attempts = 0 AND send_after > now()
+                """)
+                .param("id", id)
+                .update() == 1;
+    }
+
+    @Override
     public int cancelQueued(long candidateId, Collection<EmailKind> kinds) {
         if (kinds.isEmpty()) {
             return 0;

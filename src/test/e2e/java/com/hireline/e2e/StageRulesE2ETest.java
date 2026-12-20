@@ -56,7 +56,7 @@ class StageRulesE2ETest extends E2eSupport {
 
         step("reject without a reason does not submit", () -> {
             openCandidate(id);
-            moveBox("REJECTED").getByTestId("open-reject").click(); // Reject sits behind a link with its own reason box
+            moveBox("REJECTED").getByTestId("open-reject").click(); // the Reject button opens its own panel with a reason box
             moveBox("REJECTED").getByTestId("reject").click();
             assertThat(currentStage()).hasAttribute("data-stage", "ROUND_1");
         });

@@ -29,8 +29,10 @@ import com.hireline.core.manager.ManagerDecision;
 import com.hireline.app.candidate.MoveStage;
 import com.hireline.app.candidate.RetryScreening;
 import com.hireline.app.candidate.SaveRoundFeedback;
+import com.hireline.app.candidate.StageEmails;
 import com.hireline.app.candidate.UploadResumes;
 import com.hireline.app.email.CancelEmail;
+import com.hireline.app.email.SendEmailNow;
 import com.hireline.app.email.RetryEmail;
 import com.hireline.app.interview.InviteToInterview;
 import com.hireline.app.interview.RetryInterviewScoring;
@@ -81,6 +83,7 @@ class CandidateController {
     private final RoundFeedbackRepository roundFeedback;
     private final InterviewerRepository interviewers;
     private final CancelEmail cancelEmail;
+    private final SendEmailNow sendEmailNow;
     private final SuggestInterviewer suggest;
     private final InterviewerLinks interviewerLinks;
     private final AskAboutTheJob qa;
@@ -97,7 +100,8 @@ class CandidateController {
                         Labels labels, SaveRoundFeedback saveFeedback, RoundFeedbackRepository roundFeedback,
                         InterviewerRepository interviewers, CancelEmail cancelEmail, SuggestInterviewer suggest,
                         InterviewerLinks interviewerLinks, AskAboutTheJob qa, QaLinks qaLinks,
-                        DraftRejectionFeedback draftFeedback, ManagerLinks managerLinks) {
+                        DraftRejectionFeedback draftFeedback, ManagerLinks managerLinks, SendEmailNow sendEmailNow) {
+        this.sendEmailNow = sendEmailNow;
         this.managerLinks = managerLinks;
         this.draftFeedback = draftFeedback;
         this.qa = qa;
@@ -219,6 +223,13 @@ class CandidateController {
         return "redirect:/candidates/" + id + "#emails";
     }
 
+    /** "Send now": a stage email waiting out its delay goes on the sender's next run (SendEmailNow). */
+    @PostMapping("/candidates/{id}/emails/{emailId}/send-now")
+    String sendEmailNow(@PathVariable long id, @PathVariable long emailId) {
+        sendEmailNow.sendNow(id, emailId);
+        return "redirect:/candidates/" + id + "#emails";
+    }
+
     @PostMapping("/candidates/{id}/emails/{emailId}/retry")
     String retryEmail(@PathVariable long id, @PathVariable long emailId, RedirectAttributes redirect) {
         try {
@@ -300,6 +311,7 @@ class CandidateController {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No candidate " + id));
         model.addAttribute("candidate", candidate);
         model.addAttribute("feedbackOffered", DraftRejectionFeedback.offered(candidate));
+        model.addAttribute("noRejectionEmail", StageEmails.whyNoRejectionEmail(candidate).orElse(null));
         model.addAttribute("feedbackDraft", draftFeedback.current(id).orElse(null));
         model.addAttribute("goal", goals.find(candidate.goalId()).orElseThrow());
         model.addAttribute("facts", facts.findByCandidate(id));

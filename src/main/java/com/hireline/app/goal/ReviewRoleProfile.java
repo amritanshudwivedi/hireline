@@ -133,6 +133,28 @@ public class ReviewRoleProfile {
 
 
     /**
+     * Drops the open draft over an approved version; the approved one stays live. Not for a goal's first version
+     * (there is nothing to go back to) and not while the AI redrafts: the goal row is locked first, so a redraft
+     * cannot start in between. A failed redraft of the dropped draft no longer applies, so the goal's status goes
+     * back to DONE. Known limit: the role, target hires and deadline live on the goal and keep any edit saved in
+     * the draft.
+     */
+    public void discardDraft(long goalId) {
+        RoleProfile draft = currentDraft(goalId);
+        if (profiles.findLatestApproved(goalId).isEmpty()) {
+            throw new InvalidInputException("This is the first version, so there is no approved version to go back to.");
+        }
+        tx.executeWithoutResult(status -> {
+            if (!goals.settleDraftStatus(goalId)) {
+                throw new InvalidInputException("The AI is drafting this profile. Wait for it, then discard.");
+            }
+            if (!profiles.deleteDraft(draft.id())) {
+                throw new InvalidInputException("The draft changed while you were discarding it. Reload the page.");
+            }
+        });
+    }
+
+    /**
      * "Lower the bar" from the dashboard: a draft (new, or the existing one) with {@code criterion} as a
      * nice-to-have, and the interview skills from it too. Same guards as an edit: not while the AI redrafts,
      * and the result must pass the profile rules. Never approves; the recruiter does that on the goal page.

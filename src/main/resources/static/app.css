@@ -117,7 +117,8 @@ pre.resume, pre.transcript { white-space: pre-wrap; background: #f7f8fa; border-
     display: flex; align-items: center; justify-content: center; font-weight: 600; font-size: .9rem; }
 .funnel-bar.hired { background: var(--green); }
 .funnel-note { font-size: .8rem; color: var(--ink-3); line-height: 1.3; }
-.funnel-note .needed { display: block; color: var(--amber); }
+.funnel-note .funnel-counts { display: block; color: var(--ink-2); }
+.funnel-gap { color: var(--amber); font-weight: 500; }
 
 /* ── Recruiter pages: dark sidebar, light canvas, white cards. ── */
 body.app { max-width: none; margin: 0; padding: 0; display: grid; grid-template-columns: 13.5rem 1fr; min-height: 100vh;
@@ -156,7 +157,6 @@ body.app > main > table th:first-child, body.app > main > table td:first-child {
 .action-box { border-color: #d3dbee; box-shadow: 0 1px 2px rgba(20, 30, 60, .04); }
 .action-box > h2:first-child { margin-top: 0; }
 .action-box details > summary { cursor: pointer; }
-.action-box details.reject > summary { color: var(--red); margin-top: .4rem; }
 .stage-move { border-top: 1px solid var(--line-2); padding: .6rem 0; }
 .stage-move:first-of-type { border-top: none; }
 .stage-move textarea { display: block; width: 100%; max-width: 40rem; }
@@ -209,3 +209,35 @@ input.copy-link { width: 30em; max-width: 100%; }
 table.schedule tr.selected td { background: var(--blue-soft); }
 table.schedule td a { text-decoration: none; }
 .interviewer-round { border-top: 1px solid var(--line); margin-top: 1rem; padding-top: .6rem; }
+
+/* Goal page: the heading with its Edit button; a draft over the live version; the draft form's end. */
+.heading-row { display: flex; align-items: center; gap: .9rem; flex-wrap: wrap; }
+.heading-row h2 { margin-right: auto; }
+.live-version { display: flex; align-items: center; gap: .9rem; flex-wrap: wrap; background: var(--blue-soft);
+    border-left: 4px solid var(--blue); border-radius: 6px; padding: .3rem 1rem; margin: .5rem 0 1rem; }
+.live-version p { margin: .3rem auto .3rem 0; }
+/* The AI's line shows above the Save buttons but comes after them in the form, so Enter never asks the AI. */
+.form-end { display: flex; flex-direction: column; gap: .6rem; margin-top: 1rem; }
+.form-end .ai-change { order: -1; display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; padding: .5rem 1rem; margin: 0; }
+.form-end .ai-change label { margin: 0; }
+.action-bar { display: flex; align-items: center; justify-content: space-between; gap: .9rem; flex-wrap: wrap;
+    border-top: 1px solid var(--line); padding-top: .8rem; }
+.action-bar .approve { display: flex; align-items: center; gap: .6rem; }
+.action-bar .approve label { margin: 0; }
+
+/* Reject: a red-outline button opens its own bordered panel; the final Reject is filled red. The summary is the
+   button (a real button inside a summary would swallow the click). */
+.danger-outline, .reject-panel > summary { display: inline-block; padding: .4rem .9rem; border-radius: 6px; cursor: pointer;
+    background: #fff; border: 1px solid var(--red); color: var(--red); }
+.reject-panel > summary { list-style: none; margin: .4rem 0; }
+.reject-panel > summary::-webkit-details-marker { display: none; }
+button.danger { background: var(--red); border: 1px solid var(--red); color: #fff; }
+.reject-panel[open] { border: 1px solid #f1c3bd; border-radius: 8px; padding: .2rem 1rem .8rem; margin: .6rem 0; }
+.feedback-head { display: flex; align-items: baseline; justify-content: space-between; gap: .6rem; }
+button.link { background: none; border: none; padding: 0; color: var(--blue); font-size: .85rem; text-decoration: underline; }
+/* Interviewer page: "Change verdict" opens the form, styled like the Reject button's summary. */
+details.change-verdict > summary { display: inline-block; list-style: none; margin: .4rem 0; padding: .4rem .9rem;
+    border: 1px solid #cfd5e0; border-radius: 6px; background: #fff; cursor: pointer; }
+details.change-verdict > summary::-webkit-details-marker { display: none; }
+details.change-verdict[open] > summary { display: none; }
+.no-email { color: var(--ink-2); font-size: .9rem; }

@@ -139,6 +139,17 @@ class JdbcRoleProfileRepository implements RoleProfileRepository {
     }
 
     @Override
+    public boolean deleteDraft(long profileId) {
+        return jdbc.sql("""
+                DELETE FROM role_profile d
+                WHERE d.id = :id AND d.approved_at IS NULL
+                  AND EXISTS (SELECT 1 FROM role_profile a WHERE a.goal_id = d.goal_id AND a.approved_at IS NOT NULL)
+                """)
+                .param("id", profileId)
+                .update() == 1;
+    }
+
+    @Override
     public boolean approve(long profileId, String approvedBy, List<Criterion> asChecked) {
         return jdbc.sql("""
                 UPDATE role_profile SET approved_by = :approvedBy, approved_at = now()

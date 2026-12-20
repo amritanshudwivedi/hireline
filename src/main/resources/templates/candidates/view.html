@@ -111,16 +111,19 @@
         <span class="muted">Sends a new private link by email.</span>
     </form>
 
-    <details th:each="m : ${stages.moves()}" th:if="${m.to().name() == 'REJECTED'}" class="stage-move reject"
+    <!-- Reject: a red-outline button that opens the form in its own panel; the final Reject is filled red. -->
+    <details th:each="m : ${stages.moves()}" th:if="${m.to().name() == 'REJECTED'}" class="stage-move reject-panel"
              th:attr="data-testid=${'move-' + m.to()}"
              th:open="${rejectOpen == true}">
-        <summary data-testid="open-reject">Reject…</summary>
+        <summary data-testid="open-reject">Reject</summary>
         <form method="post" th:action="@{/candidates/{id}/stage(id=${candidate.id()})}">
             <input type="hidden" name="from" th:value="${candidate.stage()}">
             <input type="hidden" name="to" value="REJECTED">
             <p th:if="${m.override()}" class="warning" data-testid="override-warning">
                 This goes against the AI interview's recommendation (<span th:text="${stages.recommendation()}">ADVANCE</span>).
                 It is saved as an override, with your reason.</p>
+            <p th:if="${noRejectionEmail != null}" class="no-email" data-testid="no-rejection-email"
+               th:text="|No email goes to ${candidate.name()}: ${noRejectionEmail}.|">No email goes to Asha Verma: …</p>
             <label>Reason for rejecting (required; not sent to the candidate)
                 <textarea name="reason" rows="2" th:required="${m.needsReason()}"
                           th:text="${rejectReason}"></textarea>
@@ -131,25 +134,29 @@
                  th:with="d=${feedbackDraft}" th:attr="data-url=@{/candidates/{id}/rejection-feedback(id=${candidate.id()})},
                           data-status=${d == null ? 'NONE' : d.status().name()},
                           data-draft=${d != null and d.status().name() == 'DONE' ? d.draft() : ''}">
-                <label>Feedback for the candidate (optional; goes in the rejection email)
-                    <textarea name="feedback" rows="4" maxlength="1200" data-testid="feedback-for-candidate"
-                              placeholder="A few kind, specific points they can use next time. Leave empty to send the email without feedback."
-                              th:text="${rejectFeedback != null} ? ${rejectFeedback}
-                                       : (${d != null and d.status().name() == 'DONE'} ? ${d.draft()} : '')"></textarea>
-                </label>
-                <p class="muted" data-testid="feedback-drafting" hidden>The AI is drafting feedback…</p>
+                <!-- "Redraft with AI" sits at the top right, by the AI-drafted label. It never overwrites text the
+                     recruiter changed: the script offers "Replace my text with it" instead. -->
+                <div class="feedback-head">
+                    <span>Feedback for the candidate (optional; goes in the rejection email)</span>
+                    <button type="button" class="link" data-testid="draft-feedback"
+                            th:text="${d == null} ? 'Draft with AI' : 'Redraft with AI'">Draft with AI</button>
+                </div>
                 <p class="muted" data-testid="feedback-drafted"
                    th:hidden="${d == null or d.status().name() != 'DONE' or rejectFeedback != null}"><span class="badge">AI-drafted</span>
                     from the resume check and the AI interview, never from your reasons or interviewer notes. Read and edit
                     it: what you send is yours.</p>
+                <textarea name="feedback" rows="4" maxlength="1200" data-testid="feedback-for-candidate"
+                          aria-label="Feedback for the candidate"
+                          placeholder="A few kind, specific points they can use next time. Leave empty to send the email without feedback."
+                          th:text="${rejectFeedback != null} ? ${rejectFeedback}
+                                   : (${d != null and d.status().name() == 'DONE'} ? ${d.draft()} : '')"></textarea>
+                <p class="muted" data-testid="feedback-drafting" hidden>The AI is drafting feedback…</p>
                 <p class="muted" data-testid="feedback-ready" hidden>The AI's draft is ready.
                     <button type="button" class="secondary small" data-testid="use-draft">Replace my text with it</button></p>
                 <p class="problems" data-testid="feedback-failed" th:hidden="${d == null or d.status().name() != 'FAILED'}">
                     The AI could not draft feedback. Write your own, or leave it empty.</p>
-                <button type="button" class="secondary small" data-testid="draft-feedback"
-                        th:text="${d == null} ? 'Draft with AI' : 'Draft again'">Draft with AI</button>
             </div>
-            <button class="secondary" data-testid="reject">Reject</button>
+            <button class="danger" data-testid="reject">Reject</button>
         </form>
     </details>
 </div>
@@ -460,13 +467,17 @@
     </table>
 </details>
 
-<details id="emails" class="audit" th:unless="${emails.isEmpty()}" th:attr="open=${emailMessage != null} ? 'open' : null"
+<!-- Shown also with no emails at all, when a reject sent none: the record says why (StageEmails.whyNoRejectionEmail). -->
+<details id="emails" class="audit" th:unless="${emails.isEmpty() and !(noRejectionEmail != null and candidate.stage().name() == 'REJECTED')}"
+         th:attr="open=${emailMessage != null} ? 'open' : null"
          th:with="waiting=${emails.?[status().name() == 'QUEUED'].size()}, failed=${emails.?[status().name() == 'FAILED'].size()}">
     <summary>Emails <span class="muted" th:text="|${emails.size()} in all|">3</span>
         <span th:if="${waiting > 0}" class="badge pending" th:text="|${waiting} waiting to send|">1 waiting</span>
         <span th:if="${failed > 0}" class="badge failed" th:text="|${failed} failed|">1 failed</span></summary>
     <p class="problems" th:if="${emailMessage}" th:text="${emailMessage}" data-testid="email-message">message</p>
-    <table>
+    <p th:if="${noRejectionEmail != null and candidate.stage().name() == 'REJECTED'}" class="no-email" data-testid="no-rejection-email-record"
+       th:text="|No rejection email went to ${candidate.name()}: ${noRejectionEmail}.|">No rejection email went to Asha Verma: …</p>
+    <table th:unless="${emails.isEmpty()}">
         <tr><th>Email</th><th>To</th><th>Status</th><th>When</th></tr>
         <tr th:each="e : ${emails}" data-testid="email-row" th:attr="data-kind=${e.kind()},data-status=${e.status()}">
             <td>
@@ -490,9 +501,13 @@
                       th:action="@{/candidates/{c}/emails/{e}/retry(c=${candidate.id()},e=${e.id()})}">
                     <button>Send again</button>
                 </form>
-                <form th:if="${e.status().name() == 'QUEUED'}" method="post"
+                <form class="inline" th:if="${e.status().name() == 'QUEUED'}" method="post"
                       th:action="@{/candidates/{c}/emails/{e}/cancel(c=${candidate.id()},e=${e.id()})}">
                     <button class="secondary">Cancel</button>
+                </form>
+                <form class="inline" th:if="${T(com.hireline.app.email.SendEmailNow).offered(e)}" method="post"
+                      th:action="@{/candidates/{c}/emails/{e}/send-now(c=${candidate.id()},e=${e.id()})}">
+                    <button class="secondary" data-testid="send-now">Send now</button>
                 </form>
             </td>
             <td class="muted" th:text="${e.sentAt() != null ? 'sent ' + @labels.time(e.sentAt())
