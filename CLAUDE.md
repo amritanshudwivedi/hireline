@@ -489,10 +489,12 @@ Candidate communication (added; built in this order, one step at a time):
 ✓ AI usage: token and cost monitoring (after step 11, not a numbered phase).
    - Every answer through StructuredLlmCall (the one place AI calls go) is recorded in llm_usage by UsageMeter: paid,
      refused by the checks (paid, then retried), or a cache hit (what it saved, from the tokens kept on llm_cache). A
-     call that fails without an answer has no tokens and is not recorded. Recording never breaks a call (logged).
+     reply the client cannot use (cut off at max_tokens, empty, no choices) was still billed: it is recorded as
+     INVALID with the provider's counts (LlmException.billed). A call with no reply at all (timeout, HTTP error) has
+     no tokens and is not recorded. Recording never breaks a call (logged).
    - Tokens: the provider's "usage" (prompt_tokens, completion_tokens); the fake AI estimates them (4 characters a
      token) and is priced at zero. Cost = tokens × hireline.usage.prices (dollars per million, per model id as the
-     provider reports it), worked out when the call is made so a price change does not rewrite history. A model with
+     provider reports it; a dated id like deepseek-flash-1214 uses deepseek-flash's), worked out when the call is made so a price change does not rewrite history. A model with
      no price is recorded without a cost, and the page says how many calls that is.
    - The candidate a call is about travels on LlmRequest (about(id): screening, the AI interview's turns and scoring,
      the Q&A, transcript summaries); never sent to the AI and not in the cache key. Intake, profile drafts and the

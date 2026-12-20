@@ -47,8 +47,20 @@ public class UsageMeter {
                 e -> new Price(e.getValue().inputPerMillion(), e.getValue().outputPerMillion())));
     }
 
+    /**
+     * The model's price; a provider may report a dated id ("deepseek-flash-1214" for "deepseek-flash"), so the
+     * longest configured id it starts with counts too.
+     */
     public Optional<Price> priceOf(String model) {
-        return Optional.ofNullable(prices.get(model));
+        if (model == null) {
+            return Optional.empty();
+        }
+        Price exact = prices.get(model);
+        if (exact != null) {
+            return Optional.of(exact);
+        }
+        return prices.entrySet().stream().filter(e -> model.startsWith(e.getKey() + "-"))
+                .max(java.util.Comparator.comparingInt(e -> e.getKey().length())).map(Map.Entry::getValue);
     }
 
     public Map<String, Price> prices() {

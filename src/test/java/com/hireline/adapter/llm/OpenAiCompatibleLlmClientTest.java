@@ -54,6 +54,8 @@ class OpenAiCompatibleLlmClientTest {
         assertThat(response.rawJson()).isEqualTo("{\"ok\": true}");
         assertThat(response.model()).isEqualTo("deepseek-flash-1214"); // as reported by the provider
         assertThat(response.promptVersion()).isEqualTo("v2");
+        assertThat(response.inputTokens()).isEqualTo(120); // what the provider billed
+        assertThat(response.outputTokens()).isEqualTo(30);
         server.verify();
     }
 
@@ -86,13 +88,18 @@ class OpenAiCompatibleLlmClientTest {
 
         assertThatThrownBy(() -> client.complete(REQUEST))
                 .isInstanceOf(LlmException.class)
-                .hasMessageContaining("max_tokens");
+                .hasMessageContaining("max_tokens")
+                .satisfies(e -> assertThat(((LlmException) e).billed()).hasValueSatisfying(billed -> {
+                    assertThat(billed.inputTokens()).isEqualTo(120); // billed, though unusable: counted as refused
+                    assertThat(billed.outputTokens()).isEqualTo(30);
+                }));
     }
 
     private static String reply(String escapedContent, String finishReason) {
         return """
                 {"model": "deepseek-flash-1214",
-                 "choices": [{"message": {"role": "assistant", "content": "%s"}, "finish_reason": "%s"}]}
+                 "choices": [{"message": {"role": "assistant", "content": "%s"}, "finish_reason": "%s"}],
+                 "usage": {"prompt_tokens": 120, "completion_tokens": 30, "total_tokens": 150}}
                 """.formatted(escapedContent, finishReason);
     }
 }

@@ -116,6 +116,9 @@ public class StructuredLlmCall {
                 }
                 return result;
             } catch (LlmException | JsonProcessingException | InvalidLlmOutputException e) {
+                if (e instanceof LlmException failed) { // billed but unusable (cut off, empty): still counted
+                    failed.billed().ifPresent(billed -> usage.record(request, billed, LlmUsage.Outcome.INVALID));
+                }
                 log.warn("AI call '{}' attempt {} of {} failed: {}",
                         request.promptName(), attempt, MAX_ATTEMPTS, e.getMessage());
                 failures.add(e.getMessage());

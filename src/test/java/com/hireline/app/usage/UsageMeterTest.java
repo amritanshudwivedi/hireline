@@ -115,6 +115,39 @@ class UsageMeterTest {
         assertThat(recorded).allSatisfy(u -> assertThat(u.cost()).isEqualByComparingTo("0.001090"));
     }
 
+    /** Found in review: a reply cut off at max_tokens is billed in full, then retried; both must count. */
+    @Test
+    void aBilledReplyTheClientCouldNotUseIsCounted() {
+        LlmClient cutOff = new LlmClient() {
+            private int calls;
+
+            @Override
+            public String model() {
+                return "priced-model";
+            }
+
+            @Override
+            public LlmResponse complete(LlmRequest request) {
+                if (calls++ == 0) {
+                    throw new com.hireline.core.port.LlmException("AI answer was cut off at max_tokens=4000",
+                            new LlmResponse("", "priced-model", request.promptVersion(), 2_000, 4_000));
+                }
+                return new LlmResponse("{\"ok\": true}", "priced-model", request.promptVersion(), 2_000, 500);
+            }
+        };
+        new StructuredLlmCall(cutOff, cache, new ObjectMapper(), meter).call(screening, READER);
+
+        assertThat(recorded).extracting(LlmUsage::outcome).containsExactly(LlmUsage.Outcome.INVALID, LlmUsage.Outcome.PAID);
+        assertThat(recorded.get(0).outputTokens()).isEqualTo(4_000);
+    }
+
+    @Test
+    void aDatedModelIdTheProviderReportsUsesItsModelsPrice() {
+        assertThat(meter.priceOf("priced-model-1214")).isPresent();
+        assertThat(meter.priceOf("priced-modelx")).isEmpty();
+        assertThat(meter.priceOf("other")).isEmpty();
+    }
+
     @Test
     void aModelWithNoPriceIsRecordedWithoutACost() {
         UsageMeter noPrices = new UsageMeter(new LlmUsageLog() {
