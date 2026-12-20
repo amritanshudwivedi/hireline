@@ -50,7 +50,7 @@ public interface InterviewRepository {
     /** Takes the candidate's turn: appends the message and marks the buyer busy, only if IN_PROGRESS and not busy. */
     boolean addCandidateMessage(long id, TranscriptTurn message);
 
-    /** Appends the buyer's reply and frees the candidate to answer. */
+    /** Appends the buyer's reply and frees the candidate to answer, only while a reply is awaited (so never twice). */
     void addBuyerReply(long id, TranscriptTurn reply);
 
     /** True if the interview started longer ago than the limit (database clock). */

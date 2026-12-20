@@ -29,33 +29,35 @@ public final class ProtectedTrait {
     private static final String FAITH = "(hindu|muslim|christian|sikh|jain|buddhist|parsi|brahmin|dalit)s?";
 
     private static final List<Pattern> PATTERNS = List.of(
-            // gender
-            Pattern.compile("\\b" + GROUP + " " + WANTED + "\\b"),
-            Pattern.compile("\\bonly " + GROUP + "\\b"),
+            // gender: "women only", "women-only", "male candidates", "only men", "gender: male"
+            Pattern.compile("\\b" + GROUP + "[\\s-]+" + WANTED + "\\b"),
+            Pattern.compile("\\bonly[\\s-]+" + GROUP + "(?![\\w'’])"),
             Pattern.compile("^\\s*(male|female)\\s*$"),
-            Pattern.compile("\\bgender\\s*[:=-]\\s*\\w+"),
+            Pattern.compile("\\bgender\\s*[:=]\\s*" + GROUP + "\\b"),
             // religion and caste
-            Pattern.compile("\\b" + FAITH + " " + WANTED + "\\b"),
-            Pattern.compile("\\bonly " + FAITH + "\\b"),
-            Pattern.compile("\\b(religion|caste)\\s*[:=-]\\s*\\w+"),
-            Pattern.compile("\\b(same|upper|higher) caste\\b"),
+            Pattern.compile("\\b" + FAITH + "[\\s-]+" + WANTED + "\\b"),
+            Pattern.compile("\\bonly[\\s-]+" + FAITH + "(?![\\w'’])"),
+            Pattern.compile("\\b(religion|caste)\\s*[:=]\\s*\\w+"),
+            Pattern.compile("\\b(same|upper|higher)[\\s-]+caste\\b"),
             // marital status and family plans
-            Pattern.compile("\\b(marital status|married|unmarried|not pregnant|no kids|no children|no family plans)\\b"),
+            Pattern.compile("\\b(married|unmarried|single)[\\s-]+" + WANTED + "\\b"),
+            Pattern.compile("^\\s*(married|unmarried)\\s*$"),
+            Pattern.compile("\\b(not pregnant|no kids|no children|no family plans)\\b"),
             // disability, sexual orientation, looks
             Pattern.compile("\\b(able[- ]bodied|no disabilit(y|ies)|not (disabled|handicapped))\\b"),
-            Pattern.compile("\\b(heterosexual|straight) (only|candidates?|applicants?)\\b"),
+            Pattern.compile("\\b(heterosexual|straight)[\\s-]+" + WANTED + "\\b"),
             Pattern.compile("\\b(fair skin(ned)?|fair complexion|good[- ]looking)\\b"),
             // age in words
             Pattern.compile("\\b(age|aged)\\s*(limit|bar|below|under|up to|upto|max|maximum|[:-]?\\s*" + AGE + "\\b)"),
             Pattern.compile("\\byears? old\\b"),
             Pattern.compile("\\byears? of age\\b"),
-            Pattern.compile("\\b(young|youthful) " + WANTED + "\\b"));
+            Pattern.compile("\\b(young|youthful)[\\s-]+" + WANTED + "\\b"));
 
     /** An age as an upper bound or a range in years: only when the text is not about experience at all. */
     private static final List<Pattern> AGE_BOUNDS = List.of(
             Pattern.compile("\\b(under|below|less than|younger than|not more than|not above|max(imum)?|up to|upto)\\s+"
                     + AGE + "\\s*(years?|yrs?|y)\\b" + NOT_EXPERIENCE),
-            Pattern.compile("\\b(under|below|younger than|not more than|max(imum)?)\\s+" + AGE + "\\s*$"),
+            Pattern.compile("^\\s*(under|below|younger than|not more than|max(imum)?)\\s+" + AGE + "\\s*$"),
             Pattern.compile("\\bbetween\\s+" + AGE + "\\s*(and|to|-)\\s*" + AGE + "\\s*(years?|yrs?|y)\\b" + NOT_EXPERIENCE));
     private static final Pattern EXPERIENCE = Pattern.compile("\\b(experience|exp|tenure|in sales|selling|quota|deals?)\\b");
 

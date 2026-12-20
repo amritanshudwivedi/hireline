@@ -30,7 +30,8 @@ class ProfileRulesTest {
         for (String name : List.of("Male candidate under 28", "Female only", "Women only", "Men only", "Age limit 28",
                 "Aged 22-28", "Below 30 years", "Max 28 yrs", "Candidates between 22 and 28 years",
                 "25 years old or younger", "Below 30 years of age", "Under 28", "Unmarried", "Hindu candidates preferred",
-                "Caste: any", "No kids", "Young candidates", "Fair complexion", "Gender: male", "Able-bodied", "Male")) {
+                "Caste: any", "No kids", "Young candidates", "Fair complexion", "Gender: male", "Able-bodied", "Male",
+                "Women-only (field team)", "Female-only role", "Males-only", "women  only", "Married candidates preferred")) {
             assertThat(ProfileRules.check(new ProfileDraft("SDR", 20, null, List.of(B2B,
                     new Criterion(name, NICE, 5, "")), DefaultRoundPlan.PLAN))).as(name)
                     .singleElement().asString().startsWith("'" + name + "' is about who a person is")
@@ -45,7 +46,8 @@ class ProfileRulesTest {
                 "Below 30 years of experience is fine", "Max 25 years in sales", "Under 25 calls a day",
                 "Selling to the 18-25 age group", "Experience selling to young people",
                 "Experience selling to pregnancy and fertility clinics", "B2B sales experience (max 25 yrs)",
-                "Female health products sales")) {
+                "Female health products sales", "Sold only women's health products", "Response time under 30",
+                "Gender-neutral writing")) {
             assertThat(ProfileRules.check(new ProfileDraft("SDR", 20, null, List.of(B2B,
                     new Criterion(name, NICE, 5, "")), DefaultRoundPlan.PLAN))).as(name).isEmpty();
         }
@@ -60,7 +62,7 @@ class ProfileRulesTest {
         assertThat(jd.problems()).singleElement().asString()
                 .startsWith("A line in \"What we look for\" is about who a person is (\"women candidates\")");
         // An equal-chances line is welcome.
-        assertThat(new JobDescription("Join our SDR team. We hire regardless of gender, religion or caste.",
+        assertThat(new JobDescription("A gender-diverse team. We hire regardless of gender, religion, caste or marital status.",
                 List.of("Book meetings with clinic owners", "Keep the CRM up to date"),
                 List.of("Two years of B2B sales", "Curiosity")).problems()).isEmpty();
     }

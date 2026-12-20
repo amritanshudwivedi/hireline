@@ -116,7 +116,7 @@ class ProfileDraftReaderTest {
     /** A protected trait in the AI's draft is left out, not failed, and the assumptions say so (review, 20 Dec). */
     @Test
     void leavesOutAProtectedTraitAndSaysSo() throws Exception {
-        // The AI also drew a skill from it: the skill goes too, so the draft is not failed for it (code review).
+        // The AI also drew a skill from it: the skill goes too, so the interview never scores it (code review).
         String spec = SPEC.replace("\"skills\": [", "\"skills\": [{\"name\": \"Energy\", \"importance\": \"NICE\","
                 + " \"description\": \"Sounds lively.\", \"tested_in\": \"opening\", \"from_criterion\": \"Male candidate under 28\"},");
         AiProfileDraft drafted = reader.read(json.readTree(withPlan("""

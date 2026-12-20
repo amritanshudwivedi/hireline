@@ -234,10 +234,10 @@ Forward one step at a time; only allowed moves pass, everything else is refused.
 - Never a requirement: who a person is (code: ProtectedTrait; gender, age, religion, caste, marital status or family
   plans, disability, sexual orientation, looks). ProfileRules refuses such a criterion on save and on approve, and
   JobDescription such a line on save and on approve (the job page is public); an AI draft leaves the criterion out,
-  with an assumption saying so, and the interview skills drawn from it go too (or become interview-only, if fewer than
-  3 would be left; a draft whose only must-have was such a criterion still fails its checks). Correction text is not
+  with an assumption saying so, and the interview skills drawn from it go too (a draft left with fewer than 3 skills,
+  or whose only must-have was such a criterion, fails its checks and is retried, as any draft the rules refuse). Correction text is not
   checked ("No age limit" is a fine request): what the AI drafts from it is. A trait counts only as a requirement on
-  the candidate ("women only", "gender: male"), never as a market ("selling to young people", "pregnancy clinics") or
+  the candidate ("women only", "women-only", "gender: male"), never as a market ("selling to young people", "pregnancy clinics") or
   an equal-chances line ("regardless of gender, religion or caste"); an age is an upper bound or range in years in
   text that is not about experience ("below 30 years", "max 28 yrs").
 - Resume criteria are only what a CV can show. Communication, spoken or written English, fluency in any
@@ -614,7 +614,8 @@ Candidate communication (added; built in this order, one step at a time):
      reply ends the turn, and a reply sent in the same step as a read is dropped (it was written before the results)
      until the last step; handles in the reply become names (the manager never sees one, as they change between
      answers); the line "N proposals wait for your confirmation below" is code's, from what was saved (and when code refused
-     every proposal the AI tried, "No proposal was saved, so nothing waits for your confirmation."). The prompt
+     every proposal the AI tried, "No proposal was saved, so nothing waits for your confirmation.", or how many earlier
+     proposals still wait). The prompt
      treats tool results (quotes a candidate wrote) as data, like the manager's message.
    - The manager decides: each proposal shows under the chat with a reason box (required, 500 characters) and
      Confirm / Dismiss. Confirm records it (manager_decision CONFIRMED, with the stage the candidate was in) and emails

@@ -142,7 +142,7 @@ class JdbcInterviewRepository implements InterviewRepository {
         jdbc.sql("""
                 UPDATE interview
                 SET transcript = transcript || jsonb_build_array(CAST(:turn AS jsonb)), awaiting_buyer = false
-                WHERE id = :id AND status = 'IN_PROGRESS'
+                WHERE id = :id AND status = 'IN_PROGRESS' AND awaiting_buyer -- one reply per candidate message
                 """)
                 .param("id", id)
                 .param("turn", toJson(reply))

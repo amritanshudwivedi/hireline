@@ -19,6 +19,7 @@ import com.hireline.app.goal.RoundPlans;
 import com.hireline.app.llm.LlmCallFailedException;
 import com.hireline.app.llm.StructuredLlmCall;
 import com.hireline.core.manager.ManagerCall;
+import com.hireline.core.manager.ManagerDecision;
 import com.hireline.core.manager.ManagerTurn;
 import com.hireline.core.port.CandidateRepository;
 import com.hireline.core.port.InterviewRepository;
@@ -146,7 +147,12 @@ public class ManagerAssistant {
             answer += "\n\n" + (tools.proposals() == 1 ? "1 proposal waits" : tools.proposals() + " proposals wait")
                     + " for your confirmation below.";
         } else if (tools.refusedProposals() > 0) {
-            answer += "\n\nNo proposal was saved, so nothing waits for your confirmation.";
+            // The AI tried and code refused: say what really waits, an earlier proposal included.
+            long waiting = manager.decisions(turn.goalId()).stream()
+                    .filter(d -> d.status() == ManagerDecision.Status.PROPOSED).count();
+            answer += "\n\n" + (waiting == 0 ? "No proposal was saved, so nothing waits for your confirmation."
+                    : "No new proposal was saved; " + (waiting == 1 ? "1 earlier proposal waits" : waiting
+                            + " earlier proposals wait") + " for your confirmation below.");
         }
         finish(turn, ManagerTurn.Status.DONE, answer, null, text(trace), promptVersion, model, tools.seen());
     }
