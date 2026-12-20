@@ -10,6 +10,7 @@ import com.hireline.core.goal.AiDraftStatus;
 import com.hireline.core.goal.HiringGoal;
 import com.hireline.core.port.GoalRepository;
 import com.hireline.core.port.RoleProfileRepository;
+import com.hireline.core.profile.ProtectedTrait;
 import com.hireline.core.profile.RoleProfile;
 
 /**
@@ -48,6 +49,14 @@ public class RedraftRoleProfile {
             throw new InvalidInputException("Version " + latest.version()
                     + " is approved and cannot change. Start a new version to redraft.");
         }
+        // The box also sends back the AI's own assumptions, which may explain a refusal in the same words
+        // ("a male candidate under 28 was not turned into a criterion"): only what the recruiter wrote is checked.
+        List<String> traits = lines.stream().filter(line -> !goal.aiDraftAssumptions().contains(line))
+                .flatMap(line -> ProtectedTrait.phrase(line).map(phrase -> traitProblem(line, phrase)).stream())
+                .toList();
+        if (!traits.isEmpty()) {
+            throw new InvalidInputException(traits);
+        }
         goals.startRedraft(goalId, lines);
         drafter.draftInBackground(goalId);
     }
@@ -74,6 +83,14 @@ public class RedraftRoleProfile {
         if (instruction.strip().length() > MAX_LINE_LENGTH) {
             throw new InvalidInputException("Keep the request under " + MAX_LINE_LENGTH + " characters.");
         }
+        ProtectedTrait.phrase(instruction).ifPresent(phrase -> {
+            throw new InvalidInputException(traitProblem(instruction.strip(), phrase));
+        });
+    }
+
+    /** The same words as a criterion gets ("is about who a person is"), so the rule reads the same everywhere. */
+    private static String traitProblem(String line, String phrase) {
+        return ProtectedTrait.problem("'" + line + "'", phrase) + " Take it out and redraft.";
     }
 
     private static void check(List<String> lines) {

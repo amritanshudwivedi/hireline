@@ -238,8 +238,9 @@ Forward one step at a time; only allowed moves pass, everything else is refused.
   approves (not on the AI's draft, which they review first); JobDescription refuses such a line (the job page is
   public; on approve too); an AI draft leaves the criterion out,
   with an assumption saying so, and the interview skills drawn from it go too (a draft left with fewer than 3 skills,
-  or whose only must-have was such a criterion, fails its checks and is retried, as any draft the rules refuse). Correction text is not
-  checked ("No age limit" is a fine request): what the AI drafts from it is. A trait counts only as a requirement on
+  or whose only must-have was such a criterion, fails its checks and is retried, as any draft the rules refuse). A correction or change
+  request is refused the same way ("No age limit" passes: a trait after "no" or "without" is not one); the AI's own
+  assumption lines are not checked. A trait counts only as a requirement on
   the candidate ("women only", "women-only", "gender: male"), never as a market ("selling to young people", "pregnancy clinics") or
   an equal-chances line ("regardless of gender, religion or caste", "women candidates are encouraged", "male and
   female candidates"; but a clause with "only" is a requirement: "only women can apply"); each clause is read on its own, and a match right after a market word ("selling to", "patients")
@@ -434,6 +435,9 @@ Candidate communication (added; built in this order, one step at a time):
      200 each, no instruction-like text). A slip in it never fails the draft: lists are cut to 8 lines, and a JD that
      still fails the checks is dropped with an assumption saying so. The manager edits it in the draft form; it is
      checked with the rest of the form and approved with it.
+   - A correction or change request about who a person is ("male, under 28") is refused with the same message as a
+     criterion (ProtectedTrait), before anything is sent; the AI's own assumption lines, sent back unchanged by the
+     box, are not checked (they may explain such a refusal).
    - "Tell the AI what to change" (one line in the draft form, e.g. "make it more senior"): saves the form, then
      redrafts with the request as the last correction, after the manager's earlier ones (the AI's unconfirmed
      assumptions are not sent as corrections). Every redraft sends the current draft as saved (criteria, round plan,
