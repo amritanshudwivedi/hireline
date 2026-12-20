@@ -392,7 +392,8 @@ class BookingFlowTest {
         long id = inRoundTwo("book.change.late@example.com", "Rohan Kapoor");
         String token = latest(id).token();
         List<Slot> free = bookInterview.open(token).orElseThrow().free();
-        bookInterview.book(token, free.getFirst().start());
+        // The latest free time: the first may be under 24 hours away, where changes have already closed.
+        bookInterview.book(token, free.getLast().start());
 
         // Someone else holds the time this candidate wants: refused, and their own booking stays.
         long other = inRoundTwo("book.change.other@example.com", "Rohan Kapoor");
@@ -401,7 +402,7 @@ class BookingFlowTest {
         assertThatThrownBy(() -> bookInterview.reschedule(token, wanted.start())).isInstanceOf(SlotTakenException.class);
         assertThatThrownBy(() -> bookings.reschedule(latest(id).id(), latest(id).slot(), wanted))
                 .isInstanceOf(SlotTakenException.class);
-        assertThat(latest(id).slot()).isEqualTo(free.getFirst());
+        assertThat(latest(id).slot()).isEqualTo(free.getLast());
 
         // The interview is 20 hours away: too late to change online.
         jdbc.sql("UPDATE interview_booking SET slot_start = now() + interval '20 hours', slot_end = now() + interval '21 hours' WHERE id = :id")
