@@ -88,9 +88,9 @@ class StageEmailsTest {
     @Test
     void aRejectionCarriesTheFeedbackTheRecruiterApproved() {
         long id = inRoundOne("feedback@example.com");
-        assertThat(draftFeedback.start(id)).isTrue();
-        assertThat(draftFeedback.start(id)).as("a double click starts one draft").isFalse();
-        draftFeedback.draft(id);
+        java.util.UUID run = draftFeedback.start(id).orElseThrow();
+        assertThat(draftFeedback.start(id)).as("a double click starts one draft").isEmpty();
+        draftFeedback.draft(id, run);
         RejectionFeedbackDraft draft = feedbackDrafts.find(id).orElseThrow();
         assertThat(draft.status()).isEqualTo(RejectionFeedbackDraft.Status.DONE);
         assertThat(draft.draft()).startsWith("- ").contains("outbound prospecting");
@@ -119,9 +119,15 @@ class StageEmailsTest {
     @Test
     void aMoveClearsTheDraft() {
         long id = inRoundOne("cleared@example.com");
-        draftFeedback.start(id);
-        draftFeedback.draft(id);
+        java.util.UUID run = draftFeedback.start(id).orElseThrow();
         moveStage.move(id, Stage.ROUND_1, Stage.ROUND_2, null, kavya());
+        assertThat(feedbackDrafts.find(id)).isEmpty();
+        java.util.UUID newRun = draftFeedback.start(id).orElseThrow();
+        draftFeedback.draft(id, run); // the call from before the move lands late: it saves nowhere
+        assertThat(feedbackDrafts.find(id).orElseThrow().status()).isEqualTo(RejectionFeedbackDraft.Status.DRAFTING);
+        draftFeedback.draft(id, newRun);
+        assertThat(feedbackDrafts.find(id).orElseThrow().status()).isEqualTo(RejectionFeedbackDraft.Status.DONE);
+        moveStage.move(id, Stage.ROUND_2, Stage.ROUND_3, null, kavya());
         assertThat(feedbackDrafts.find(id)).isEmpty();
         assertThat(http.getForObject("/candidates/" + id, String.class)).contains("Draft with AI")
                 .doesNotContain("outbound prospecting, so make");
@@ -131,28 +137,25 @@ class StageEmailsTest {
     @Test
     void draftAgainAsksForAnotherVersion() {
         long id = inRoundOne("again@example.com");
-        draftFeedback.start(id);
-        draftFeedback.draft(id);
-        String first = feedbackDrafts.find(id).orElseThrow().draft();
-        jdbc.sql("UPDATE rejection_feedback_draft SET created_at = now() - interval '3 minutes' WHERE candidate_id = :id")
-                .param("id", id).update();
-        assertThat(draftFeedback.start(id)).isTrue();
-        assertThat(draftFeedback.input(candidates.find(id).orElseThrow(), feedbackDrafts.find(id).orElseThrow().draft()))
+        draftFeedback.draft(id, draftFeedback.start(id).orElseThrow());
+        assertThat(draftFeedback.start(id)).isPresent();
+        assertThat(feedbackDrafts.find(id).orElseThrow().draft()).as("the last draft stays while the next is written")
+                .contains("outbound prospecting");
+        assertThat(draftFeedback.input(candidates.find(id).orElseThrow(), feedbackDrafts.find(id).orElseThrow().draft()).text())
                 .contains("\"previous_draft\"").contains("outbound prospecting");
-        assertThat(first).isNotBlank();
     }
 
-    /** A draft cut off by a restart does not spin forever: after 2 minutes it reads as failed and can be redone. */
+    /** A draft cut off by a restart is FAILED at startup, so the form offers Draft again; a slow one is never cut off. */
     @Test
-    void aStuckDraftReadsAsFailedAfterTwoMinutes() {
+    void aRestartFailsADraftItCutOff() {
         long id = inRoundOne("stuck@example.com");
         draftFeedback.start(id);
-        assertThat(draftFeedback.current(id).orElseThrow().status()).isEqualTo(RejectionFeedbackDraft.Status.DRAFTING);
-        jdbc.sql("UPDATE rejection_feedback_draft SET created_at = now() - interval '3 minutes' WHERE candidate_id = :id")
+        jdbc.sql("UPDATE rejection_feedback_draft SET created_at = now() - interval '10 minutes' WHERE candidate_id = :id")
                 .param("id", id).update();
-        assertThat(draftFeedback.current(id).orElseThrow().status()).isEqualTo(RejectionFeedbackDraft.Status.FAILED);
+        assertThat(draftFeedback.current(id).orElseThrow().status()).as("slow, not stuck").isEqualTo(RejectionFeedbackDraft.Status.DRAFTING);
+        feedbackDrafts.failInterrupted();
         assertThat(http.getForObject("/candidates/" + id + "/rejection-feedback", String.class)).contains("\"FAILED\"");
-        assertThat(draftFeedback.start(id)).isTrue();
+        assertThat(draftFeedback.start(id)).isPresent();
     }
 
     @Test
@@ -177,7 +180,7 @@ class StageEmailsTest {
     void theAiGetsOnlyWhatTheCandidateMayBeTold() {
         long id = inRoundOne("ai-input@example.com");
         moveStage.move(id, Stage.ROUND_1, Stage.ROUND_2, "Private note on the decision", kavya());
-        String input = draftFeedback.input(candidates.find(id).orElseThrow());
+        String input = draftFeedback.input(candidates.find(id).orElseThrow(), null).text();
 
         assertThat(input).contains("\"role\":\"Sales Development Representative\"").contains("interview round 2")
                 .contains("\"requirement\"").contains("\"shown_on_resume\"")
@@ -189,7 +192,7 @@ class StageEmailsTest {
     @Test
     void noFeedbackForSomeoneTheRejectionEmailDoesNotReach() {
         long id = candidates.create(goal(), "Never Contacted", "never@example.com", "f", "text").id();
-        assertThat(draftFeedback.start(id)).isFalse();
+        assertThat(draftFeedback.start(id)).isEmpty();
         assertThat(http.getForObject("/candidates/" + id, String.class)).doesNotContain("data-testid=\"reject-feedback\"");
         assertThat(http.getForObject("/candidates/" + inRoundOne("offered@example.com"), String.class))
                 .contains("data-testid=\"reject-feedback\"").contains("Draft with AI");

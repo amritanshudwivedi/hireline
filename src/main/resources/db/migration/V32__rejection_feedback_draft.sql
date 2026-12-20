@@ -4,6 +4,9 @@
 CREATE TABLE rejection_feedback_draft (
     candidate_id   bigint PRIMARY KEY REFERENCES candidate (id) ON DELETE CASCADE,
     status         text NOT NULL CHECK (status IN ('DRAFTING', 'DONE', 'FAILED')),
+    -- Each "Draft with AI" press gets a new run; only that call may save, so a late answer from an earlier one
+    -- (before a stage move or a restart) never lands on the draft the recruiter asked for.
+    run            uuid NOT NULL DEFAULT gen_random_uuid(),
     draft          text,
     error          text,
     prompt_version text,

@@ -4,6 +4,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Types;
 import java.util.Optional;
+import java.util.UUID;
 
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -21,14 +22,14 @@ class JdbcRejectionFeedbackDrafts implements RejectionFeedbackDrafts {
     }
 
     @Override
-    public boolean startDrafting(long candidateId) {
+    public Optional<UUID> startDrafting(long candidateId) {
         return jdbc.sql("""
                 INSERT INTO rejection_feedback_draft (candidate_id, status) VALUES (:id, 'DRAFTING')
                 ON CONFLICT (candidate_id) DO UPDATE
-                    SET status = 'DRAFTING', error = NULL, created_at = now()
+                    SET status = 'DRAFTING', error = NULL, created_at = now(), run = gen_random_uuid()
                     WHERE rejection_feedback_draft.status <> 'DRAFTING'
-                       OR rejection_feedback_draft.created_at < now() - interval '2 minutes'
-                """).param("id", candidateId).update() == 1;
+                RETURNING run
+                """).param("id", candidateId).query(UUID.class).optional();
     }
 
     @Override
@@ -38,18 +39,28 @@ class JdbcRejectionFeedbackDrafts implements RejectionFeedbackDrafts {
     }
 
     @Override
-    public void saveDraft(long candidateId, String draft, String promptVersion, String model) {
+    public void saveDraft(long candidateId, UUID run, String draft, String promptVersion, String model) {
         jdbc.sql("""
                 UPDATE rejection_feedback_draft SET status = 'DONE', draft = :draft, prompt_version = :pv, model = :model
-                WHERE candidate_id = :id AND status = 'DRAFTING'
-                """).param("id", candidateId).param("draft", draft).param("pv", promptVersion).param("model", model)
-                .update();
+                WHERE candidate_id = :id AND run = :run AND status = 'DRAFTING'
+                """).param("id", candidateId).param("run", run).param("draft", draft).param("pv", promptVersion)
+                .param("model", model).update();
     }
 
     @Override
-    public void markFailed(long candidateId, String error) {
-        jdbc.sql("UPDATE rejection_feedback_draft SET status = 'FAILED', error = :error WHERE candidate_id = :id AND status = 'DRAFTING'")
-                .param("id", candidateId).param("error", error, Types.VARCHAR).update();
+    public void markFailed(long candidateId, UUID run, String error) {
+        jdbc.sql("""
+                UPDATE rejection_feedback_draft SET status = 'FAILED', error = :error
+                WHERE candidate_id = :id AND run = :run AND status = 'DRAFTING'
+                """).param("id", candidateId).param("run", run).param("error", error, Types.VARCHAR).update();
+    }
+
+    @Override
+    public int failInterrupted() {
+        return jdbc.sql("""
+                UPDATE rejection_feedback_draft SET status = 'FAILED', error = 'The app restarted while the AI was drafting.'
+                WHERE status = 'DRAFTING'
+                """).update();
     }
 
     @Override

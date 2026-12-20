@@ -31,6 +31,15 @@ class RejectionFeedbackTest {
         assertThat(RejectionFeedback.problems(List.of("Younger candidates did better."))).isNotEmpty();
     }
 
+    /** The names the AI was given may hold such words; only the AI's own words are checked. */
+    @Test
+    void namesTheAiWasGivenMayBeRepeated() {
+        List<String> given = List.of("Experience selling to health clinics", "100% quota attainment");
+        assertThat(RejectionFeedback.problems(List.of("The role asks for experience selling to health clinics."), given)).isEmpty();
+        assertThat(RejectionFeedback.problems(List.of("Show your 100% quota attainment on your resume."), given)).isEmpty();
+        assertThat(RejectionFeedback.problems(List.of("Your health got in the way."), given)).isNotEmpty();
+    }
+
     @Test
     void oneToThreeShortPoints() {
         assertThat(RejectionFeedback.problems(List.of())).isNotEmpty();

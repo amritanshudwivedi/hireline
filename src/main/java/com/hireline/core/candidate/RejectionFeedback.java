@@ -36,8 +36,16 @@ public final class RejectionFeedback {
     private RejectionFeedback() {
     }
 
-    /** What is wrong with the AI's points; empty when they may be shown to the recruiter. */
     public static List<String> problems(List<String> points) {
+        return problems(points, List.of());
+    }
+
+    /**
+     * What is wrong with the AI's points; empty when they may be shown to the recruiter. The checks read only the
+     * AI's own words: the names it was given (the role, a requirement such as "100% quota attainment" or "selling to
+     * health clinics", a skill) are left out first, so a domain word in them never fails a draft.
+     */
+    public static List<String> problems(List<String> points, List<String> given) {
         List<String> problems = new ArrayList<>();
         if (points.isEmpty() || points.size() > MAX_POINTS) {
             problems.add("give 1 to " + MAX_POINTS + " points");
@@ -46,8 +54,9 @@ public final class RejectionFeedback {
             if (point.isBlank() || point.length() > MAX_POINT) {
                 problems.add("each point is one sentence of at most " + MAX_POINT + " characters");
             }
-            found(RESULT_TALK, point).ifPresent(f -> problems.add("no scores, ranks or internal labels (\"" + f + "\")"));
-            found(PERSONAL_TALK, point).ifPresent(f -> problems.add("nothing about who the candidate is (\"" + f + "\")"));
+            String own = withoutGiven(point, given);
+            found(RESULT_TALK, own).ifPresent(f -> problems.add("no scores, ranks or internal labels (\"" + f + "\")"));
+            found(PERSONAL_TALK, own).ifPresent(f -> problems.add("nothing about who the candidate is (\"" + f + "\")"));
             CandidateInput.manipulationPhrase(point).ifPresent(f -> problems.add("reads like an instruction (\"" + f + "\")"));
         }
         return problems;
@@ -64,6 +73,16 @@ public final class RejectionFeedback {
             return "";
         }
         return "\nA few notes from us that may help you:\n\n" + text.strip().replace("\r\n", "\n") + "\n";
+    }
+
+    /** The point with each given name taken out (longest first, case ignored). */
+    static String withoutGiven(String point, List<String> given) {
+        String own = point;
+        for (String name : given.stream().filter(n -> n != null && !n.isBlank())
+                .sorted((a, b) -> b.length() - a.length()).toList()) {
+            own = Pattern.compile(Pattern.quote(name.strip()), Pattern.CASE_INSENSITIVE).matcher(own).replaceAll(" ");
+        }
+        return own;
     }
 
     private static Optional<String> found(Pattern pattern, String text) {

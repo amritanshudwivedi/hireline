@@ -124,7 +124,8 @@
                  The script (reject-feedback.js) asks for a draft and fills the box in place, so nothing typed is lost. -->
             <div th:if="${feedbackOffered}" class="reject-feedback" data-testid="reject-feedback"
                  th:with="d=${feedbackDraft}" th:attr="data-url=@{/candidates/{id}/rejection-feedback(id=${candidate.id()})},
-                          data-status=${d == null ? 'NONE' : d.status().name()}">
+                          data-status=${d == null ? 'NONE' : d.status().name()},
+                          data-draft=${d != null and d.status().name() == 'DONE' ? d.draft() : ''}">
                 <label>Feedback for the candidate (optional; goes in the rejection email)
                     <textarea name="feedback" rows="4" maxlength="1200" data-testid="feedback-for-candidate"
                               placeholder="A few kind, specific points they can use next time. Leave empty to send the email without feedback."

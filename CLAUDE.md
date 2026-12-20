@@ -194,7 +194,7 @@ Rule: core never imports from adapter or Spring. Dependencies point inward.
     goal when recorded, so it stays after a deletion; V31 filled it from the candidate on older rows), input_tokens, output_tokens, cost_usd (at the configured price when made;
     NULL when the model has no price). Add-only.
 19. `rejection_feedback_draft`: candidate_id (one per candidate, a new draft replaces it; deleted by any stage
-    move and with the candidate), status (DRAFTING/DONE/FAILED), draft (the AI's points, "- " lines), error, prompt_version, model,
+    move and with the candidate), status (DRAFTING/DONE/FAILED), run (uuid, new per press; only that call saves), draft (the AI's points, "- " lines), error, prompt_version, model,
     created_at. Only the draft shown to the recruiter: what the candidate got is in the rejection email's body.
 
 ## Stages (state machine)
@@ -544,16 +544,20 @@ Candidate communication (added; built in this order, one step at a time):
      the background (rule 5; prompt draft-rejection-feedback v1; cached, rule 8); the form's script (reject-feedback.js)
      polls it and fills the box in place, so nothing typed is lost; text the recruiter wrote is replaced only when they
      press "Replace my text with it". "Draft again" sends the last draft as the version to differ from (so a cached
-     answer is never the same one again). A draft still writing after 2 minutes (a restart) reads as failed. Every
-     stage move deletes the draft: it is for the stage it was written in. The recruiter edits or clears it; Reject
+     answer is never the same one again). Each press is a run (a uuid): only that call may save, so a late answer
+     from an earlier press or stage never lands. A restart marks a draft still writing FAILED
+     (FailInterruptedFeedbackDrafts); a slow one is never cut off. A failed request shows "could not draft" and the
+     button again. Every stage move deletes the draft: it is for the stage it was written in. The recruiter edits or clears it; Reject
      sends their text (at most 1200 characters) in our rejection template under "A few notes from us that may help
      you". Empty: the email reads as before.
    - The AI gets only what the candidate may be told, as JSON data: the role, how far they got, each must-have and
      nice-to-have with whether the resume showed it (yes / partly / no / unclear; never critical-to-hire), and the AI
      interview's skills in words, as the rules count them (strong / fair / needs work / did not come up / unclear for a
-     score without verified evidence / not reached; never the numbers), with its strengths and areas to work on. Never the name, address, resume text, the recruiter's reasons or notes,
+     score without verified evidence / not reached; never the numbers). Not the AI scorer's own strengths and concerns
+     (not quote-checked; they may mention a manipulation flag or its recommendation). Never the name, address, resume text, the recruiter's reasons or notes,
      interviewer feedback or transcripts.
-   - Code checks the draft (core/candidate RejectionFeedback): 1 to 3 points of at most 240 characters; no scores,
+   - Code checks the draft's own words, the names it was given (role, requirements, skills) left out first (core/candidate
+     RejectionFeedback): 1 to 3 points of at most 240 characters; no scores,
      ranks, percentages or internal labels (must-have, recommendation, …); nothing about who the candidate is (age,
      gender, accent, family, health, …); no instruction-like text. Retry once, then FAILED: the box stays empty and
      the recruiter writes their own or sends none. The fake AI returns fixed points.

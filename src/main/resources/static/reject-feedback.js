@@ -1,6 +1,6 @@
 // The Reject form's "Draft with AI": asks for a draft, then checks every 1.5 s until it is written, and fills the
-// feedback box in place, so the reason and anything typed stay. Text the recruiter already wrote is never replaced
-// without them pressing "Replace my text with it".
+// feedback box in place, so the reason and anything typed stay. Text the recruiter wrote (anything that is not the
+// AI's last draft, as the server sent it) is replaced only when they press "Replace my text with it".
 document.addEventListener('DOMContentLoaded', () => {
     const box = document.querySelector('[data-testid=reject-feedback]');
     if (!box) return;
@@ -9,42 +9,53 @@ document.addEventListener('DOMContentLoaded', () => {
     const button = box.querySelector('[data-testid=draft-feedback]');
     const part = name => box.querySelector(`[data-testid=feedback-${name}]`);
     const show = (name, on) => { part(name).hidden = !on; };
-    let ready = null;
+    let aiDraft = box.dataset.draft || null; // the AI's last draft; the box holds it only while unedited
+    let next = null;
+
+    function failed() {
+        show('drafting', false);
+        show('failed', true);
+        button.hidden = false;
+    }
 
     function update(view) {
+        if (view.status === 'NONE') { failed(); return; }
         show('drafting', view.status === 'DRAFTING');
         button.hidden = view.status === 'DRAFTING';
         show('failed', view.status === 'FAILED');
         if (view.status === 'DONE') {
             button.textContent = 'Draft again';
-            if (text.value.trim() === '' || text.value === ready) {
+            const untouched = text.value.trim() === '' || (aiDraft !== null && text.value === aiDraft);
+            aiDraft = view.draft;
+            if (untouched) {
                 text.value = view.draft;
-                ready = view.draft;
                 show('drafted', true);
-                show('ready', false);
             } else {
-                ready = view.draft;
+                next = view.draft;
                 show('ready', true);
             }
         }
         if (view.status === 'DRAFTING') setTimeout(poll, 1500);
     }
 
-    function poll() {
-        fetch(url, { headers: { Accept: 'application/json' } }).then(r => r.json()).then(update);
+    function call(options) {
+        fetch(url, Object.assign({ headers: { Accept: 'application/json' } }, options))
+            .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
+            .then(update)
+            .catch(failed);
     }
+    const poll = () => call({});
 
     button.addEventListener('click', () => {
-        ready = text.value.trim() === '' ? null : ready;
         show('drafted', false);
         show('ready', false);
-        fetch(url, { method: 'POST', headers: { Accept: 'application/json' } }).then(r => r.json()).then(update);
+        show('failed', false);
+        call({ method: 'POST' });
     });
     box.querySelector('[data-testid=use-draft]').addEventListener('click', () => {
-        text.value = ready;
+        text.value = next;
         show('ready', false);
         show('drafted', true);
     });
-    if (box.dataset.status === 'DONE') ready = text.value;
     if (box.dataset.status === 'DRAFTING') { show('drafting', true); button.hidden = true; poll(); }
 });

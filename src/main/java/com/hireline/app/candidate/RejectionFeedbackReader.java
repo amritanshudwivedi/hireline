@@ -12,6 +12,13 @@ import com.hireline.core.candidate.RejectionFeedback;
 /** The AI's feedback points, checked by RejectionFeedback: refused (retry once, then FAILED) if any check fails. */
 class RejectionFeedbackReader implements OutputReader<List<String>> {
 
+    private final List<String> given;
+
+    /** @param given the role, requirement and skill names the AI was given: it may repeat them */
+    RejectionFeedbackReader(List<String> given) {
+        this.given = given;
+    }
+
     @Override
     public List<String> read(JsonNode output) {
         JsonNode list = LenientJson.of(output).get("points", "feedback");
@@ -23,7 +30,7 @@ class RejectionFeedbackReader implements OutputReader<List<String>> {
             String point = item.isTextual() ? item.asText() : LenientJson.of(item).text("point", "text");
             points.add(point == null ? "" : point.strip());
         }
-        List<String> problems = RejectionFeedback.problems(points);
+        List<String> problems = RejectionFeedback.problems(points, given);
         if (!problems.isEmpty()) {
             throw new InvalidLlmOutputException(String.join("; ", problems));
         }
