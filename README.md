@@ -289,6 +289,12 @@ Not built, on purpose or for time. Each is a talking point, not a promise.
 - **Hiring manager, more**: moving a candidate from the chat (today the recruiter makes every move), and the intake
   and approval from the chat too.
 - **Voice interviews**, and auto-posting to job sites (with a real job-portal integration).
+- **Automated sourcing**: go out and find people instead of waiting for applicants. The AI searches job sites and
+  profiles for people who match the approved role profile, with the same checks as screening (a quote for each fact;
+  nothing about who a person is). It drafts a personal outreach message for each match, and the recruiter approves
+  each one before it goes. Replies flow into the pipeline as candidates. The dashboard counts sourced people toward the
+  20, so when the goal is short it can call for more sourcing, not only more applicants. Only through each site's
+  official access and within its terms, and a person who does not reply is not contacted again.
 - **Internal candidates first**: score current employees against the same role profile before hiring outside.
 - **A talent pool**: re-score earlier goals' rejected candidates against a new goal from their saved facts, with no
   new AI calls.
