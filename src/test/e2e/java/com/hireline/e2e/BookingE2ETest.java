@@ -44,7 +44,8 @@ class BookingE2ETest extends E2eSupport {
             String before = page.getByTestId("booked").textContent();
             page.getByTestId("change-time").locator("summary").click();
             assertThat(page.getByTestId("change-time")).containsText("2 changes left");
-            page.getByTestId("new-slot").first().check();
+            // The latest free time: the first may be under 24 hours away, where changes have closed.
+            page.getByTestId("new-slot").last().check();
             page.getByTestId("change").click();
             assertThat(page.getByTestId("booked")).not().hasText(before);
             assertThat(page.getByTestId("change-time")).containsText("one more change left");
@@ -58,6 +59,7 @@ class BookingE2ETest extends E2eSupport {
             assertThat(page.getByTestId("round-status")).containsText("interview booked for");
         });
         step("the recruiter saves the interviewer's feedback without moving the candidate", () -> {
+            page.getByTestId("open-feedback").click(); // the recruiter's own box is a fallback, folded away
             page.getByTestId("feedback-text").fill("Clear discovery questions; rushed the pricing objection.");
             page.getByTestId("save-feedback").click();
             assertThat(page.getByTestId("round-status")).hasAttribute("data-status", "FEEDBACK_IN");

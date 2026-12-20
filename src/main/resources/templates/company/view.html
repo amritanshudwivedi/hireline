@@ -9,10 +9,11 @@
 <nav th:replace="~{fragments/layout :: sidebar('company')}"></nav>
 <main>
 <h1>Company</h1>
-<p class="next">What the AI knows about the company: it reads these when it asks the hiring manager questions and drafts
-    a role profile (so the criteria, the interview role-play and the job description fit), and candidates' questions
-    are answered only from these, the job page and the interview process. Replacing one keeps the old version: each
-    profile records the versions it was drafted from.</p>
+<p class="next">Next: keep these current. Replacing one keeps the old version.</p>
+<p class="muted">What the AI knows about the company. It reads these when it asks the hiring manager questions and
+    drafts a role profile, so the criteria, the interview role-play and the job description fit. Candidates' questions
+    are answered only from these, the job page and the interview process. Each profile records the versions it was
+    drafted from.</p>
 
 <section th:each="doc : ${docs}" th:id="${doc.kind().sourceId()}" data-testid="company-doc"
          th:attr="data-kind=${doc.kind().name()},data-version=${doc.version()}">
