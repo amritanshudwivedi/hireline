@@ -51,6 +51,10 @@ class DemoPathE2ETest extends E2eSupport {
             assertThat(page.getByTestId("gap-alert")).isVisible();
             assertThat(page.getByTestId("next")).containsText("short by about");
             assertThat(page.locator("[data-testid=funnel] tr[data-stage=ROUND_2] td").nth(1)).hasText("1");
+            // The funnel chart: a bar per stage with how many reached it, and the hires against the target.
+            assertThat(page.locator("[data-testid=funnel-chart] .funnel-bar[data-stage=ROUND_2]")).hasText("1");
+            assertThat(page.locator("[data-testid=funnel-chart] .funnel-bar[data-stage=HIRED]")).hasText("0");
+            assertThat(page.getByTestId("funnel-chart")).containsText("of 20 to hire");
             assertThat(page.getByTestId("hours-saved")).containsText("hours (estimate)");
         });
         step("the AI usage page counts the calls this path made, by feature", () -> {

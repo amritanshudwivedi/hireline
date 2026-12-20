@@ -77,6 +77,19 @@ public final class Funnel {
         public Row row(Stage stage) {
             return rows.stream().filter(r -> r.stage() == stage).findFirst().orElseThrow();
         }
+
+        /**
+         * How many people ever reached this stage, for the dashboard's funnel chart: those still there, those who
+         * moved on from it and those now rejected from it (one of the three, since moves only go forward and an
+         * undo returns to the same stage). HIRED: the hires.
+         */
+        public int reached(Stage stage) {
+            if (stage == Stage.HIRED) {
+                return hired;
+            }
+            Step step = steps.stream().filter(s -> s.from() == stage).findFirst().orElseThrow();
+            return row(stage).count() + step.passed() + step.failed();
+        }
     }
 
     /** The steps of a plan with this many rounds, in order. */

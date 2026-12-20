@@ -82,6 +82,24 @@ class FunnelTest {
         assertThat(notEnough.rate()).isEqualTo(0.5);
     }
 
+    /** The funnel chart: everyone who got to a stage, whether still there, moved on or rejected from it. */
+    @Test
+    void reachedCountsEveryoneWhoGotToAStage() {
+        List<Path> paths = List.of(at(Stage.APPLIED), at(Stage.APPLIED),
+                new Path(Stage.REJECTED, List.of(entry(), new Move(Stage.APPLIED, Stage.REJECTED))),
+                new Path(Stage.ROUND_1, List.of(entry(), new Move(Stage.APPLIED, Stage.SCREENED),
+                        new Move(Stage.SCREENED, Stage.ROUND_1))),
+                new Path(Stage.REJECTED, List.of(entry(), new Move(Stage.APPLIED, Stage.SCREENED),
+                        new Move(Stage.SCREENED, Stage.REJECTED))));
+        Funnel.Forecast f = Funnel.forecast(2, 3, paths, ASSUMED, 10);
+
+        assertThat(f.reached(Stage.APPLIED)).isEqualTo(5);
+        assertThat(f.reached(Stage.SCREENED)).isEqualTo(2); // one moved on, one rejected from it
+        assertThat(f.reached(Stage.ROUND_1)).isEqualTo(1);
+        assertThat(f.reached(Stage.ROUND_2)).isZero();
+        assertThat(f.reached(Stage.HIRED)).isZero();
+    }
+
     @Test
     void aCandidateOnALongerOlderPlanCountsAsInTheLastRound() {
         Funnel.Forecast f = Funnel.forecast(2, 3, List.of(at(Stage.ROUND_5)), ASSUMED, 10);
