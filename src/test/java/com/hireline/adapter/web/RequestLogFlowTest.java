@@ -54,9 +54,9 @@ class RequestLogFlowTest {
         });
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.MULTIPART_FORM_DATA);
-        http.postForEntity("/jobs/987654", new HttpEntity<>(form, headers), String.class);
+        http.postForEntity("/jobs/555111", new HttpEntity<>(form, headers), String.class);
 
-        assertThat(output.getOut()).containsPattern("POST /jobs/987654 \\d+ \\d+ms fields=\\[name, email, resume\\(2 KB\\)\\]")
+        assertThat(output.getOut()).containsPattern("POST /jobs/555111 \\d+ \\d+ms fields=\\[name, email, resume\\(2 KB\\)\\]")
                 .doesNotContain("Logcheck").doesNotContain("logcheck@example.com");
     }
 }
