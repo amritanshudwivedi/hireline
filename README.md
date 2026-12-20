@@ -293,6 +293,13 @@ Not built, on purpose or for time. Each is a talking point, not a promise.
 - **A talent pool**: re-score earlier goals' rejected candidates against a new goal from their saved facts, with no
   new AI calls.
 - **A recruiter co-pilot chat** across all screens.
+- **Show the cost before approving a new criterion.** A new profile version re-scores everyone for free from saved
+  facts, but a criterion never read before needs one AI call per resume, and approval sends that call for every
+  candidate on the goal, rejected ones included. The draft would say so before approval: "This new criterion needs
+  one AI call for each of 1,200 resumes, about $3 and 10 minutes", estimated from the AI usage data (the average
+  tokens and price of a resume reading so far; the time would need each call's duration saved, which today only the
+  log line has). It would also offer a cheaper choice: read only the people still in the pipeline, not those already
+  rejected. The recruiter decides; nothing is spent before approval.
 - **India hiring fields**: city or location, notice period, and current and expected CTC as standard fields.
 - **Login and spam protection** for the public pages, **several app instances** (the startup job and the email
   sender assume one), and **a real calendar** behind interview scheduling.
