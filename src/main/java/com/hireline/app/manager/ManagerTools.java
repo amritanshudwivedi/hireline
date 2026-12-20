@@ -59,6 +59,7 @@ class ManagerTools {
     private final Map<String, Integer> handedOutIn = new LinkedHashMap<>();
     private int step;
     private int proposals;
+    private int refusedProposals;
     private String reply;
 
     ManagerTools(long goalId, long turnId, String managerMessage, CandidateRepository candidates,
@@ -98,11 +99,23 @@ class ManagerTools {
         return proposals;
     }
 
+    /** Proposals code refused in this answer: the AI's reply may still speak of them, so code says none was saved. */
+    int refusedProposals() {
+        return refusedProposals;
+    }
+
+    private JsonNode counted(JsonNode result) {
+        if (result.has("error")) {
+            refusedProposals++;
+        }
+        return result;
+    }
+
     JsonNode run(ManagerCall call) {
         return switch (call.tool()) {
             case ManagerCall.LIST -> list(call.stage(), call.limit(), call.text());
             case ManagerCall.EXPLAIN -> explain(call.candidate());
-            case ManagerCall.PROPOSE -> propose(call);
+            case ManagerCall.PROPOSE -> counted(propose(call));
             case ManagerCall.REPLY -> reply(call.text());
             default -> error("unknown tool");
         };

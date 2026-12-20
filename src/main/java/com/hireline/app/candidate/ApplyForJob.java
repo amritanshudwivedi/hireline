@@ -10,6 +10,7 @@ import java.util.regex.Pattern;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -102,15 +103,24 @@ public class ApplyForJob {
             throw new InvalidInputException(e.getMessage());
         }
         String storedFile = fileStore.save(application.content(), application.fileName());
-        Candidate candidate = tx.execute(status -> {
-            Candidate created = candidates.create(goalId, name, email, storedFile, text, CandidateSource.APPLIED);
-            stageEvents.record(StageEvent.entry(created.id(), Actor.CANDIDATE, "Applied via job page"));
-            queueEmail.queue(created.id(), email, EmailKind.THANK_YOU, null, Map.of(
-                    "name", name,
-                    "role", goal.role(),
-                    "deleteLink", publicBaseUrl + "/privacy/" + created.accessToken()), thankYouDelay);
-            return created;
-        });
+        Candidate candidate;
+        try {
+            candidate = tx.execute(status -> {
+                Candidate created = candidates.create(goalId, name, email, storedFile, text, CandidateSource.APPLIED);
+                stageEvents.record(StageEvent.entry(created.id(), Actor.CANDIDATE, "Applied via job page"));
+                queueEmail.queue(created.id(), email, EmailKind.THANK_YOU, null, Map.of(
+                        "name", name,
+                        "role", goal.role(),
+                        "deleteLink", publicBaseUrl + "/privacy/" + created.accessToken()), thankYouDelay);
+                return created;
+            });
+        } catch (DuplicateKeyException e) {
+            // The same form sent twice at once (a double click): the other request saved it. Same answer as a repeat,
+            // and the exception is not logged, since its message holds the address (review, 20 Dec).
+            fileStore.delete(storedFile);
+            log.info("Goal {}: repeat application ignored (sent twice at once)", goalId);
+            return;
+        }
         screener.screenInBackground(candidate.id());
     }
 

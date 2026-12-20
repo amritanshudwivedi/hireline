@@ -151,14 +151,20 @@ public class PipelineAgent {
         }
     }
 
+    /** Code's line, shown beside the AI's summary: what was saved, never the AI's claim (review, 20 Dec). */
     private static String stopReason(AgentTools tools) {
-        if (tools.finished()) {
-            return "Finished.";
-        }
-        if (tools.proposals() >= AgentCall.MAX_PROPOSALS) {
-            return "Stopped at the limit of " + AgentCall.MAX_PROPOSALS + " proposals.";
-        }
-        return "Stopped at the limit of " + AgentCall.MAX_STEPS + " steps.";
+        String end = tools.finished() ? "Finished."
+                : tools.proposals() >= AgentCall.MAX_PROPOSALS
+                        ? "Stopped at the limit of " + AgentCall.MAX_PROPOSALS + " proposals."
+                        : "Stopped at the limit of " + AgentCall.MAX_STEPS + " steps.";
+        String saved = switch (tools.proposals()) {
+            case 0 -> " No proposals saved";
+            case 1 -> " 1 proposal saved";
+            default -> " " + tools.proposals() + " proposals saved";
+        };
+        String refused = tools.refusedProposals() == 0 ? "."
+                : " (" + tools.refusedProposals() + " refused by code's checks).";
+        return end + saved + refused;
     }
 
     /** The input is JSON data: what happened so far in this run, never instructions. */

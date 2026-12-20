@@ -55,6 +55,7 @@ class AgentTools {
     private final Map<String, Handed> options = new LinkedHashMap<>();
     private int step;
     private int proposals;
+    private int refusedProposals;
     private String summary;
     private boolean finished;
 
@@ -84,6 +85,18 @@ class AgentTools {
         return proposals;
     }
 
+    /** Proposals code refused in this run: the AI's summary may still describe them, so the page says so. */
+    int refusedProposals() {
+        return refusedProposals;
+    }
+
+    private ObjectNode counted(ObjectNode result) {
+        if (result.has("refused")) {
+            refusedProposals++;
+        }
+        return result;
+    }
+
     /** Runs one call of {@code step}. */
     ObjectNode run(AgentCall call, int step) {
         this.step = step;
@@ -91,7 +104,7 @@ class AgentTools {
             case AgentCall.GET_FORECAST -> forecast();
             case AgentCall.GET_RELAX_OPTIONS -> relaxOptions();
             case AgentCall.GET_EXPIRED_INVITES -> expiredInvites();
-            case AgentCall.PROPOSE -> propose(call.option(), call.why());
+            case AgentCall.PROPOSE -> counted(propose(call.option(), call.why()));
             case AgentCall.FINISH -> finish(call.summary());
             default -> refused("Unknown tool."); // the reader already refuses these
         };

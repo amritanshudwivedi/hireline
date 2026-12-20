@@ -11,7 +11,7 @@
       "response": {
         "calls": [
           { "tool": "propose_decision", "candidate": "C1", "decision": "shortlist", "reason": "" },
-          { "tool": "reply", "text": "You asked to shortlist: the top-ranked candidate is C1. Add your reason when you confirm." }
+          { "tool": "reply", "text": "You asked to shortlist: the top-ranked candidate is C1." }
         ]
       }
     },
@@ -20,7 +20,7 @@
       "response": {
         "calls": [
           { "tool": "propose_decision", "candidate": "C1", "decision": "shortlist", "reason": "" },
-          { "tool": "reply", "text": "You asked to shortlist the top-ranked candidate: that is C1. Add your reason when you confirm." }
+          { "tool": "reply", "text": "You asked to shortlist the top-ranked candidate: that is C1." }
         ]
       }
     },

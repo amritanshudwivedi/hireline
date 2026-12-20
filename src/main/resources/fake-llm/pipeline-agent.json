@@ -11,11 +11,28 @@
       }
     },
     {
+      "when": "\"option\":\"E1\"",
       "response": {
         "calls": [
           { "tool": "propose", "option": "E1", "why": "Their invite expired before they opened it. A new link costs nothing and keeps a candidate who already passed screening." },
           { "tool": "propose", "option": "R1", "why": "The goal is short on hires. Making this a nice-to-have lets more screened people meet the bar, as the numbers show." },
           { "tool": "finish", "summary": "The goal is short of its target. I proposed a new invite for a candidate whose link expired unopened, and one change to the bar." }
+        ]
+      }
+    },
+    {
+      "when": "\"option\":\"R1\"",
+      "response": {
+        "calls": [
+          { "tool": "propose", "option": "R1", "why": "The goal is short on hires. Making this a nice-to-have lets more screened people meet the bar, as the numbers show." },
+          { "tool": "finish", "summary": "The goal is short of its target. I proposed one change to the bar." }
+        ]
+      }
+    },
+    {
+      "response": {
+        "calls": [
+          { "tool": "finish", "summary": "No invite has expired unopened and no change to the bar is worth making, so there is nothing to propose." }
         ]
       }
     }

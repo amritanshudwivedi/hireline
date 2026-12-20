@@ -23,6 +23,7 @@ import com.hireline.core.candidate.Stage;
 import com.hireline.core.candidate.StageEvent;
 import com.hireline.core.goal.AiDraftStatus;
 import com.hireline.core.interview.Decision;
+import com.hireline.core.interview.InterviewStatus;
 import com.hireline.core.interviewer.Interviewer;
 import com.hireline.core.port.CandidateRepository;
 import com.hireline.core.port.GoalRepository;
@@ -182,6 +183,44 @@ class StageFlowTest {
         StageEvent event = events.findByCandidate(id).getLast().event();
         assertThat(event.recommendation()).isEqualTo(Decision.ADVANCE);
         assertThat(event.overridesRecommendation()).isFalse();
+    }
+
+    @Test
+    void leavingRoundOneClosesTheOpenAiInterview() {
+        long goal = goal(3);
+        // Rejected before opening the link: the link no longer starts an interview.
+        long unused = candidate(goal, "closed-unused@example.com");
+        moveStage.move(unused, Stage.APPLIED, Stage.SCREENED, null, null);
+        invite.invite(unused);
+        String token = interviews.findByCandidate(unused).getFirst().token();
+        moveStage.move(unused, Stage.ROUND_1, Stage.REJECTED, "Not a fit after all", null);
+        assertThat(interviews.findByCandidate(unused).getFirst().status()).isEqualTo(InterviewStatus.EXPIRED);
+        var start = new LinkedMultiValueMap<String, String>();
+        start.add("consent", "true");
+        assertThat(http.postForObject("/interview/" + token + "/start", start, String.class))
+                .contains("This link has already been used or has expired.");
+        assertThat(interviews.findByCandidate(unused).getFirst().status()).isEqualTo(InterviewStatus.EXPIRED);
+
+        // Moved on in the middle of the interview: it ends unscored and takes no more messages.
+        long midway = candidate(goal, "closed-midway@example.com");
+        moveStage.move(midway, Stage.APPLIED, Stage.SCREENED, null, null);
+        invite.invite(midway);
+        String running = interviews.findByCandidate(midway).getFirst().token();
+        http.postForObject("/interview/" + running + "/start", start, String.class);
+        assertThat(interviews.findByCandidate(midway).getFirst().status()).isEqualTo(InterviewStatus.IN_PROGRESS);
+        moveStage.move(midway, Stage.ROUND_1, Stage.ROUND_2, null, interviewer("Kavya Menon"));
+        assertThat(interviews.findByCandidate(midway).getFirst().status()).isEqualTo(InterviewStatus.EXPIRED);
+        var message = new LinkedMultiValueMap<String, String>();
+        message.add("message", "Hello, thanks for your time today.");
+        assertThat(http.postForObject("/interview/" + running + "/messages", message, String.class))
+                .contains("This interview has ended.");
+        assertThat(interviews.findByCandidate(midway).getFirst().candidateTurns()).isZero();
+    }
+
+    @Test
+    void anUnknownInterviewLinksChatIsNotFound() {
+        assertThat(http.getForEntity("/interview/no-such-token/chat", String.class).getStatusCode().value())
+                .isEqualTo(404);
     }
 
     @Test

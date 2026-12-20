@@ -158,6 +158,10 @@ public class MoveStage {
             Booking bookingLink = bookingLinks.afterMove(candidateId, to, interviewer);
             stageEmails.afterMove(candidate, to, round(plan, to), interviewer, bookingLink, feedback);
             feedbackDrafts.delete(candidateId); // a draft is for the stage it was written in, never a later reject
+            if (expectedFrom == Stage.ROUND_1) {
+                // Round 1 is over for them: an unused or unfinished AI interview no longer opens (QA review, 20 Dec).
+                interviews.closeOpen(candidateId);
+            }
         });
     }
 

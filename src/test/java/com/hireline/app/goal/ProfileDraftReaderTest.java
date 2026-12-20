@@ -113,6 +113,20 @@ class ProfileDraftReaderTest {
         assertThat(without.assumptions()).isEmpty();
     }
 
+    /** A protected trait in the AI's draft is left out, not failed, and the assumptions say so (review, 20 Dec). */
+    @Test
+    void leavesOutAProtectedTraitAndSaysSo() throws Exception {
+        AiProfileDraft drafted = reader.read(json.readTree(withPlan("""
+                {"role": "SDR", "target_hires": 1,
+                 "criteria": [{"name": "B2B sales", "importance": "MUST", "weight": 8},
+                              {"name": "Male candidate under 28", "importance": "NICE", "weight": 3}]}
+                """)));
+
+        assertThat(drafted.profile().criteria()).extracting(Criterion::name).containsExactly("B2B sales");
+        assertThat(drafted.assumptions()).singleElement().asString()
+                .startsWith("Left out 'Male candidate under 28': it is about who a person is (\"male\")");
+    }
+
     @Test
     void rejectsAssumptionsThatAreNotSentences() {
         assertThatThrownBy(() -> read("""

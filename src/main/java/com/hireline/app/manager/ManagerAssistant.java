@@ -145,6 +145,8 @@ public class ManagerAssistant {
         if (tools.proposals() > 0) {
             answer += "\n\n" + (tools.proposals() == 1 ? "1 proposal waits" : tools.proposals() + " proposals wait")
                     + " for your confirmation below.";
+        } else if (tools.refusedProposals() > 0) {
+            answer += "\n\nNo proposal was saved, so nothing waits for your confirmation.";
         }
         finish(turn, ManagerTurn.Status.DONE, answer, null, text(trace), promptVersion, model, tools.seen());
     }

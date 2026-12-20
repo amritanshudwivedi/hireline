@@ -95,9 +95,10 @@ public class ReviewRoleProfile {
         }
         RoleProfile draft = currentDraft(goalId);
         // A draft saved before the CV rule (prompt v6, spoken English as a must-have) cannot go live unchanged.
-        // Only that rule: other checks ran when the draft was saved, and older drafts (e.g. with no round plan)
-        // were approvable before and stay so.
-        List<String> problems = ProfileRules.mustHavesACvCanShow(draft.criteria());
+        // Only that rule and protected traits: other checks ran when the draft was saved, and older drafts (e.g. with
+        // no round plan) were approvable before and stay so.
+        List<String> problems = new java.util.ArrayList<>(ProfileRules.mustHavesACvCanShow(draft.criteria()));
+        problems.addAll(ProfileRules.protectedTraits(draft.criteria())); // a draft saved before this rule, too
         if (!problems.isEmpty()) {
             throw new InvalidInputException(problems);
         }

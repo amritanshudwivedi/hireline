@@ -246,6 +246,16 @@ class JdbcInterviewRepository implements InterviewRepository {
     }
 
     @Override
+    public int closeOpen(long candidateId) {
+        return jdbc.sql("""
+                UPDATE interview SET status = 'EXPIRED', awaiting_buyer = false
+                WHERE candidate_id = :candidateId AND status IN ('PENDING', 'IN_PROGRESS')
+                """)
+                .param("candidateId", candidateId)
+                .update();
+    }
+
+    @Override
     public List<Interview> findInterrupted() {
         return jdbc.sql("""
                 SELECT * FROM interview

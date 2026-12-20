@@ -24,6 +24,26 @@ class ProfileRulesTest {
                 .containsExactly("Role is required.", "Target hires must be at least 1.", "Add at least one criterion.");
     }
 
+    /** Who a person is is never a requirement (security review, 20 Dec): refused, whatever the importance. */
+    @Test
+    void protectedTraitsAreNeverRequirements() {
+        for (String name : List.of("Male candidate under 28", "Female only", "Women only", "Age 22-28",
+                "Below 30 years of age", "25 years old or younger", "Unmarried", "Hindu", "Brahmin preferred",
+                "No kids", "Young and hungry", "Fair complexion", "Men", "Gender: male")) {
+            assertThat(ProfileRules.check(new ProfileDraft("SDR", 20, null, List.of(B2B,
+                    new Criterion(name, NICE, 5, "")), DefaultRoundPlan.PLAN))).as(name)
+                    .singleElement().asString().startsWith("'" + name + "' is about who a person is")
+                    .contains("cannot be hiring requirements");
+        }
+        // Real requirements that share a word or a number pass.
+        for (String name : List.of("Bachelor's degree", "Single sign-on (SSO) sales", "Over 50 calls a day",
+                "3+ years in B2B sales", "Over 10 years in enterprise sales", "Selling to women's health clinics",
+                "Average deal size above 5 lakh", "Agency experience", "Manages a team of 10")) {
+            assertThat(ProfileRules.check(new ProfileDraft("SDR", 20, null, List.of(B2B,
+                    new Criterion(name, NICE, 5, "")), DefaultRoundPlan.PLAN))).as(name).isEmpty();
+        }
+    }
+
     /** A recruiter may keep spoken English as a nice-to-have, never as a resume must-have. */
     @Test
     void spokenEnglishCannotBeAResumeMustHave() {

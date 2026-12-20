@@ -23,6 +23,7 @@ import com.hireline.core.profile.NotOnACv;
 import com.hireline.core.profile.JobDescription;
 import com.hireline.core.profile.ProfileDraft;
 import com.hireline.core.profile.ProfileRules;
+import com.hireline.core.profile.ProtectedTrait;
 import com.hireline.core.profile.Round;
 import com.hireline.core.profile.RoundOwner;
 import com.hireline.core.profile.RoundPlan;
@@ -75,6 +76,9 @@ class ProfileDraftReader implements OutputReader<AiProfileDraft> {
         // for something a CV can show becomes a must-have.
         List<String> notes = new ArrayList<>();
         List<String> relabelled = new ArrayList<>();
+        // Who a person is (gender, age, religion, …) is never a requirement: left out, and the assumptions say so.
+        criteria.removeIf(c -> ProtectedTrait.phrase(c.name()).map(phrase -> notes.add("Left out '" + c.name()
+                + "': it is about who a person is (\"" + phrase + "\"), which cannot be a hiring requirement.")).orElse(false));
         for (int i = 0; i < criteria.size(); i++) {
             Criterion c = criteria.get(i);
             boolean notOnACv = NotOnACv.phrase(c.name()).isPresent();

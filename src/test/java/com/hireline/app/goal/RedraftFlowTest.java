@@ -66,6 +66,11 @@ class RedraftFlowTest {
                 .isInstanceOf(InvalidInputException.class).hasMessageContaining("at least one");
         assertThatThrownBy(() -> redraft.redraft(id, List.of("x".repeat(301))))
                 .isInstanceOf(InvalidInputException.class).hasMessageContaining("300");
+        // Neither a correction nor "Tell the AI what to change" may ask for a protected trait (review, 20 Dec).
+        assertThatThrownBy(() -> redraft.redraft(id, List.of("Only female candidates")))
+                .isInstanceOf(InvalidInputException.class).hasMessageContaining("about who a person is (\"female\")");
+        assertThatThrownBy(() -> redraft.change(id, "Make the age limit 28"))
+                .isInstanceOf(InvalidInputException.class).hasMessageContaining("about who a person is (\"age\")");
 
         review.approve(id, "Alex Recruiter");
         assertThatThrownBy(() -> redraft.redraft(id, List.of("Account Executives")))

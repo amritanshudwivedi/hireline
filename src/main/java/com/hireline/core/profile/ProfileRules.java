@@ -40,6 +40,16 @@ public final class ProfileRules {
         return problems;
     }
 
+    /** A requirement about who a person is (gender, age, religion, …) is never allowed. Checked on save and on approve. */
+    public static List<String> protectedTraits(List<Criterion> criteria) {
+        List<String> problems = new ArrayList<>();
+        for (Criterion criterion : criteria) {
+            ProtectedTrait.phrase(criterion.name()).ifPresent(phrase ->
+                    problems.add(ProtectedTrait.problem("'" + criterion.name() + "'", phrase)));
+        }
+        return problems;
+    }
+
     /** @return problems found; empty means the draft is valid */
     public static List<String> check(ProfileDraft draft) {
         List<String> problems = new ArrayList<>();
@@ -56,6 +66,7 @@ public final class ProfileRules {
             problems.add("At least one criterion must be a must-have.");
         }
         problems.addAll(mustHavesACvCanShow(draft.criteria()));
+        problems.addAll(protectedTraits(draft.criteria()));
 
         Set<String> seen = new HashSet<>();
         for (int i = 0; i < draft.criteria().size(); i++) {

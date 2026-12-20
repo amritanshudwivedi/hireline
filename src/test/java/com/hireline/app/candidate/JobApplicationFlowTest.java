@@ -101,6 +101,30 @@ class JobApplicationFlowTest {
         assertThat(candidates.countByGoal(goalId)).isEqualTo(1);
     }
 
+    /** A double click sends the form twice at once: both get the thanks page, one candidate is saved (review, 20 Dec). */
+    @Test
+    void theSameApplicationSentTwiceAtOnceIsSavedOnce() throws Exception {
+        long goalId = goal("Hire 3 SDRs, double click", true);
+        var pool = java.util.concurrent.Executors.newFixedThreadPool(4);
+        try {
+            var start = new java.util.concurrent.CountDownLatch(1);
+            List<java.util.concurrent.Future<String>> sent = new java.util.ArrayList<>();
+            for (int i = 0; i < 4; i++) {
+                sent.add(pool.submit(() -> {
+                    start.await();
+                    return apply(goalId, "Twice", "twice@example.com", true);
+                }));
+            }
+            start.countDown();
+            for (var answer : sent) {
+                assertThat(answer.get()).contains("Thank you for applying");
+            }
+        } finally {
+            pool.shutdown();
+        }
+        assertThat(candidates.countByGoal(goalId)).isEqualTo(1);
+    }
+
     @Test
     void formProblemsAreShownAndNothingIsSaved() throws IOException {
         long goalId = goal("Hire 3 SDRs, form", true);

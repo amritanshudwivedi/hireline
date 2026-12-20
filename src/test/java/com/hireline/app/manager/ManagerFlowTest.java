@@ -264,6 +264,8 @@ class ManagerFlowTest {
                            {"tool": "reply", "text": "Done."}]}
                 """);
         assertThat(trace(again.id())).contains("already shortlisted");
+        // The AI says "Done.", but code says nothing was saved (review, 20 Dec).
+        assertThat(again.answer()).endsWith("No proposal was saved, so nothing waits for your confirmation.");
         assertThat(manager.decisionsFor(top)).hasSize(1);
     }
 

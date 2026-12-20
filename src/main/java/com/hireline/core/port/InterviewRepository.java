@@ -78,6 +78,12 @@ public interface InterviewRepository {
     /** In progress with no answers when the time ran out → EXPIRED. */
     void markExpired(long id);
 
+    /**
+     * The candidate left round 1 (a forward move or a reject): their unused or unfinished interview is closed
+     * (PENDING or IN_PROGRESS → EXPIRED), so the link no longer starts or takes messages. Returns how many.
+     */
+    int closeOpen(long candidateId);
+
     /** For the startup catch-up: replies or scoring that a restart interrupted. */
     List<Interview> findInterrupted();
 }
