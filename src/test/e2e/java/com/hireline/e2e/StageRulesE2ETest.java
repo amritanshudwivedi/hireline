@@ -57,14 +57,23 @@ class StageRulesE2ETest extends E2eSupport {
         step("reject without a reason does not submit", () -> {
             openCandidate(id);
             moveBox("REJECTED").getByTestId("open-reject").click(); // Reject sits behind a link with its own reason box
-            moveBox("REJECTED").locator("button").click();
+            moveBox("REJECTED").getByTestId("reject").click();
             assertThat(currentStage()).hasAttribute("data-stage", "ROUND_1");
         });
-        step("reject with a reason", () -> {
+        step("the AI drafts feedback for the candidate, and the recruiter edits it", () -> {
             moveBox("REJECTED").locator("textarea[name=reason]").fill("Not available to start this quarter.");
-            moveBox("REJECTED").locator("button").click();
+            moveBox("REJECTED").getByTestId("draft-feedback").click();
+            assertThat(page.getByTestId("feedback-drafted")).isVisible(); // the form reopens with the AI's draft
+            assertThat(page.getByTestId("feedback-for-candidate")).not().hasValue("");
+            assertThat(moveBox("REJECTED").locator("textarea[name=reason]")).hasValue("Not available to start this quarter.");
+            page.getByTestId("feedback-for-candidate").fill("- Show your outbound calling results on your resume.");
+        });
+        step("reject with a reason: the rejection email carries the recruiter's feedback, never the reason", () -> {
+            moveBox("REJECTED").getByTestId("reject").click();
             assertThat(currentStage()).hasAttribute("data-stage", "REJECTED");
             assertThat(rejectionEmail()).hasAttribute("data-status", "QUEUED");
+            assertThat(rejectionEmail()).containsText("Show your outbound calling results on your resume.");
+            assertThat(rejectionEmail()).not().containsText("Not available to start this quarter.");
         });
         step("undo the rejection: back to round 1 and the email is cancelled", () -> {
             Locator undo = moveBox("ROUND_1");

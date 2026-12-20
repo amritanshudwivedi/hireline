@@ -15,6 +15,7 @@ import com.hireline.app.scheduling.BookingLinks;
 import com.hireline.app.scheduling.SchedulingSettings;
 import com.hireline.core.candidate.Candidate;
 import com.hireline.core.candidate.CandidateSource;
+import com.hireline.core.candidate.RejectionFeedback;
 import com.hireline.core.candidate.Stage;
 import com.hireline.core.email.EmailKind;
 import com.hireline.core.interviewer.Interviewer;
@@ -33,7 +34,8 @@ import com.hireline.core.scheduling.Slot;
  *       time with that interviewer (step 8).</li>
  *   <li>Into REJECTED: a short, polite email without the recruiter's reason, and only to someone who knows
  *       they are in our process (they applied, or reached round 1). A recruiter-uploaded CV that never heard
- *       from us gets nothing.</li>
+ *       from us gets nothing. It carries the recruiter's feedback when they wrote or kept some (the AI drafts it,
+ *       DraftRejectionFeedback; the recruiter's reason and notes never go).</li>
  *   <li>OFFER and HIRED: none; the recruiter handles those personally.</li>
  *   <li>Undoing a reject: none. It only cancels the unsent rejection; the candidate already had their
  *       "next round" email. If the rejection went out, the recruiter contacts them personally.</li>
@@ -76,8 +78,10 @@ public class StageEmails {
      * @param round       the round they moved into, if any
      * @param interviewer who runs it, for a human round
      * @param bookingLink the link to book that round, made by the same move (with the interviewer)
+     * @param feedback    for a reject: the recruiter's feedback for the candidate (their edit of the AI's draft), or blank
      */
-    void afterMove(Candidate candidate, Stage to, Round round, Interviewer interviewer, Booking bookingLink) {
+    void afterMove(Candidate candidate, Stage to, Round round, Interviewer interviewer, Booking bookingLink,
+                   String feedback) {
         outbox.cancelQueued(candidate.id(), STAGE_KINDS);
         if (candidate.stage() == Stage.REJECTED) {
             return; // an undo
@@ -101,6 +105,7 @@ public class StageEmails {
             queueEmail.queue(candidate.id(), candidate.email(), EmailKind.REJECTION, to, Map.of(
                     "name", candidate.name(),
                     "role", role,
+                    "feedback", RejectionFeedback.forEmail(feedback),
                     "deleteLink", deleteLink), rejectionDelay);
         }
     }

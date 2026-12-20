@@ -10,6 +10,7 @@ import com.hireline.app.scheduling.BookingLinks;
 import com.hireline.app.goal.RoundPlans;
 import com.hireline.core.candidate.Actor;
 import com.hireline.core.candidate.Candidate;
+import com.hireline.core.candidate.RejectionFeedback;
 import com.hireline.core.candidate.Stage;
 import com.hireline.core.candidate.StageEvent;
 import com.hireline.core.candidate.StageRules;
@@ -20,6 +21,7 @@ import com.hireline.core.port.CandidateRepository;
 import com.hireline.core.scheduling.Booking;
 import com.hireline.core.port.InterviewRepository;
 import com.hireline.core.port.InterviewerRepository;
+import com.hireline.core.port.RejectionFeedbackDrafts;
 import com.hireline.core.port.RoleProfileRepository;
 import com.hireline.core.port.StageEventRepository;
 import com.hireline.core.profile.PlanInUse;
@@ -43,11 +45,13 @@ public class MoveStage {
     private final InterviewerRepository interviewers;
     private final TransactionTemplate tx;
     private final StageEmails stageEmails;
+    private final RejectionFeedbackDrafts feedbackDrafts;
     private final BookingLinks bookingLinks;
 
     public MoveStage(CandidateRepository candidates, RoleProfileRepository profiles, RoundPlans roundPlans,
                      InterviewRepository interviews, StageEventRepository events, InterviewerRepository interviewers,
-                     TransactionTemplate tx, StageEmails stageEmails, BookingLinks bookingLinks) {
+                     TransactionTemplate tx, StageEmails stageEmails, BookingLinks bookingLinks, RejectionFeedbackDrafts feedbackDrafts) {
+        this.feedbackDrafts = feedbackDrafts;
         this.stageEmails = stageEmails;
         this.bookingLinks = bookingLinks;
         this.candidates = candidates;
@@ -92,10 +96,25 @@ public class MoveStage {
      * @param reason       the reason, or round notes for moves into human rounds and OFFER; may be blank when not required
      */
     public void move(long candidateId, Stage expectedFrom, Stage to, String reason, Long interviewerId) {
+        move(candidateId, expectedFrom, to, reason, interviewerId, null);
+    }
+
+    /**
+     * @param feedback for a reject: feedback for the candidate, sent in the rejection email (the recruiter's edit of
+     *                 the AI's draft); ignored for other moves and for someone the rejection email does not reach
+     */
+    public void move(long candidateId, Stage expectedFrom, Stage to, String reason, Long interviewerId, String feedback) {
         if (expectedFrom == Stage.SCREENED && to == Stage.ROUND_1) {
             throw new InvalidInputException("Use \"Invite to AI interview\" to move a screened candidate into round 1.");
         }
-        apply(candidateId, expectedFrom, to, reason, interviewerId);
+        // A browser sends line breaks as CRLF but its maxlength counts them as one: count as the recruiter saw it.
+        String forCandidate = to == Stage.REJECTED && feedback != null && !feedback.isBlank()
+                ? feedback.replace("\r\n", "\n").strip() : null;
+        if (forCandidate != null && forCandidate.length() > RejectionFeedback.MAX_TEXT) {
+            throw new InvalidInputException("The feedback for the candidate is over " + RejectionFeedback.MAX_TEXT
+                    + " characters. Shorten it.");
+        }
+        apply(candidateId, expectedFrom, to, reason, interviewerId, forCandidate);
     }
 
     /**
@@ -103,10 +122,10 @@ public class MoveStage {
      * the interview and queues its email, so no candidate is ever in round 1 without an invite.
      */
     public void enterAiInterview(long candidateId) {
-        apply(candidateId, Stage.SCREENED, Stage.ROUND_1, "Invited to the AI interview", null);
+        apply(candidateId, Stage.SCREENED, Stage.ROUND_1, "Invited to the AI interview", null, null);
     }
 
-    private void apply(long candidateId, Stage expectedFrom, Stage to, String reason, Long interviewerId) {
+    private void apply(long candidateId, Stage expectedFrom, Stage to, String reason, Long interviewerId, String feedback) {
         tx.executeWithoutResult(status -> {
             Candidate candidate = candidate(candidateId);
             if (candidate.stage() != expectedFrom) {
@@ -137,7 +156,8 @@ public class MoveStage {
             // Same transaction: a move that fails sends nothing and books nothing.
             Interviewer interviewer = interviewerId == null ? null : interviewers.find(interviewerId).orElseThrow();
             Booking bookingLink = bookingLinks.afterMove(candidateId, to, interviewer);
-            stageEmails.afterMove(candidate, to, round(plan, to), interviewer, bookingLink);
+            stageEmails.afterMove(candidate, to, round(plan, to), interviewer, bookingLink, feedback);
+            feedbackDrafts.delete(candidateId); // a draft is for the stage it was written in, never a later reject
         });
     }
 

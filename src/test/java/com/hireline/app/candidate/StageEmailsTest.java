@@ -32,6 +32,8 @@ import com.hireline.core.port.CandidateRepository;
 import com.hireline.core.port.EmailOutbox;
 import com.hireline.core.port.GoalRepository;
 import com.hireline.core.port.InterviewerRepository;
+import com.hireline.core.port.RejectionFeedbackDrafts;
+import com.hireline.core.candidate.RejectionFeedbackDraft;
 
 /**
  * Phase 5b.1: emails on stage moves. Addresses are on example.com, which is reserved and reaches no one;
@@ -51,6 +53,8 @@ class StageEmailsTest {
     @Autowired TestRestTemplate http;
     @Autowired RetryEmail retryEmail;
     @Autowired JdbcClient jdbc;
+    @Autowired DraftRejectionFeedback draftFeedback;
+    @Autowired RejectionFeedbackDrafts feedbackDrafts;
 
     @Test
     void movingIntoAHumanRoundQueuesTheNextRoundEmailFifteenMinutesLater() {
@@ -78,6 +82,145 @@ class StageEmailsTest {
 
         moveStage.move(id, Stage.REJECTED, Stage.ROUND_1, "Rejected the wrong candidate", null);
         assertThat(only(id, EmailKind.REJECTION).status()).isEqualTo(EmailStatus.CANCELLED);
+    }
+
+    /** The AI drafts feedback, the recruiter edits it, and the rejection email carries the recruiter's text only. */
+    @Test
+    void aRejectionCarriesTheFeedbackTheRecruiterApproved() {
+        long id = inRoundOne("feedback@example.com");
+        java.util.UUID run = draftFeedback.start(id).orElseThrow();
+        assertThat(draftFeedback.start(id)).as("a double click starts one draft").isEmpty();
+        draftFeedback.draft(id, run);
+        RejectionFeedbackDraft draft = feedbackDrafts.find(id).orElseThrow();
+        assertThat(draft.status()).isEqualTo(RejectionFeedbackDraft.Status.DONE);
+        assertThat(draft.draft()).startsWith("- ").contains("outbound prospecting");
+        assertThat(draft.promptVersion()).isEqualTo("v1");
+
+        moveStage.move(id, Stage.ROUND_1, Stage.REJECTED, "Weak objection handling", null,
+                "- Show your cold-calling results on your resume.");
+
+        assertThat(only(id, EmailKind.REJECTION).body())
+                .contains("not to move forward with your application.\n\nA few notes from us that may help you:\n\n"
+                        + "- Show your cold-calling results on your resume.\n\nWe appreciate")
+                .doesNotContain("Weak objection handling").doesNotContain("outbound prospecting"); // the AI's draft was replaced
+    }
+
+    /** The page's button: drafted in the background, then shown to the recruiter. */
+    @Test
+    void draftWithAiFromThePageFinishesInTheBackground() {
+        long id = inRoundOne("draft-button@example.com");
+        http.postForObject("/candidates/" + id + "/rejection-feedback", null, String.class);
+        await().atMost(Duration.ofSeconds(10)).until(() -> feedbackDrafts.find(id)
+                .map(d -> d.status() != RejectionFeedbackDraft.Status.DRAFTING).orElse(false));
+        assertThat(feedbackDrafts.find(id).orElseThrow().status()).isEqualTo(RejectionFeedbackDraft.Status.DONE);
+    }
+
+    /** A draft belongs to the stage it was written in: a move clears it, so a later reject never sends it unasked. */
+    @Test
+    void aMoveClearsTheDraft() {
+        long id = inRoundOne("cleared@example.com");
+        java.util.UUID run = draftFeedback.start(id).orElseThrow();
+        moveStage.move(id, Stage.ROUND_1, Stage.ROUND_2, null, kavya());
+        assertThat(feedbackDrafts.find(id)).isEmpty();
+        java.util.UUID newRun = draftFeedback.start(id).orElseThrow();
+        draftFeedback.draft(id, run); // the call from before the move lands late: it saves nowhere
+        assertThat(feedbackDrafts.find(id).orElseThrow().status()).isEqualTo(RejectionFeedbackDraft.Status.DRAFTING);
+        draftFeedback.draft(id, newRun);
+        assertThat(feedbackDrafts.find(id).orElseThrow().status()).isEqualTo(RejectionFeedbackDraft.Status.DONE);
+        moveStage.move(id, Stage.ROUND_2, Stage.ROUND_3, null, kavya());
+        assertThat(feedbackDrafts.find(id)).isEmpty();
+        assertThat(http.getForObject("/candidates/" + id, String.class)).contains("Draft with AI")
+                .doesNotContain("outbound prospecting, so make");
+    }
+
+    /** "Draft again" sends the last draft, so the AI writes another version (and the call is still cached by input). */
+    @Test
+    void draftAgainAsksForAnotherVersion() {
+        long id = inRoundOne("again@example.com");
+        draftFeedback.draft(id, draftFeedback.start(id).orElseThrow());
+        assertThat(draftFeedback.start(id)).isPresent();
+        assertThat(feedbackDrafts.find(id).orElseThrow().draft()).as("the last draft stays while the next is written")
+                .contains("outbound prospecting");
+        assertThat(draftFeedback.input(candidates.find(id).orElseThrow(), feedbackDrafts.find(id).orElseThrow().draft()).text())
+                .contains("\"previous_draft\"").contains("outbound prospecting");
+    }
+
+    /** A draft cut off by a restart is FAILED at startup, so the form offers Draft again; a slow one is never cut off. */
+    @Test
+    void aRestartFailsADraftItCutOff() {
+        long id = inRoundOne("stuck@example.com");
+        draftFeedback.start(id);
+        jdbc.sql("UPDATE rejection_feedback_draft SET created_at = now() - interval '10 minutes' WHERE candidate_id = :id")
+                .param("id", id).update();
+        assertThat(draftFeedback.current(id).orElseThrow().status()).as("slow, not stuck").isEqualTo(RejectionFeedbackDraft.Status.DRAFTING);
+        feedbackDrafts.failInterrupted();
+        assertThat(http.getForObject("/candidates/" + id + "/rejection-feedback", String.class)).contains("\"FAILED\"");
+        assertThat(draftFeedback.start(id)).isPresent();
+    }
+
+    /** A draft written from facts that changed since (here the goal's role was renamed) is not offered any more. */
+    @Test
+    void aDraftFromChangedFactsIsNotShown() {
+        long id = inRoundOne("changed-facts@example.com");
+        draftFeedback.draft(id, draftFeedback.start(id).orElseThrow());
+        assertThat(draftFeedback.current(id)).isPresent();
+        long goalId = candidates.find(id).orElseThrow().goalId();
+        jdbc.sql("UPDATE hiring_goal SET role = 'Account Executive' WHERE id = :id").param("id", goalId).update();
+        assertThat(draftFeedback.current(id)).isEmpty();
+        jdbc.sql("UPDATE hiring_goal SET role = 'Sales Development Representative' WHERE id = :id").param("id", goalId).update();
+    }
+
+    /** The browser counts a line break as one character; so does the limit. */
+    @Test
+    void lineBreaksCountAsTheBrowserCountsThem() {
+        long id = inRoundOne("crlf@example.com");
+        String feedback = ("x".repeat(99) + "\r\n").repeat(12); // 1200 as the textarea counts it, 1212 as sent
+        moveStage.move(id, Stage.ROUND_1, Stage.REJECTED, "No", null, feedback);
+        assertThat(only(id, EmailKind.REJECTION).body()).contains("x".repeat(99) + "\n" + "x".repeat(99));
+    }
+
+    @Test
+    void aRejectionWithoutFeedbackReadsAsBefore() {
+        long id = inRoundOne("nofeedback@example.com");
+        moveStage.move(id, Stage.ROUND_1, Stage.REJECTED, "Weak objection handling", null, "  ");
+
+        assertThat(only(id, EmailKind.REJECTION).body())
+                .contains("not to move forward with your application.\n\nWe appreciate").doesNotContain("A few notes");
+    }
+
+    @Test
+    void feedbackOverTheLimitIsRefusedAndNothingMoves() {
+        long id = inRoundOne("long-feedback@example.com");
+        assertThatThrownBy(() -> moveStage.move(id, Stage.ROUND_1, Stage.REJECTED, "No", null, "x".repeat(1201)))
+                .isInstanceOf(InvalidInputException.class).hasMessageContaining("over 1200 characters");
+        assertThat(candidates.find(id).orElseThrow().stage()).isEqualTo(Stage.ROUND_1);
+    }
+
+    /** The AI gets what the candidate may be told: no name, address, resume text, reasons or scores as numbers. */
+    @Test
+    void theAiGetsOnlyWhatTheCandidateMayBeTold() {
+        long id = inRoundOne("ai-input@example.com");
+        moveStage.move(id, Stage.ROUND_1, Stage.ROUND_2, "Private note on the decision", kavya());
+        String input = draftFeedback.input(candidates.find(id).orElseThrow(), null).text();
+
+        assertThat(input).contains("\"role\":\"Sales Development Representative\"").contains("interview round 2")
+                .containsPattern("\\{\"requirement\":\"[^\"]+\",\"required\":\"(yes|no)\",\"shown_on_resume\":") // fixed order
+                .doesNotContain("Email Candidate").doesNotContain("ai-input@example.com")
+                .doesNotContain("Private note on the decision").doesNotContain("\"text\"");
+    }
+
+    /** A recruiter-uploaded CV that never heard from us gets no rejection email, so no feedback is drafted. */
+    @Test
+    void noFeedbackForSomeoneTheRejectionEmailDoesNotReach() {
+        long id = candidates.create(goal(), "Never Contacted", "never@example.com", "f", "text").id();
+        assertThat(draftFeedback.start(id)).isEmpty();
+        assertThat(http.getForObject("/candidates/" + id, String.class)).doesNotContain("data-testid=\"reject-feedback\"");
+        assertThat(http.getForObject("/candidates/" + inRoundOne("offered@example.com"), String.class))
+                .contains("data-testid=\"reject-feedback\"").contains("Draft with AI");
+        // An uploaded CV with no email address in it: the rejection email has nowhere to go.
+        long noEmail = inRoundOne("no-email-later@example.com");
+        jdbc.sql("UPDATE candidate SET email = NULL WHERE id = :id").param("id", noEmail).update();
+        assertThat(draftFeedback.start(noEmail)).isEmpty();
     }
 
     @Test
@@ -235,6 +378,8 @@ class StageEmailsTest {
 
     private long inRoundOne(String email) {
         long id = candidates.create(goal(), "Email Candidate", email, "f", "text").id();
+        // The resume is read, as for anyone a recruiter screens (create alone starts no reading).
+        jdbc.sql("UPDATE candidate SET ai_facts_status = 'DONE' WHERE id = :id").param("id", id).update();
         moveStage.move(id, Stage.APPLIED, Stage.SCREENED, null, null);
         invite.invite(id);
         return id;
