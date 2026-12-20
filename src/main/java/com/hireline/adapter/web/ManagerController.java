@@ -66,6 +66,10 @@ class ManagerController {
         model.addAttribute("proposed", rows.stream().filter(r -> r.decision().status() == ManagerDecision.Status.PROPOSED).toList());
         model.addAttribute("decided", rows.stream().filter(r -> r.decision().status() == ManagerDecision.Status.CONFIRMED).toList());
         model.addAttribute("maxMessage", ManagerTurn.MAX_MESSAGE);
+        // A problem with a proposal that is no longer waiting (it went stale, or was decided): shown above the list.
+        Object problemFor = model.getAttribute("decisionId");
+        model.addAttribute("decisionGone", problemFor != null && rows.stream().noneMatch(r ->
+                r.decision().status() == ManagerDecision.Status.PROPOSED && problemFor.equals(r.decision().id())));
         return "manager/chat";
     }
 

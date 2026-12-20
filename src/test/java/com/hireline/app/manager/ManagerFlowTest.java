@@ -62,6 +62,7 @@ class ManagerFlowTest {
     @Autowired DecideAsManager decide;
     @Autowired ManagerLinks links;
     @Autowired MoveStage moveStage;
+    @Autowired com.hireline.app.candidate.DeleteMyData deleteMyData;
     @Autowired EmailOutbox outbox;
     @Autowired PromptLibrary prompts;
     @Autowired ObjectMapper json;
@@ -100,7 +101,11 @@ class ManagerFlowTest {
         long top = candidate(goal, "Priya Top", Match.YES);
         candidate(goal, "Rahul Second", Match.PARTIAL);
 
-        awaitAnswer(send.send(goal, "Shortlist the top one"));
+        ManagerTurn asked = awaitAnswer(send.send(goal, "Shortlist the top one"));
+        // The manager never sees a handle (they change between answers): code puts the name in; and the line about
+        // the proposal is code's, from what was saved.
+        assertThat(asked.answer()).contains("that is Priya Top.").doesNotContain("C1")
+                .endsWith("1 proposal waits for your confirmation below.");
         ManagerDecision proposed = manager.decisions(goal).getFirst();
         assertThat(proposed.status()).isEqualTo(ManagerDecision.Status.PROPOSED);
         assertThat(proposed.candidateId()).isEqualTo(top);
@@ -130,6 +135,40 @@ class ManagerFlowTest {
         // Once the recruiter acts, the decision no longer asks for anything.
         moveStage.move(top, Stage.APPLIED, Stage.SCREENED, null, null);
         assertThat(http.getForObject("/candidates/" + top, String.class)).doesNotContain("data-testid=\"manager-decision\"");
+    }
+
+    /** Any move between the proposal and the confirm makes it stale: the manager decided on what they saw then. */
+    @Test
+    void aMoveBeforeTheConfirmMakesTheProposalStale() {
+        long goal = goal();
+        long top = candidate(goal, "Priya Top", Match.YES);
+        awaitAnswer(send.send(goal, "Shortlist the top one"));
+        long id = manager.decisions(goal).getFirst().id();
+        moveStage.move(top, Stage.APPLIED, Stage.SCREENED, null, null);
+
+        var form = new org.springframework.util.LinkedMultiValueMap<String, String>();
+        form.add("action", "confirm");
+        form.add("reason", "Great background");
+        String token = manager.token(goal);
+        http.postForEntity("/manager/" + token + "/decisions/" + id, form, String.class);
+        assertThat(manager.findDecision(id).orElseThrow().status()).isEqualTo(ManagerDecision.Status.STALE);
+        assertThat(outbox.findByCandidate(top)).noneMatch(e -> e.kind() == EmailKind.MANAGER_DECISION);
+    }
+
+    /** "Delete my data" also clears the manager's chat turns that showed the candidate. */
+    @Test
+    void erasureClearsTheChatTurnsThatShowedTheCandidate() {
+        long goal = goal();
+        long gone = candidate(goal, "Rahul Leaving", Match.YES);
+        ManagerTurn turn = awaitAnswer(send.send(goal, "Who are the top candidates?"));
+        assertThat(trace(turn.id())).contains("Rahul Leaving");
+
+        assertThat(deleteMyData.delete(candidates.find(gone).orElseThrow().accessToken())).isTrue();
+        ManagerTurn cleared = manager.findTurn(turn.id()).orElseThrow();
+        assertThat(cleared.message()).startsWith("(Removed");
+        assertThat(cleared.answer()).startsWith("(Removed");
+        assertThat(jdbc.sql("SELECT trace IS NULL FROM manager_turn WHERE id = :id").param("id", turn.id())
+                .query(Boolean.class).single()).isTrue();
     }
 
     @Test
@@ -171,6 +210,17 @@ class ManagerFlowTest {
         assertThatThrownBy(() -> decide.confirm(goal, pass, "no SaaS background")).hasMessageContaining("moved on");
         assertThat(manager.findDecision(pass).orElseThrow().status()).isEqualTo(ManagerDecision.Status.STALE);
         assertThat(outbox.findByCandidate(top)).noneMatch(e -> e.kind() == EmailKind.MANAGER_DECISION);
+
+        // A proposal after the reply in the same step still runs: the page never misses one the AI made.
+        long other = candidate(goal, "Asha Next", Match.YES);
+        ManagerTurn replyFirst = scripted(goal, "Shortlist Asha, strong closer", """
+                {"calls": [{"tool": "list_candidates"},
+                           {"tool": "reply", "text": "Done."},
+                           {"tool": "propose_decision", "candidate": "C1", "decision": "shortlist", "reason": "strong closer"}]}
+                """);
+        assertThat(replyFirst.answer()).isEqualTo("Done.\n\n1 proposal waits for your confirmation below.");
+        assertThat(manager.decisionsFor(other)).singleElement()
+                .satisfies(d -> assertThat(d.reason()).isEqualTo("strong closer"));
 
         // An AI that never replies stops at 5 steps, with a plain answer.
         ManagerTurn looping = scripted(goal, "Who is top?", "{\"calls\": [{\"tool\": \"list_candidates\"}]}");

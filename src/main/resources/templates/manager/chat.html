@@ -4,8 +4,6 @@
     <meta charset="utf-8">
     <title>Your candidates</title>
     <link rel="stylesheet" href="/app.css">
-    <!-- While the assistant answers, the page reloads itself (no form is open to lose: sending waits for the answer). -->
-    <meta th:if="${answering}" http-equiv="refresh" content="2">
 </head>
 <body>
 <h1 th:text="|Your candidates: ${goal.role()}|">Your candidates: SDR</h1>
@@ -46,6 +44,8 @@
     </form>
 </section>
 
+<ul class="problems" th:if="${decisionGone}"><li th:text="${decisionProblem}" data-testid="decision-problem">problem</li></ul>
+
 <section th:unless="${proposed.isEmpty()}" data-testid="proposals">
     <h2>Waiting for you</h2>
     <p class="muted">The assistant proposed these from your messages. Confirm with your reason (the recruiter sees it),
@@ -76,5 +76,15 @@
     </table>
     <p class="muted">The recruiter has been emailed each one, and moves or rejects the candidate.</p>
 </section>
+<!-- While the assistant answers, reload every 2 s, but never over a reason being typed under "Waiting for you". -->
+<script th:if="${answering}">
+    setInterval(() => {
+        const typing = [...document.querySelectorAll('[data-testid=decision-reason]')]
+            .some(box => box === document.activeElement || box.value !== box.defaultValue);
+        if (!typing) {
+            location.reload();
+        }
+    }, 2000);
+</script>
 </body>
 </html>

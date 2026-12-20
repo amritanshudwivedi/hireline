@@ -5,8 +5,10 @@ import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.sql.Types;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -60,14 +62,26 @@ class JdbcManagerRepository implements ManagerRepository {
 
     @Override
     public void finishTurn(long id, ManagerTurn.Status status, String answer, String error, String trace,
-                           String promptVersion, String model) {
+                           String promptVersion, String model, Collection<Long> candidateIds) {
         jdbc.sql("""
                 UPDATE manager_turn SET status = :status, answer = :answer, error = :error, trace = CAST(:trace AS jsonb),
-                       prompt_version = :pv, model = :model, answered_at = now()
+                       prompt_version = :pv, model = :model, answered_at = now(),
+                       candidate_ids = CAST(string_to_array(:ids, ',') AS bigint[])
                 WHERE id = :id AND status = 'ANSWERING'
                 """).param("id", id).param("status", status.name()).param("answer", answer, Types.VARCHAR)
+                .param("ids", candidateIds.stream().map(String::valueOf).collect(Collectors.joining(",")))
                 .param("error", error, Types.VARCHAR).param("trace", trace, Types.VARCHAR)
                 .param("pv", promptVersion, Types.VARCHAR).param("model", model, Types.VARCHAR).update();
+    }
+
+    @Override
+    public int forget(long candidateId) {
+        return jdbc.sql("""
+                UPDATE manager_turn SET message = '(Removed: a candidate in it deleted their data.)',
+                       answer = CASE WHEN answer IS NULL THEN NULL ELSE '(Removed: a candidate in it deleted their data.)' END,
+                       trace = NULL, candidate_ids = '{}'
+                WHERE :id = ANY(candidate_ids)
+                """).param("id", candidateId).update();
     }
 
     @Override
@@ -81,12 +95,12 @@ class JdbcManagerRepository implements ManagerRepository {
 
     @Override
     public Optional<ManagerDecision> propose(long goalId, long candidateId, long turnId, ManagerDecision.Kind decision,
-                                             String reason) {
+                                             String reason, Stage forStage) {
         try {
             return Optional.of(jdbc.sql("""
-                    INSERT INTO manager_decision (goal_id, candidate_id, turn_id, decision, reason, status)
-                    VALUES (:goalId, :candidateId, :turnId, :decision, :reason, 'PROPOSED') RETURNING *
-                    """).param("goalId", goalId).param("candidateId", candidateId).param("turnId", turnId)
+                    INSERT INTO manager_decision (goal_id, candidate_id, turn_id, decision, reason, status, for_stage)
+                    VALUES (:goalId, :candidateId, :turnId, :decision, :reason, 'PROPOSED', :stage) RETURNING *
+                    """).param("goalId", goalId).param("stage", forStage.name()).param("candidateId", candidateId).param("turnId", turnId)
                     .param("decision", decision.name()).param("reason", reason, Types.VARCHAR)
                     .query(this::decision).single());
         } catch (DuplicateKeyException e) {
@@ -112,11 +126,11 @@ class JdbcManagerRepository implements ManagerRepository {
     }
 
     @Override
-    public boolean confirm(long id, String reason, Stage forStage) {
+    public boolean confirm(long id, String reason) {
         return jdbc.sql("""
-                UPDATE manager_decision SET status = 'CONFIRMED', reason = :reason, for_stage = :stage, decided_at = now()
+                UPDATE manager_decision SET status = 'CONFIRMED', reason = :reason, decided_at = now()
                 WHERE id = :id AND status = 'PROPOSED'
-                """).param("id", id).param("reason", reason).param("stage", forStage.name()).update() == 1;
+                """).param("id", id).param("reason", reason).update() == 1;
     }
 
     @Override

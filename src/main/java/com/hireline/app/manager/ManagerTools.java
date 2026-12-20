@@ -72,6 +72,11 @@ class ManagerTools {
         return reply;
     }
 
+    /** Everyone whose data a tool returned in this answer. */
+    java.util.Collection<Long> seen() {
+        return List.copyOf(handles.values());
+    }
+
     int proposals() {
         return proposals;
     }
@@ -195,17 +200,21 @@ class ManagerTools {
         if (!reason.isEmpty() && !ManagerCall.ownWords(reason, managerMessage)) {
             return error("the reason must be the manager's own words from their message; leave it empty and they will type it");
         }
-        var saved = manager.propose(goalId, c.id(), turnId, kind, reason.isEmpty() ? null : reason);
+        var saved = manager.propose(goalId, c.id(), turnId, kind, reason.isEmpty() ? null : reason, c.stage());
         if (saved.isEmpty()) {
             return error("this proposal is already waiting for the manager");
         }
         proposals++;
         return json.createObjectNode().put("ok", true)
-                .put("note", "Proposed. The manager confirms it on the page; nothing happens until they do.");
+                .put("note", "Proposed. The manager confirms it on the page; nothing happens until they do. The page tells them.");
     }
 
+    /** The manager never sees a handle: they change between answers. Each one in the reply becomes the name. */
     private JsonNode reply(String text) {
-        String t = text.strip();
+        String t = java.util.regex.Pattern.compile("\\bC(\\d+)\\b").matcher(text.strip()).replaceAll(m -> {
+            Candidate c = candidate("C" + m.group(1));
+            return java.util.regex.Matcher.quoteReplacement(c == null ? m.group() : c.name());
+        });
         reply = t.length() > ManagerCall.MAX_REPLY ? t.substring(0, ManagerCall.MAX_REPLY) + "…" : t;
         return json.createObjectNode().put("ok", true);
     }
@@ -226,9 +235,10 @@ class ManagerTools {
         return id == null ? null : candidates.find(id).filter(c -> c.goalId() == goalId).orElse(null);
     }
 
+    /** The newest interview, if it is scored: after a re-invite an older result no longer counts (as on the candidate page). */
     private Optional<Interview> latestInterview(long candidateId) {
-        return interviews.findByCandidate(candidateId).stream().filter(i -> i.scoringStatus() == ScoringStatus.DONE)
-                .max(Comparator.comparingLong(Interview::id));
+        return interviews.findByCandidate(candidateId).stream().max(Comparator.comparingLong(Interview::id))
+                .filter(i -> i.scoringStatus() == ScoringStatus.DONE);
     }
 
     /** The interviewer's verdict per round (newest), never their notes or transcript, nor a recruiter's note. */

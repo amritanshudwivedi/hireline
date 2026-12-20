@@ -11,6 +11,8 @@ CREATE TABLE manager_turn (
     answer         text,
     error          text,
     trace          jsonb,
+    -- Everyone whose data the tools returned in this turn: "delete my data" clears the turn (erasure means erasure).
+    candidate_ids  bigint[]    NOT NULL DEFAULT '{}',
     prompt_version text,
     model          text,
     created_at     timestamptz NOT NULL DEFAULT now(),
@@ -30,7 +32,8 @@ CREATE TABLE manager_decision (
     decision     text        NOT NULL CHECK (decision IN ('SHORTLIST', 'PASS')),
     reason       text,
     status       text        NOT NULL CHECK (status IN ('PROPOSED', 'CONFIRMED', 'DISMISSED', 'STALE')),
-    for_stage    text,
+    -- The stage the candidate was in when it was proposed: a move before the manager confirms makes it STALE.
+    for_stage    text        NOT NULL,
     created_at   timestamptz NOT NULL DEFAULT now(),
     decided_at   timestamptz
 );

@@ -96,7 +96,6 @@ public class ManagerAssistant {
         try {
             Prompt prompt = prompts.load(PROMPT_NAME, PROMPT_VERSION);
             promptVersion = prompt.version();
-            steps:
             for (int step = 1; step <= ManagerCall.MAX_STEPS; step++) {
                 var result = llm.callUncached(new LlmRequest(prompt.name(), prompt.version(), prompt.text(),
                         input(turn, step, tools, trace)).forGoal(turn.goalId()), new ManagerStepReader());
@@ -110,9 +109,9 @@ public class ManagerAssistant {
                         entry.put("decision", call.decision());
                     }
                     entry.set("result", tools.run(call));
-                    if (tools.reply() != null) {
-                        break steps;
-                    }
+                }
+                if (tools.reply() != null) { // every call of the step ran, a proposal after the reply included
+                    break;
                 }
             }
         } catch (LlmCallFailedException e) {
@@ -124,13 +123,18 @@ public class ManagerAssistant {
         }
         String model = models.isEmpty() ? null : String.join(", ", models);
         if (failure != null) {
-            manager.finishTurn(turnId, ManagerTurn.Status.FAILED, null, failure, text(trace), promptVersion, model);
+            manager.finishTurn(turnId, ManagerTurn.Status.FAILED, null, failure, text(trace), promptVersion, model, tools.seen());
             return;
         }
         String answer = tools.reply() != null ? tools.reply()
                 : "I stopped at my limit of " + ManagerCall.MAX_STEPS + " steps before writing an answer. Please ask in a "
-                        + "simpler way." + (tools.proposals() > 0 ? " My proposals are below." : "");
-        manager.finishTurn(turnId, ManagerTurn.Status.DONE, answer, null, text(trace), promptVersion, model);
+                        + "simpler way.";
+        // Written by code from what was saved, never the AI's claim.
+        if (tools.proposals() > 0) {
+            answer += "\n\n" + (tools.proposals() == 1 ? "1 proposal waits" : tools.proposals() + " proposals wait")
+                    + " for your confirmation below.";
+        }
+        manager.finishTurn(turnId, ManagerTurn.Status.DONE, answer, null, text(trace), promptVersion, model, tools.seen());
     }
 
     /** JSON data: the manager's message (untrusted), a few earlier answers, and what happened so far in this answer. */

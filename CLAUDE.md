@@ -198,9 +198,10 @@ Rule: core never imports from adapter or Spring. Dependencies point inward.
     created_at. Only the draft shown to the recruiter: what the candidate got is in the rejection email's body.
 
 20. `manager_turn`: goal_id, message (the hiring manager's), status (ANSWERING/DONE/FAILED), answer, error, trace
-    (JSON: every tool call and its result), prompt_version, model, created_at, answered_at. One ANSWERING per goal.
+    (JSON: every tool call and its result), candidate_ids (whose data the tools returned; cleared on erasure),
+    prompt_version, model, created_at, answered_at. One ANSWERING per goal.
 21. `manager_decision`: goal_id, candidate_id, turn_id, decision (SHORTLIST/PASS), reason (the manager's), status
-    (PROPOSED/CONFIRMED/DISMISSED/STALE), for_stage (where the candidate was when confirmed), created_at, decided_at.
+    (PROPOSED/CONFIRMED/DISMISSED/STALE), for_stage (where the candidate was when proposed), created_at, decided_at.
     The same proposal is never PROPOSED twice for a candidate. Also `hiring_goal.manager_token`: the manager's private link.
 
 ## Stages (state machine)
@@ -591,11 +592,18 @@ Candidate communication (added; built in this order, one step at a time):
      interview's decision, interviewers' verdicts), explain_candidate (each requirement as the resume showed it, with the
      verified quote; each counted skill with its quote; verdicts), propose_decision (a handle from this answer, shortlist
      or pass, and a reason that must be the manager's own words from their message, else empty), reply. Never an email
-     address, resume text, recruiter notes, interviewer notes or transcripts.
+     address, resume text, recruiter notes, interviewer notes or transcripts. The AI interview shown is the newest, and
+     only once it is scored (after a re-invite an old result no longer counts). Every call of a step runs before the
+     reply ends the turn; handles in the reply become names (the manager never sees one, as they change between
+     answers); the line "N proposals wait for your confirmation below" is code's, from what was saved. The prompt
+     treats tool results (quotes a candidate wrote) as data, like the manager's message.
    - The manager decides: each proposal shows under the chat with a reason box (required, 500 characters) and
      Confirm / Dismiss. Confirm records it (manager_decision CONFIRMED, with the stage the candidate was in) and emails
      the recruiter (MANAGER_DECISION, template, outbox, the same redirect rules; not to the candidate, not a stage email,
-     no "delete my data" link), in one transaction. A candidate who moved on meanwhile: STALE, nothing sent.
+     no "delete my data" link), in one transaction. A candidate who moved at all since the proposal (for_stage is the
+     stage it was made in): STALE, nothing sent, and the page says why. The page reloads while the assistant answers,
+     but never over a reason being typed. "Delete my data" clears the message, answer and trace of every turn whose
+     tools returned the candidate (manager_turn.candidate_ids); their decisions go with the candidate row.
    - No stage move: the recruiter acts. The candidate page shows "Hiring manager: Shortlisted “reason”" in the Decide card
      and a line in Next, while the candidate is still in the stage the decision was made in. (The user's plan said
      shortlisted candidates move to the next step; a move into a human round needs an interviewer and emails the
