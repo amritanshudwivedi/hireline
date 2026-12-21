@@ -1,5 +1,8 @@
 package com.hireline.adapter.email;
 
+import jakarta.mail.MessagingException;
+import jakarta.mail.internet.MimeMessage;
+
 import java.util.Set;
 
 import org.springframework.boot.autoconfigure.mail.MailProperties;
@@ -7,11 +10,12 @@ import org.springframework.mail.MailAuthenticationException;
 import org.springframework.mail.MailException;
 import org.springframework.mail.MailSendException;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
-import org.springframework.mail.SimpleMailMessage;
+import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.stereotype.Component;
 
 import com.hireline.app.email.MailRouting;
+import com.hireline.core.email.EmailHtml;
 import com.hireline.core.email.EmailRejectedException;
 import com.hireline.core.email.EmailServerUnavailableException;
 import com.hireline.core.email.OutgoingEmail;
@@ -49,11 +53,17 @@ class SmtpEmailSender implements EmailSender {
 
     @Override
     public void send(OutgoingEmail email) {
-        SimpleMailMessage message = new SimpleMailMessage();
-        message.setFrom(routing.from());
-        message.setTo(email.to());
-        message.setSubject(email.subject());
-        message.setText(email.body());
+        // Multipart: the plain text (what the outbox stores) and the HTML built from it (EmailHtml).
+        MimeMessage message = mail.createMimeMessage();
+        try {
+            MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
+            helper.setFrom(routing.from());
+            helper.setTo(email.to());
+            helper.setSubject(email.subject());
+            helper.setText(email.body(), EmailHtml.render(email.subject(), email.body()));
+        } catch (MessagingException e) {
+            throw new EmailRejectedException("Could not build the email: " + e.getMessage(), e);
+        }
         try {
             mail.send(message);
         } catch (MailException e) {

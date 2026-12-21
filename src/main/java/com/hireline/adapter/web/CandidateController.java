@@ -181,6 +181,20 @@ class CandidateController {
                 .orElse(new FeedbackDraftView("NONE", null));
     }
 
+    /**
+     * One email's HTML part, as the sender builds it (EmailHtml), for the preview frame on the candidate page. Only an
+     * email of this candidate; the frame is sandboxed, and the header below stops any script even if opened directly.
+     */
+    @GetMapping(value = "/candidates/{id}/emails/{emailId}/html", produces = "text/html;charset=UTF-8")
+    @ResponseBody
+    org.springframework.http.ResponseEntity<String> emailHtml(@PathVariable long id, @PathVariable long emailId) {
+        return emails.findByCandidate(id).stream().filter(e -> e.id() == emailId).findFirst()
+                .map(e -> org.springframework.http.ResponseEntity.ok()
+                        .header("Content-Security-Policy", "sandbox; default-src 'none'; style-src 'unsafe-inline'")
+                        .body(com.hireline.core.email.EmailHtml.render(e.subject(), e.body())))
+                .orElseGet(() -> org.springframework.http.ResponseEntity.notFound().build());
+    }
+
     /** The interviewer's feedback on the human round the candidate is in: saved without a move. */
     @PostMapping("/candidates/{id}/feedback")
     String saveFeedback(@PathVariable long id, @RequestParam Stage round, @RequestParam(required = false) String feedback,

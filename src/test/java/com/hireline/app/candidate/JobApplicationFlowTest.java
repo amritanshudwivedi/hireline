@@ -80,6 +80,17 @@ class JobApplicationFlowTest {
         String deleteLink = "/privacy/" + candidate.accessToken();
         assertThat(sent.getFirst().body()).contains("Hi Priya Sharma,").contains(deleteLink);
 
+        // The candidate page shows the HTML version in a sandboxed frame, served only for this candidate's emails.
+        long emailId = jdbc.sql("SELECT id FROM email_message WHERE candidate_id = :id").param("id", candidate.id())
+                .query(Long.class).single();
+        String preview = "/candidates/" + candidate.id() + "/emails/" + emailId + "/html";
+        assertThat(http.getForObject("/candidates/" + candidate.id(), String.class)).contains(preview);
+        var html = http.getForEntity(preview, String.class);
+        assertThat(html.getBody()).contains("Hi Priya Sharma,").contains("HireLine").contains("href=\"");
+        assertThat(html.getHeaders().getFirst("Content-Security-Policy")).startsWith("sandbox");
+        assertThat(http.getForEntity("/candidates/" + (candidate.id() + 1000) + "/emails/" + emailId + "/html",
+                String.class).getStatusCode().value()).isEqualTo(404);
+
         // Delete my data: confirm page, then everything goes, including the file.
         assertThat(http.getForObject(deleteLink, String.class)).contains("Priya Sharma").contains("Withdraw and delete");
         Path file = Path.of("target/test-uploads", candidate.resumeFile());
