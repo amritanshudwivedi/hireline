@@ -2,8 +2,7 @@ Subject: Your application for {{role}}
 
 Hi {{name}},
 
-Thank you for the time you have given to our process for the {{role}} role.
-After careful review, we have decided not to move forward with your application.
+Thank you for the time you have given to our process for the {{role}} role. After careful review, we have decided not to move forward with your application.
 {{feedback}}
 We appreciate your interest and wish you the very best in your search.
 

@@ -9,8 +9,8 @@ Round {{roundNumber}}: {{roundName}}
 What it checks: {{checks}}
 When: {{when}}
 
-Your page has their resume, and the form for your verdict after the interview (with notes and the transcript if
-you have one): {{pageLink}}
+Open your page to read their resume before the interview, and to send your verdict after it (with notes, and the transcript if you have one):
+{{pageLink}}
 
 This link is private to you: please do not forward it.
 

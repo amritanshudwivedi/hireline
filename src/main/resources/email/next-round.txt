@@ -8,8 +8,10 @@ Round {{roundNumber}}: {{roundName}}
 With: {{interviewerName}}, {{interviewerRole}}
 What it covers: {{checks}}
 
-Pick a time that suits you with {{interviewerName}} here: {{bookingLink}}
-The link works until {{bookingExpires}}. Times are shown in Indian Standard Time.
+Pick a time that suits you with {{interviewerName}}:
+{{bookingLink}}
+
+The link works until {{bookingExpires}}. Times are shown in Indian Standard Time (IST).
 
 Best regards,
 The hiring team

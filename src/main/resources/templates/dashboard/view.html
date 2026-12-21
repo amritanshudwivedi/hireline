@@ -2,6 +2,7 @@
 <html xmlns:th="http://www.thymeleaf.org">
 <head>
     <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>HireLine · Dashboard</title>
     <link rel="stylesheet" href="/app.css">
     <!-- While the agent is looking, reload every 3 s (this page has no form to lose). Not a meta refresh: to the
@@ -143,6 +144,7 @@
         </ul>
     </section>
 
+    <section aria-labelledby="funnel-heading">
     <h2 id="funnel-heading">How many reached each stage</h2>
     <p class="muted">Each bar counts everyone who got at least that far; the share that moves on is measured once a step
         has enough decisions, assumed until then.</p>
@@ -195,9 +197,10 @@
             </tr>
         </table>
     </details>
+    </section>
 </th:block>
 
-<th:block th:if="${hours != null}">
+<section th:if="${hours != null}">
     <h2>Time saved</h2>
     <p class="big" data-testid="hours-saved">AI saved the recruiter about
         <span th:text="${#numbers.formatDecimal(hours.hours(), 1, 1)}">4.5</span> hours (estimate)</p>
@@ -210,7 +213,7 @@
             The minutes are fixed settings, not measured time.
         </p>
     </details>
-</th:block>
+</section>
 </main>
 </body>
 </html>

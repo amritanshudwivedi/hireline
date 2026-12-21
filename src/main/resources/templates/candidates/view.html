@@ -2,6 +2,7 @@
 <html xmlns:th="http://www.thymeleaf.org">
 <head>
     <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>HireLine · Candidate</title>
     <link rel="stylesheet" href="/app.css">
     <meta th:if="${candidate.aiFactsStatus().name() == 'EXTRACTING'}" http-equiv="refresh" content="2">
@@ -202,7 +203,8 @@
         <!-- The interviewer's newest verdict, and separately the recruiter's newest note: neither hides the other. -->
         <div th:each="f : ${feedbackShown}" data-testid="round-feedback" class="feedback-entry">
             <p><b>Feedback</b>
-                <span class="badge approved" th:if="${f.verdict() != null}" data-testid="interviewer-verdict"
+                <span class="badge" th:if="${f.verdict() != null}" data-testid="interviewer-verdict"
+                      th:classappend="${f.verdict().name() == 'STRONG_HIRE'} ? 'approved' : (${f.verdict().name() == 'NO_HIRE'} ? 'failed' : 'pending')"
                       th:text="${f.verdict().label()}">Strong hire</span>
                 <span class="muted" th:text="${f.source().name() == 'INTERVIEWER'} ? |from the interviewer, ${@labels.time(f.createdAt())}|
                                                                                 : |entered by the recruiter, ${@labels.time(f.createdAt())}|">(19 Dec)</span></p>

@@ -2,6 +2,7 @@
 <html xmlns:th="http://www.thymeleaf.org">
 <head>
     <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>HireLine · Company</title>
     <link rel="stylesheet" href="/app.css">
 </head>
@@ -21,7 +22,7 @@
         <span class="muted" th:text="|· version ${doc.version()}, ${@labels.time(doc.createdAt())}|">· version 1</span></h2>
     <p><b th:text="${doc.title()}">Medibook Labs</b></p>
     <pre class="transcript" th:text="${doc.body()}">body</pre>
-    <details th:attr="open=${editing == doc.kind().name()} ? 'open' : null" data-testid="replace-doc">
+    <details class="button-toggle" th:attr="open=${editing == doc.kind().name()} ? 'open' : null" data-testid="replace-doc">
         <summary>Replace</summary>
         <ul class="problems" th:if="${editing == doc.kind().name()}">
             <li th:each="p : ${problems}" th:text="${p}">problem</li>

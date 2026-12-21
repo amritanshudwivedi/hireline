@@ -241,3 +241,50 @@ details.change-verdict > summary { display: inline-block; list-style: none; marg
 details.change-verdict > summary::-webkit-details-marker { display: none; }
 details.change-verdict[open] > summary { display: none; }
 .no-email { color: var(--ink-2); font-size: .9rem; }
+
+/* ── Consistency pass (21 Dec). ── */
+/* The page's column may shrink below its widest child, so the wide goal board scrolls inside its card instead of
+   pushing the whole page sideways. */
+body.app > main { min-width: 0; }
+/* Day groups on the booking page: the same hairline frame as a card, times as tappable chips. */
+fieldset { border: 1px solid var(--line); border-radius: 8px; padding: .4rem .9rem .6rem; margin: .6rem 0; }
+legend { padding: 0 .3rem; font-weight: 600; font-size: .92rem; color: var(--ink-2); }
+fieldset label.inline { margin: .25rem .35rem .25rem 0; padding: .2rem .55rem; border: 1px solid var(--line);
+    border-radius: 999px; color: var(--ink); cursor: pointer; }
+fieldset label.inline:has(input:checked) { border-color: var(--blue); background: var(--blue-soft); }
+/* A danger button outside the Reject panel (the candidate's own "delete my data"). */
+button.danger:hover { background: #912018; border-color: #912018; }
+
+/* An action that opens a form in place (Replace a company document, change a booked time): its summary looks like a
+   secondary button, as "Change verdict" does, so it does not read as a fold-out note. */
+details.button-toggle > summary { display: inline-block; list-style: none; margin: .4rem 0; padding: .4rem .9rem;
+    border: 1px solid #cfd5e0; border-radius: 6px; background: #fff; cursor: pointer; font-weight: 500; color: var(--ink); }
+details.button-toggle > summary::-webkit-details-marker { display: none; }
+details.button-toggle > summary:hover, details.change-verdict > summary:hover { border-color: #aeb7c7; }
+details.button-toggle[open] > summary { background: var(--line-2); }
+
+/* Phones: the sidebar becomes a bar of links above the page; wide tables scroll inside their card. */
+@media (max-width: 760px) {
+    body { margin: 1rem auto; padding: 0 1rem; }
+    h1 { font-size: 1.45rem; }
+    body.app { display: block; }
+    body.app > main { padding: 1rem 1rem 3rem; }
+    .sidebar { display: flex; flex-wrap: wrap; align-items: center; gap: .2rem; padding: .6rem .8rem; }
+    .sidebar a { padding: .3rem .6rem; font-size: .88rem; margin: 0; }
+    .sidebar a.brand { font-size: 1.05rem; padding: 0 .6rem 0 .2rem; }
+    .sidebar .tagline { display: none; }
+    /* As specific as the canvas-table rule above (overflow: hidden), so it wins. */
+    body.app > main > table, body.app table { display: block; overflow-x: auto; }
+    .funnel { grid-template-columns: minmax(5rem, 7rem) 1fr; }
+    .funnel-note { grid-column: 2; margin-top: -.2rem; }
+    .funnel-label { text-align: left; }
+    .facts { grid-template-columns: 1fr; gap: .1rem; }
+    .facts > dd { margin-bottom: .5rem; }
+    .turn { max-width: 92%; }
+    input[size] { width: 100%; }
+    select { max-width: 100%; }
+    .badge { white-space: normal; }
+    /* Tap-sized: at least 40px tall. */
+    button:not(.link), a.primary, .reject-panel > summary, details.button-toggle > summary, details.change-verdict > summary {
+        min-height: 2.5rem; }
+}

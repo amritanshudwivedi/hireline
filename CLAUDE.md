@@ -721,6 +721,12 @@ Candidate communication (added; built in this order, one step at a time):
    Second pass (20 Dec, docs/ui-declutter-plan.md): one look in app.css (canvas, cards, chips); on the candidate page a
    Decide card, a round card (status chip, booking, interviewer, feedback), copy buttons instead of raw links, the
    recruiter's own feedback box and optional notes folded, and Records (History, Emails, resume) at the bottom.
+   Consistency pass (21 Dec): every page has a phone viewport; under 760px the sidebar becomes a bar of links and wide
+   tables scroll in their card; the main column may shrink, so the goal board scrolls inside its card instead of the
+   page. One primary button on each candidate-facing page (Apply, Start, Send); "delete my data" is a red button. An
+   interviewer's verdict chip is green for Strong hire, amber for Weak hire, red for Do not hire, on every page. Booking
+   times are chips in framed day groups. Counts read "1 candidate waits" / "5 candidates wait", never "(s)". An unknown
+   address or an unhandled error shows HireLine's own page (templates/error.html: the status only, never the exception).
 
 P1 (only if 1 to 6 are done): budget-aware resume unlocking; AI notes from a pasted interview transcript (done in step 10, on the interviewer's page);
 a "Why did the AI decide this?" page per candidate (each AI step with its evidence quotes, prompt_version,

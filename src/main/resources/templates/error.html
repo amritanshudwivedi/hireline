@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>HireLine · Page not available</title>
+    <link rel="stylesheet" href="/app.css">
+</head>
+<!-- Spring Boot's error page for any unhandled error or unknown address (in place of its Whitelabel page). It shows
+     the status only, never the exception or a stack trace. -->
+<body>
+<h1 th:text="${status == 404} ? 'Page not found' : 'Something went wrong'">Page not found</h1>
+<p th:if="${status == 404}">This link does not lead anywhere. It may be mistyped, or what it pointed to was removed.</p>
+<p th:unless="${status == 404}">The page could not be shown. Try again in a moment.</p>
+<p class="muted" th:text="|Error ${status}|">Error 404</p>
+</body>
+</html>

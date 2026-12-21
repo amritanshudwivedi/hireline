@@ -2,6 +2,7 @@
 <html xmlns:th="http://www.thymeleaf.org">
 <head>
     <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <title th:text="${goal.role()} ?: 'Job'">Job</title>
     <link rel="stylesheet" href="/app.css">
 </head>
@@ -45,7 +46,7 @@
             I agree that my resume is stored and read by AI to compare it with this role's requirements.
             A person makes every decision, and I can delete my data at any time with the link in our email.
         </label>
-        <button>Apply</button>
+        <button class="primary">Apply</button>
     </form>
 </th:block>
 </body>

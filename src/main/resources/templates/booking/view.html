@@ -2,6 +2,7 @@
 <html xmlns:th="http://www.thymeleaf.org">
 <head>
     <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Book your interview</title>
     <link rel="stylesheet" href="/app.css">
 </head>
@@ -31,7 +32,7 @@
     <p th:if="${view.changeWhy() != null}" class="muted" data-testid="change-closed" th:text="${view.changeWhy()}">
         Changes close 24 hours before the interview.</p>
     <!-- Self-service: the candidate moves their own time; the old one is freed and a new confirmation goes out. -->
-    <details th:if="${view.changeable()}" data-testid="change-time" th:attr="open=${taken or !problems.isEmpty()} ? 'open' : null">
+    <details class="button-toggle" th:if="${view.changeable()}" data-testid="change-time" th:attr="open=${taken or !problems.isEmpty()} ? 'open' : null">
         <summary th:text="|Need another time? Change it (${view.changesLeft() == 1 ? 'one more change' : view.changesLeft() + ' changes'} left)|">
             Need another time?</summary>
         <form method="post" th:action="@{/book/{t}/change(t=${b.token()})}">
