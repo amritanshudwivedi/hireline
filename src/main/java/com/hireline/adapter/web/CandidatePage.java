@@ -11,7 +11,6 @@ import com.hireline.core.candidate.Stage;
 import com.hireline.core.candidate.StageEvent;
 import com.hireline.core.interview.Interview;
 import com.hireline.core.interviewer.InterviewerSuggestion;
-import com.hireline.core.profile.Round;
 import com.hireline.core.profile.RoundPlan;
 import com.hireline.core.scheduling.RoundStatus;
 import com.hireline.core.scoring.ResumeScore;

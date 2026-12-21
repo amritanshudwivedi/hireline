@@ -204,7 +204,7 @@ class ProfileDraftReader implements OutputReader<AiProfileDraft> {
         if (parts == null || !parts.isObject()) {
             throw new InvalidLlmOutputException("missing 'interview_spec.parts'");
         }
-        parts.fields().forEachRemaining(entry -> {
+        parts.properties().forEach(entry -> {
             InterviewStage part = part(entry.getKey());
             if (part == null || part == InterviewStage.OPENING) {
                 throw new InvalidLlmOutputException("unknown interview part: " + entry.getKey());
