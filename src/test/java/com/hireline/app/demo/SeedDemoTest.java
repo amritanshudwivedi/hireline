@@ -35,6 +35,7 @@ import com.hireline.core.scoring.ResumeScorer;
 class SeedDemoTest {
 
     @Autowired SeedDemo seedDemo;
+    @Autowired com.hireline.app.agent.AskAgent askAgent;
     @Autowired PipelineForecast pipeline;
     @Autowired BarRelaxation barRelaxation;
     @Autowired DropReport drops;
@@ -180,6 +181,10 @@ class SeedDemoTest {
                 .doesNotContain("data-testid=\"drop-why\"");
         assertThat(http.getForObject("/dashboard?goal=" + inside, String.class)).contains("data-testid=\"drop-why\"")
                 .doesNotContain("data-testid=\"drop-none\"");
+        // Code review: the agent's get_biggest_drop says the same as the card, so its summary cannot call 86% a drop.
+        long run = askAgent.ask(ae).id();
+        String trace = awaitTrace(run);
+        assertThat(trace).contains("No big drop: every step moves at least 80% of people on");
         assertThat(jdbc.sql("""
                 SELECT c.name || ' ' || f.verdict FROM round_feedback f JOIN candidate c ON c.id = f.candidate_id
                 WHERE c.goal_id = :goal AND c.stage = 'ROUND_3' ORDER BY c.name
@@ -236,6 +241,25 @@ class SeedDemoTest {
         assertThat(jdbc.sql("SELECT count(DISTINCT goal_id) FROM llm_usage WHERE cost_usd > 0").query(Integer.class)
                 .single()).isEqualTo(4);
         assertThat(http.getForObject("/usage", String.class)).contains("Inside Sales Representative");
+    }
+
+    /** The run's trace once it has ended (the agent runs in the background). */
+    private String awaitTrace(long runId) {
+        for (int i = 0; i < 100; i++) {
+            String status = jdbc.sql("SELECT status FROM agent_run WHERE id = :id").param("id", runId)
+                    .query(String.class).single();
+            if (!status.equals("RUNNING")) {
+                return jdbc.sql("SELECT trace::text FROM agent_run WHERE id = :id").param("id", runId)
+                        .query(String.class).single();
+            }
+            try {
+                Thread.sleep(100);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                break;
+            }
+        }
+        throw new AssertionError("The agent run did not end");
     }
 
     private long goalId(String role) {

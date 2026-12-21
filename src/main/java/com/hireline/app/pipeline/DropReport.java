@@ -110,7 +110,7 @@ public class DropReport {
                                 "Make \"" + missed.what() + "\" a nice-to-have: it starts a draft that shows who changes before you approve.",
                                 FixKind.RELAX, missed.what())
                         : new Reason(missed.count() + " of " + missed.of() + " rejected here missed \"" + missed.what() + "\".",
-                                "Relaxing it would add under half a hire, so it is not suggested: share the job link for more applicants.",
+                                "Relaxing it is not suggested (it would add under half a hire, or it is the last must-have of the profile or the AI interview): share the job link for more applicants.",
                                 FixKind.MORE_APPLICANTS, null))
                 .orElseGet(this::noCommonReason);
     }

@@ -17,6 +17,7 @@ import com.hireline.app.pipeline.PipelineForecast;
 import com.hireline.core.agent.AgentAction;
 import com.hireline.core.agent.AgentCall;
 import com.hireline.core.candidate.Stage;
+import com.hireline.core.pipeline.BiggestDrop;
 import com.hireline.core.pipeline.Funnel;
 import com.hireline.core.port.AgentRepository;
 import com.hireline.core.port.CandidateRepository;
@@ -120,6 +121,11 @@ class AgentTools {
      */
     private ObjectNode biggestDrop() {
         return drops.forGoal(goalId).map(d -> {
+            if (d.healthy()) { // as the card says it (code review): no step to call a drop
+                return json.createObjectNode().put("none", "No big drop: every step moves at least "
+                        + Math.round(BiggestDrop.HEALTHY * 100) + "% of people on; the lowest is " + d.where() + " at "
+                        + Math.round(d.rate() * 100) + "%.");
+            }
             ObjectNode out = json.createObjectNode()
                     .put("where", d.where())
                     .put("moved_on_percent", Math.round(d.rate() * 100))
