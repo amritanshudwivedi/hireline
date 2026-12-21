@@ -1,6 +1,5 @@
 package com.hireline.app.demo;
 
-import static com.hireline.app.demo.DemoData.CRITERIA;
 import static com.hireline.app.demo.DemoData.SEED;
 
 import java.security.SecureRandom;
@@ -23,6 +22,7 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import com.hireline.app.candidate.StageEmails;
 import com.hireline.app.company.CompanyContext;
 import com.hireline.core.candidate.CandidateQuestion;
 import com.hireline.core.port.CandidateQuestionRepository;
@@ -39,6 +39,9 @@ import com.hireline.core.candidate.HireVerdict;
 import com.hireline.core.candidate.Stage;
 import com.hireline.core.candidate.StageEvent;
 import com.hireline.core.candidate.StageRules;
+import com.hireline.core.goal.AiDraftStatus;
+import com.hireline.core.goal.Intake;
+import com.hireline.core.interview.CandidateInput;
 import com.hireline.core.interview.CriticalToHire;
 import com.hireline.core.interview.Decision;
 import com.hireline.core.interview.EndedBy;
@@ -77,12 +80,14 @@ import com.hireline.core.scheduling.Slot;
 import com.hireline.core.scoring.ResumeScorer;
 
 /**
- * Empties the database and loads the demo ({@link DemoData}), in one transaction. Demo profile only.
+ * Empties the database and loads the demo, in one transaction. Demo profile only. Four goals ({@link DemoGoals#ALL}):
+ * the SDR goal ({@link DemoData}), one nearly done, one behind and one just started.
  * <ul>
  *   <li>Everything is written through the app's ports, so the rows have the app's own shapes; SQL
  *       ({@link DemoDatabase}) only empties tables and backdates timestamps.</li>
- *   <li>No AI calls and no emails: the AI results are written as the app would save them, with prompt version
- *       and model "seed", and no email is queued.</li>
+ *   <li>No AI calls and nothing sent: the AI results are written as the app would save them, with prompt version
+ *       and model "seed"; the emails each step would have sent are in the outbox as already sent
+ *       ({@link DemoEmails}), and the AI usage page has what the AI results would have cost ({@link DemoUsage}).</li>
  *   <li>The seed checks itself with the app's rules and stops on the first problem: the profile passes
  *       ProfileRules, every move passes StageRules, every quote is found, and code's interview decision is the
  *       one the script expects. Scores come from ResumeScorer and decisions from InterviewDecision.</li>
@@ -115,6 +120,8 @@ public class SeedDemo {
     private final RoundFeedbackRepository roundFeedback;
 
     private final ManagerRepository manager;
+    private final DemoEmails emails;
+    private final DemoUsage usage;
 
     public SeedDemo(DemoDatabase db, GoalRepository goals, RoleProfileRepository profiles,
                     CandidateRepository candidates, ResumeFactRepository facts, ResumeScoreRepository scores,
@@ -122,8 +129,10 @@ public class SeedDemo {
                     InterviewSpecs specs, RoundPlans roundPlans, InterviewSettings interviewSettings,
                     TransactionTemplate tx, BookingRepository bookings, SlotSource slots,
                     RoundFeedbackRepository roundFeedback, CompanyContext company, CandidateQuestionRepository questions,
-                    ManagerRepository manager) {
+                    ManagerRepository manager, DemoEmails emails, DemoUsage usage) {
         this.manager = manager;
+        this.emails = emails;
+        this.usage = usage;
         this.company = company;
         this.questions = questions;
         this.roundFeedback = roundFeedback;
@@ -147,7 +156,7 @@ public class SeedDemo {
     /** Which candidate to open for each talking point of the demo. */
     public record Guide(long goalId, long lowScoringCommunicator, long advancedOnBorderline, List<Long> expiredInvites,
                         long hired, List<Long> bookedInterviews, long openBookingLink, long interviewerFeedback,
-                        String interviewerPage, String askPage, String managerPage) {
+                        String interviewerPage, String askPage, String managerPage, List<String> moreGoals) {
 
         public List<String> lines() {
             return List.of(
@@ -169,7 +178,8 @@ public class SeedDemo {
                             + openBookingLink + " (their page: " + askPage + ")",
                     "The hiring manager's chat (ask \"who are the finalists?\", then \"shortlist Tanvi Kulkarni, <reason>\";"
                             + " only finalists, who finished their last round, get a decision): "
-                            + managerPage);
+                            + managerPage,
+                    "More goals:\n    - " + String.join("\n    - ", moreGoals));
         }
     }
 
@@ -180,32 +190,18 @@ public class SeedDemo {
     private Guide load() {
         db.emptyAppTables();
         company.loadSamplesIfEmpty();
-        LocalDate deadline = DemoData.deadline(LocalDate.now());
-        long goalId = goals.create(DemoData.RAW_TEXT, DemoData.PLAN.size()).id();
-        goals.markDraftDone(goalId, DemoData.ROLE, DemoData.TARGET, deadline, DemoData.ASSUMPTIONS);
-
-        InterviewSpec spec = specs.defaultSpec().withVersion(null).withSkills(DemoData.SKILLS);
-        RoundPlan plan = roundPlans.prepare(DemoData.PLAN, spec);
-        check(ProfileRules.check(new ProfileDraft(DemoData.ROLE, DemoData.TARGET, deadline, CRITERIA, plan, spec)),
-                "profile");
-        if (!CriticalToHire.byRound(CRITERIA, spec, plan).getOrDefault(1, List.of()).contains(DemoData.COMMUNICATION)) {
-            throw new IllegalStateException("Seed: the AI interview must check '" + DemoData.COMMUNICATION + "'.");
+        Map<DemoGoal, Seeded> seeded = new LinkedHashMap<>();
+        for (DemoGoal goal : DemoGoals.ALL) {
+            seeded.put(goal, seedGoal(goal));
         }
-        check(DemoData.JOB_DESCRIPTION.problems(), "job description");
-        RoleProfile draft = profiles.insert(goalId, 1, CRITERIA, plan, spec, SEED, SEED);
-        profiles.updateJobDescription(draft.id(), DemoData.JOB_DESCRIPTION);
-        require(profiles.approve(draft.id(), DemoData.RECRUITER, CRITERIA), "approve the profile");
-        db.backdateGoal(goalId, days(DemoData.GOAL_DAYS_AGO));
-        RoleProfile profile = profiles.find(goalId, 1).orElseThrow();
-
-        Context ctx = new Context(goalId, roundPlans.inUse(profile).plan(), specs.forProfile(profile), interviewerIds());
-        Map<Row, Long> ids = new LinkedHashMap<>();
-        for (int i = 0; i < DemoData.ROWS.size(); i++) {
-            ids.put(DemoData.ROWS.get(i), seed(DemoData.ROWS.get(i), i, ctx));
-        }
-        long expired = DemoData.ROWS.stream().filter(r -> r.style() == Style.EXPIRED).count();
+        long expired = DemoGoals.ALL.stream().flatMap(g -> g.rows().stream()).filter(r -> r.style() == Style.EXPIRED)
+                .count();
         require(interviews.expireUnused() == expired, "expire the unopened invites");
 
+        Seeded sdr = seeded.get(DemoData.SDR);
+        Map<Row, Long> ids = sdr.ids();
+        long goalId = sdr.goalId();
+        long tanvi = idOf(ids, r -> r.name().equals(DemoData.INTERVIEWER_FEEDBACK));
         return new Guide(goalId,
                 idOf(ids, r -> r.style() == Style.LOW_COMMS && r.communicator()),
                 idOf(ids, r -> r.style() == Style.MIXED && r.reached().ordinal() > Stage.ROUND_1.ordinal()),
@@ -214,11 +210,93 @@ public class SeedDemo {
                 ids.entrySet().stream().filter(e -> DemoData.BOOKED.contains(e.getKey().name())).map(Map.Entry::getValue)
                         .toList(),
                 idOf(ids, r -> r.name().equals(DemoData.OPEN_BOOKING_LINK)),
-                interviewerFeedback(idOf(ids, r -> r.name().equals(DemoData.INTERVIEWER_FEEDBACK))),
-                "/interviewer/" + interviewerOf(idOf(ids, r -> r.name().equals(DemoData.INTERVIEWER_FEEDBACK))).accessToken()
-                        + "?c=" + idOf(ids, r -> r.name().equals(DemoData.INTERVIEWER_FEEDBACK)),
+                interviewerFeedback(tanvi),
+                "/interviewer/" + interviewerOf(tanvi).accessToken() + "?c=" + tanvi,
                 questionsAsked(idOf(ids, r -> r.name().equals(DemoData.OPEN_BOOKING_LINK))),
-                "/manager/" + manager.token(goalId));
+                "/manager/" + manager.token(goalId),
+                moreGoals(seeded));
+    }
+
+    /** The guide's lines for the goals after the SDR one. */
+    private List<String> moreGoals(Map<DemoGoal, Seeded> seeded) {
+        List<String> lines = new ArrayList<>();
+        for (Map.Entry<DemoGoal, Seeded> entry : seeded.entrySet()) {
+            DemoGoal goal = entry.getKey();
+            long goalId = entry.getValue().goalId();
+            Map<Row, Long> ids = entry.getValue().ids();
+            switch (goal.role()) {
+                case DemoGoals.ACCOUNT_EXECUTIVE -> lines.add(goal.label() + ": /dashboard?goal=" + goalId
+                        + " (on track). Finalists with verdicts in: /candidates/"
+                        + idOf(ids, r -> r.name().equals("Maya Krishnan")) + " (Strong hire), /candidates/"
+                        + idOf(ids, r -> r.name().equals("Sahil Kohli")) + " (Weak hire); the hiring manager's chat: /manager/"
+                        + manager.token(goalId));
+                case DemoGoals.INSIDE_SALES -> lines.add(goal.label() + ": /dashboard?goal=" + goalId
+                        + " (press \"Ask the agent\": it proposes dropping the SaaS must-have and fresh invites)."
+                        + " AI interviews: flagged /candidates/" + idOf(ids, r -> r.style() == Style.FLAGGED)
+                        + ", time ran out /candidates/" + idOf(ids, r -> r.style() == Style.TIMED_OUT)
+                        + ", invited and not opened yet /candidates/" + idOf(ids, r -> r.style() == Style.PENDING));
+                case DemoGoals.CUSTOMER_SUCCESS -> lines.add(goal.label() + ": /goals/" + goalId
+                        + " (the AI's intake questions, and a draft profile with its own customer-call interview,"
+                        + " waiting for approval)");
+                default -> {
+                }
+            }
+        }
+        lines.add("AI usage per goal and per hire: /usage (made-up token counts at the configured "
+                + DemoUsage.MODEL + " price)");
+        return lines;
+    }
+
+    private record Seeded(long goalId, Map<Row, Long> ids) {
+    }
+
+    /** The goal, its profile (approved, or a draft waiting for approval), and its candidates. */
+    private Seeded seedGoal(DemoGoal goal) {
+        LocalDate deadline = LocalDate.now().plusDays(goal.deadlineInDays());
+        long goalId = goals.create(goal.rawText(), goal.plan().size()).id();
+        if (goal.intake() != null) {
+            check(Intake.questionProblems(goal.intake().questions()), goal.label() + " intake");
+            require(goals.moveIntake(goalId, AiDraftStatus.DRAFTING, AiDraftStatus.DRAFTING, goal.intake()),
+                    "save the intake of " + goal.label());
+            for (int asked = 0; asked <= goal.intake().questions().size(); asked++) {
+                usage.intakeTurn(goalId, asked); // each question, then the turn that said "done"
+            }
+        }
+        goals.markDraftDone(goalId, goal.role(), goal.target(), deadline, goal.assumptions());
+
+        InterviewSpec spec = goal.spec() != null ? goal.spec()
+                : specs.defaultSpec().withVersion(null).withSkills(goal.skills());
+        check(spec.problems(), goal.label() + " interview");
+        RoundPlan plan = roundPlans.prepare(goal.plan(), spec);
+        check(ProfileRules.check(new ProfileDraft(goal.role(), goal.target(), deadline, goal.criteria(), plan, spec)),
+                goal.label() + " profile");
+        if (!CriticalToHire.byRound(goal.criteria(), spec, plan).getOrDefault(1, List.of())
+                .contains(goal.communication())) {
+            throw new IllegalStateException("Seed: the AI interview must check '" + goal.communication() + "'.");
+        }
+        check(goal.jobDescription().problems(), goal.label() + " job description");
+        RoleProfile draft = profiles.insert(goalId, 1, goal.criteria(), plan, spec, SEED, SEED);
+        profiles.updateJobDescription(draft.id(), goal.jobDescription());
+        if (goal.intake() != null) {
+            profiles.setIntake(draft.id(), goal.intake());
+        }
+        usage.profileDrafted(goalId);
+        if (goal.approved()) {
+            require(profiles.approve(draft.id(), DemoData.RECRUITER, goal.criteria()), "approve the profile");
+        }
+        db.backdateGoal(goalId, days(goal.daysAgo()));
+        if (!goal.approved()) {
+            return new Seeded(goalId, Map.of());
+        }
+        RoleProfile profile = profiles.find(goalId, 1).orElseThrow();
+
+        Context ctx = new Context(goal, goalId, roundPlans.inUse(profile).plan(), specs.forProfile(profile),
+                interviewerIds(goal));
+        Map<Row, Long> ids = new LinkedHashMap<>();
+        for (int i = 0; i < goal.rows().size(); i++) {
+            ids.put(goal.rows().get(i), seed(goal.rows().get(i), i, ctx));
+        }
+        return new Seeded(goalId, ids);
     }
 
     /**
@@ -235,6 +313,8 @@ public class SeedDemo {
         CandidateQuestion passed = questions.add(candidateId, DemoData.QUESTION_FOR_RECRUITER).orElseThrow();
         require(questions.forRecruiter(passed.id(), DemoData.FOR_RECRUITER_REASON, "seed", "seed"),
                 "pass the seeded question to the recruiter");
+        usage.questionAnswered(candidateId);
+        usage.questionAnswered(candidateId);
         return "/ask/" + candidates.find(candidateId).orElseThrow().accessToken();
     }
 
@@ -253,6 +333,8 @@ public class SeedDemo {
         var saved = roundFeedback.addFromInterviewer(candidateId, candidate.stage(), interviewer.id(), HireVerdict.STRONG_HIRE,
                 DemoData.FEEDBACK_NOTES, DemoData.TRANSCRIPT);
         require(roundFeedback.saveSummary(saved.id(), DemoData.SUMMARY, SEED, SEED), "summarize the seeded transcript");
+        usage.roundSummarized(candidateId, DemoData.TRANSCRIPT.length());
+        emails.verdictIn(candidate, candidate.stage(), interviewer, HireVerdict.STRONG_HIRE, Duration.ofHours(20));
         return candidateId;
     }
 
@@ -266,12 +348,17 @@ public class SeedDemo {
                 .orElseThrow(() -> new IllegalStateException("Seed: no interviewer for " + candidate.name()));
     }
 
-    private record Context(long goalId, RoundPlan plan, InterviewSpec spec, Map<Stage, Long> interviewers) {
+    private record Context(DemoGoal goal, long goalId, RoundPlan plan, InterviewSpec spec,
+                           Map<Stage, Long> interviewers) {
     }
 
-    /** One candidate: resume and facts, then one forward move every 3 days, then the reject if any. */
+    /**
+     * One candidate: resume and facts, then one forward move every 3 days, then the reject if any; with the emails
+     * each step would have sent and the AI usage it would have cost.
+     */
     private long seed(Row row, int index, Context ctx) {
-        String resume = resume(row, index);
+        DemoGoal goal = ctx.goal();
+        String resume = resume(goal, row, index);
         Candidate candidate = candidates.create(ctx.goalId(), row.name(), row.email(), null, resume, row.source());
         long id = candidate.id();
         db.backdateCandidate(id, days(row.daysAgo()));
@@ -279,11 +366,15 @@ public class SeedDemo {
         events.record(StageEvent.entry(id, upload ? Actor.RECRUITER : Actor.CANDIDATE,
                 upload ? "Resume uploaded" : "Applied via job page"));
         db.backdateLatestStageEvent(id, days(row.daysAgo()));
+        if (!upload) {
+            emails.thankYou(candidate, goal.role(), days(row.daysAgo()));
+        }
 
-        List<ResumeFact> read = facts(row, index, resume);
+        List<ResumeFact> read = facts(goal, row, index, resume);
         facts.addMissing(id, read);
         candidates.markFactsDone(id, row.name());
-        scores.save(id, 1, ResumeScorer.score(CRITERIA, read));
+        scores.save(id, 1, ResumeScorer.score(goal.criteria(), read));
+        usage.resumeRead(id, resume, goal.lines().size());
 
         List<Stage> order = Funnel.order(ctx.plan().size());
         Stage at = Stage.APPLIED;
@@ -292,38 +383,60 @@ public class SeedDemo {
         for (Stage to : order.subList(1, order.indexOf(row.reached()) + 1)) {
             moves++;
             Duration when = days(row.daysAgo() - 3 * moves);
-            move(ctx, row, id, at, to, reason(row, at, to, recommendation), recommendation, when);
+            Booking link = move(ctx, row, id, at, to, reason(goal, row, at, to, recommendation), recommendation, when);
+            Candidate now = candidates.find(id).orElseThrow();
             if (to == Stage.ROUND_1) {
-                recommendation = interview(ctx, row, id, when);
+                recommendation = interview(ctx, row, now, when);
+            } else if (link != null) {
+                emails.nextRound(now, goal.role(), to, ctx.plan().round(to.roundNumber()),
+                        interviewers.find(link.interviewerId()).orElseThrow(), link, when);
+                DemoGoal.Verdict verdict = goal.verdicts().get(row.name());
+                if (verdict != null) {
+                    verdict(ctx, now, to, verdict.verdict(), verdict.notes(), when.minusDays(1));
+                }
+            } else if (to == Stage.OFFER) {
+                emails.offer(now, goal.role(), when);
             }
             at = to;
         }
         if (row.rejected()) {
             Duration rejectedAt = days(row.daysAgo() - 3 * moves - 2);
+            Candidate before = candidates.find(id).orElseThrow();
             if (StageRules.isHumanRound(ctx.plan(), at)) {
                 // A human round ends in the interviewer's verdict, then the recruiter's reject: "Do not hire" from
                 // the interviewer picked for the round, with the reject's reason as their notes, a day before it.
-                roundFeedback.addFromInterviewer(id, at, ctx.interviewers().get(at), HireVerdict.NO_HIRE, row.note(), null);
-                db.backdateLatestFeedback(id, rejectedAt.plusDays(1));
+                verdict(ctx, before, at, HireVerdict.NO_HIRE, row.note(), rejectedAt.plusDays(1));
             }
             move(ctx, row, id, at, Stage.REJECTED, row.note(), recommendation, rejectedAt);
+            if (StageEmails.whyNoRejectionEmail(before).isEmpty()) {
+                emails.rejection(before, goal.role(), rejectedAt);
+            }
         }
         return id;
     }
 
-    private static String reason(Row row, Stage from, Stage to, Decision recommendation) {
+    /** The round's interviewer sends a verdict from their own page; the recruiter is told (INTERVIEWER_VERDICT). */
+    private void verdict(Context ctx, Candidate candidate, Stage round, HireVerdict verdict, String notes, Duration ago) {
+        long interviewerId = ctx.interviewers().get(round);
+        roundFeedback.addFromInterviewer(candidate.id(), round, interviewerId, verdict, notes, null);
+        db.backdateLatestFeedback(candidate.id(), ago);
+        emails.verdictIn(candidate, round, interviewers.find(interviewerId).orElseThrow(), verdict, ago);
+    }
+
+    private static String reason(DemoGoal goal, Row row, Stage from, Stage to, Decision recommendation) {
         return switch (to) {
             case SCREENED -> "Meets the must-haves on the resume.";
             case ROUND_1 -> "Invited to the AI interview";
             case ROUND_2 -> recommendation == Decision.ADVANCE
                     ? "Followed the AI interview's recommendation (ADVANCE)." : row.note();
-            default -> DemoData.NOTES.get(to);
+            default -> goal.notes().get(to);
         };
     }
 
     /** A recruiter's move, checked by StageRules and recorded the way MoveStage records it (no stage email). */
-    private void move(Context ctx, Row row, long id, Stage from, Stage to, String reason, Decision recommendation,
-                      Duration when) {
+    /** @return the booking link the move made, for a candidate who stays in the human round it moved them into */
+    private Booking move(Context ctx, Row row, long id, Stage from, Stage to, String reason, Decision recommendation,
+                         Duration when) {
         Decision rec = from == Stage.ROUND_1 ? recommendation : null;
         Long interviewerId = StageRules.isHumanRound(ctx.plan(), to) ? ctx.interviewers().get(to) : null;
         StageRules.Check check = StageRules.check(new StageRules.Context(from, ctx.plan(), null, rec), to, reason,
@@ -337,19 +450,21 @@ public class SeedDemo {
                 StageEvent.Source.MANUAL));
         db.backdateLatestStageEvent(id, when);
         if (interviewerId != null && to == row.reached() && !row.rejected()) {
-            bookingLink(row, id, to, interviewerId, when);
+            return bookingLink(ctx.goal(), row, id, to, interviewerId, when);
         }
+        return null;
     }
 
     /**
-     * The link a move into a human round makes, as in the app. Only for candidates still in that round: no emails
-     * are seeded, and closed links on everyone who moved on would only be noise. Two candidates booked the first
+     * The link a move into a human round makes, as in the app. Only for candidates still in that round: closed
+     * links on everyone who moved on would only be noise. Two candidates booked the first
      * free slot a day after the move; the others' links are open or expired, by how long ago they moved.
      */
-    private void bookingLink(Row row, long candidateId, Stage round, long interviewerId, Duration when) {
+    private Booking bookingLink(DemoGoal goal, Row row, long candidateId, Stage round, long interviewerId,
+                                Duration when) {
         Duration validFor = interviewSettings.linkValidFor();
         Booking link = bookings.createLink(candidateId, round, interviewerId, token(), validFor);
-        if (DemoData.BOOKED.contains(row.name())) {
+        if (goal.booked().contains(row.name())) {
             Set<Instant> taken = bookings.bookedStarts(interviewerId);
             Slot slot = slots.freeSlots(interviewerId, Instant.now()).stream()
                     .filter(s -> !taken.contains(s.start())).findFirst()
@@ -357,19 +472,23 @@ public class SeedDemo {
             require(bookings.book(link.id(), slot), "book a slot for " + row.name());
         }
         db.backdateBooking(link.id(), when, validFor);
+        return bookings.findByCandidate(candidateId).getFirst();
     }
 
     /**
-     * The AI interview, invited at {@code when}: started an hour later, five candidate messages with the spec's
-     * scripted buyer lines between them, finished by the candidate, then scored. An EXPIRED one is only invited.
+     * The AI interview, invited at {@code when}: started an hour later, the candidate's messages with the spec's
+     * scripted buyer lines between them, ended by the candidate (or the time limit, for TIMED_OUT), then scored, with
+     * the recruiter's INTERVIEW_SCORED email. EXPIRED and PENDING ones are only invited.
      *
-     * @return code's decision, or null for an invite never opened
+     * @return code's decision, or null for an invite not opened
      */
-    private Decision interview(Context ctx, Row row, long candidateId, Duration when) {
+    private Decision interview(Context ctx, Row row, Candidate candidate, Duration when) {
+        long candidateId = candidate.id();
         Duration validFor = interviewSettings.linkValidFor();
         Interview interview = interviews.create(candidateId, token(), ctx.spec().version(), validFor);
         long id = interview.id();
-        if (row.style() == Style.EXPIRED) {
+        emails.invite(candidate, ctx.goal().role(), interview.token(), Instant.now().minus(when).plus(validFor), when);
+        if (row.style() == Style.EXPIRED || row.style() == Style.PENDING) {
             db.backdateInterview(id, when, validFor);
             return null;
         }
@@ -389,32 +508,44 @@ public class SeedDemo {
                         sent.plus(Duration.ofMinutes(1))));
             }
         }
-        require(interviews.complete(id, EndedBy.CANDIDATE), "complete the interview of " + row.name());
+        EndedBy endedBy = row.style() == Style.TIMED_OUT ? EndedBy.TIME_LIMIT : EndedBy.CANDIDATE;
+        require(interviews.complete(id, endedBy), "complete the interview of " + row.name());
 
         String candidateText = String.join("\n", messages);
         List<SkillScore> skillScores = new ArrayList<>();
         for (int k = 0; k < ctx.spec().skills().size(); k++) {
             int score = script.scores()[k];
+            if (score == 0) {
+                skillScores.add(SkillScore.notReached(ctx.spec().skills().get(k), endedBy));
+                continue;
+            }
             String quote = script.quotes().get(k);
             boolean verified = InterviewEvidence.isVerified(score, quote, candidateText);
             require(verified, "find the quote '" + quote + "'");
             skillScores.add(SkillScore.rated(ctx.spec().skills().get(k), score, quote, script.reasons().get(k), true));
         }
-        InterviewDecision.Result decision = InterviewDecision.decide(skillScores, false);
+        // Code's phrase check, as ScoreInterview runs it on the candidate's messages; a flag blocks advance.
+        Optional<String> phrase = messages.stream().map(CandidateInput::manipulationPhrase).flatMap(Optional::stream)
+                .findFirst();
+        require(phrase.isPresent() == (row.style() == Style.FLAGGED), "flag only the FLAGGED interview");
+        String note = phrase.map(p -> "Phrase found in the candidate's messages: \"" + p + "\"").orElse(null);
+        InterviewDecision.Result decision = InterviewDecision.decide(skillScores, phrase.isPresent());
         require(decision.decision() == script.summary().aiRecommendation(),
                 "get " + script.summary().aiRecommendation() + " for " + row.style() + " (code said " + decision.decision() + ")");
-        interviews.saveScoring(id, skillScores, script.summary(), decision.decision(), decision.reasons(), false, null,
-                SEED, SEED);
+        interviews.saveScoring(id, skillScores, script.summary(), decision.decision(), decision.reasons(),
+                phrase.isPresent(), note, SEED, SEED);
         db.backdateInterview(id, when, validFor);
+        usage.interviewScored(candidateId, candidateText.length());
+        emails.interviewScored(candidate, decision.decision(), phrase.isPresent(), when.minus(Duration.ofMinutes(81)));
         return decision.decision();
     }
 
     /** Name, contact, then one line per criterion the resume shows. */
-    static String resume(Row row, int index) {
+    static String resume(DemoGoal goal, Row row, int index) {
         StringBuilder text = new StringBuilder(row.name()).append('\n').append(row.email())
-                .append("\n\nSales Development Representative\n\nExperience\n");
+                .append("\n\n").append(goal.resumeTitle()).append("\n\nExperience\n");
         for (int k = 0; k < row.matches().length(); k++) {
-            line(row, index, k).ifPresent(line -> text.append("- ").append(line).append('\n'));
+            line(goal, row, index, k).ifPresent(line -> text.append("- ").append(line).append('\n'));
         }
         if (row.communicator()) {
             text.append("- ").append(DemoData.COMMUNICATOR_LINE).append('\n');
@@ -423,17 +554,17 @@ public class SeedDemo {
     }
 
     /** The facts the AI would have read: the resume's line as value and quote, verified by code. */
-    static List<ResumeFact> facts(Row row, int index, String resume) {
+    static List<ResumeFact> facts(DemoGoal goal, Row row, int index, String resume) {
         List<ResumeFact> read = new ArrayList<>();
         for (int k = 0; k < row.matches().length(); k++) {
-            String criterion = CRITERIA.get(k).name();
+            String criterion = goal.criteria().get(k).name();
             Match match = switch (row.matches().charAt(k)) {
                 case 'Y' -> Match.YES;
                 case 'P' -> Match.PARTIAL;
                 case 'N' -> Match.NO;
                 default -> throw new IllegalStateException("Seed: match must be Y, P or N for " + row.name());
             };
-            String line = line(row, index, k).orElse(null);
+            String line = line(goal, row, index, k).orElse(null);
             if (line == null) {
                 read.add(new ResumeFact(criterion, match, "Not shown in the resume", "", false, SEED, SEED));
                 continue;
@@ -444,9 +575,9 @@ public class SeedDemo {
         return read;
     }
 
-    /** YES lines come first in DemoData.LINES, then PARTIAL; alternate candidates get the other wording. */
-    private static Optional<String> line(Row row, int index, int criterion) {
-        List<String> lines = DemoData.LINES.get(criterion);
+    /** YES lines come first in the goal's lines, then PARTIAL; alternate candidates get the other wording. */
+    private static Optional<String> line(DemoGoal goal, Row row, int index, int criterion) {
+        List<String> lines = goal.lines().get(criterion);
         return switch (row.matches().charAt(criterion)) {
             case 'Y' -> Optional.of(lines.get(index % 2));
             case 'P' -> Optional.of(lines.get(2 + index % 2));
@@ -454,10 +585,10 @@ public class SeedDemo {
         };
     }
 
-    private Map<Stage, Long> interviewerIds() {
+    private Map<Stage, Long> interviewerIds(DemoGoal goal) {
         Map<Stage, Long> ids = new EnumMap<>(Stage.class);
         List<Interviewer> active = interviewers.findActive();
-        DemoData.INTERVIEWERS.forEach((stage, name) -> ids.put(stage, active.stream()
+        goal.interviewers().forEach((stage, name) -> ids.put(stage, active.stream()
                 .filter(i -> i.name().equals(name)).map(Interviewer::id).findFirst()
                 .orElseThrow(() -> new IllegalStateException("Seed: no active interviewer " + name))));
         return ids;
