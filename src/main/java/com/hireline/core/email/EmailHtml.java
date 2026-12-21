@@ -22,6 +22,11 @@ public final class EmailHtml {
     /** A template line "Label: value"; the label may hold a placeholder ("Round {{roundNumber}}"). */
     private static final Pattern FIELD = Pattern.compile("([A-Z][A-Za-z0-9 {}]{0,40}?): (.+)");
     private static final String NOTICE_SLOT = "<!--notice-->";
+    /**
+     * Values that code writes with one of our links inside a sentence (BookInterview's "Need another time? Change it
+     * here …: <link>"): their own links become clickable. Never a value someone typed.
+     */
+    private static final java.util.Set<String> CODE_WRITTEN_WITH_LINK = java.util.Set.of("changeLine");
 
     private static final String BLUE = "#3156c4";
     private static final String INK = "#1c2230";
@@ -159,6 +164,26 @@ public final class EmailHtml {
             return m.matches() && v.startsWith(base + "/") ? v : null;
         }
 
+        private String anchor(String url) {
+            return "<a href=\"" + escape(url) + "\" style=\"color:" + BLUE + ";\">" + escape(url) + "</a>";
+        }
+
+        /** Escaped text whose own links (a full stop after one is not part of it) are clickable. */
+        private String withOurLinks(String value) {
+            Matcher m = URL.matcher(value);
+            StringBuilder out = new StringBuilder();
+            int at = 0;
+            while (m.find()) {
+                String url = m.group().replaceFirst("[.,;:)]+$", "");
+                if (!url.startsWith(base + "/")) {
+                    continue;
+                }
+                out.append(escape(value.substring(at, m.start()))).append(anchor(url));
+                at = m.start() + url.length();
+            }
+            return out.append(escape(value.substring(at))).toString();
+        }
+
         String text(String template) {
             Matcher m = PLACEHOLDER.matcher(template);
             StringBuilder out = new StringBuilder();
@@ -167,9 +192,8 @@ public final class EmailHtml {
                 out.append(escape(template.substring(at, m.start())));
                 String link = ourLink(m.group(1));
                 String value = values.getOrDefault(m.group(1), "");
-                out.append(link != null
-                        ? "<a href=\"" + escape(link) + "\" style=\"color:" + BLUE + ";\">" + escape(link) + "</a>"
-                        : escape(value));
+                out.append(link != null ? anchor(link)
+                        : CODE_WRITTEN_WITH_LINK.contains(m.group(1)) ? withOurLinks(value) : escape(value));
                 at = m.end();
             }
             out.append(escape(template.substring(at)));

@@ -82,6 +82,14 @@ class EmailHtmlTest {
     }
 
     @Test
+    void theChangeLinkInsideTheBookingConfirmationsSentenceIsClickable() {
+        // Found in review: code writes this sentence with the booking link at its end.
+        String confirmed = html("Hi\n\n{{changeLine}}\n", Map.of("changeLine",
+                "Need another time? Change it here (2 changes left): http://localhost:8080/book/abc."));
+        assertThat(confirmed).contains("<a href=\"http://localhost:8080/book/abc\"").contains("2 changes left");
+    }
+
+    @Test
     void onlyOurOwnLinksBecomeButtons() {
         String other = html("Hi\n\n{{link}}\n", Map.of("link", "https://example.com/book/x"));
         assertThat(other).doesNotContain("href=").contains("https://example.com/book/x");
