@@ -263,6 +263,10 @@ details.button-toggle > summary::-webkit-details-marker { display: none; }
 details.button-toggle > summary:hover, details.change-verdict > summary:hover { border-color: #aeb7c7; }
 details.button-toggle[open] > summary { background: var(--line-2); }
 
+/* The HTML email as sent, on the candidate page's Emails record. */
+iframe.email-preview { width: 100%; max-width: 640px; height: 560px; border: 1px solid var(--line); border-radius: 8px;
+    background: #f6f7fa; display: block; margin: .4rem 0; }
+
 /* Phones: the sidebar becomes a bar of links above the page; wide tables scroll inside their card. */
 @media (max-width: 760px) {
     body { margin: 1rem auto; padding: 0 1rem; }

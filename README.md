@@ -163,6 +163,9 @@ flowchart LR
 
 ## Key decisions and why
 
+- Each email is sent as plain text with an HTML version, both made from the same text template when it is queued
+  (`EmailHtml`): a header, one button for the email's link, and a footer. Only the template shapes the HTML; filled-in
+  values are always plain escaped text. The candidate page shows the HTML version.
 - **AI reads, code decides.** The AI returns facts and skill ratings, each with a quote. Java scores them with fixed
   rules. The AI never gives the final score, so every number can be explained line by line.
 - **Quotes are checked.** A resume fact counts only if its quote is found in the resume; an interview skill score of

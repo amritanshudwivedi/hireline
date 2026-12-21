@@ -1,5 +1,8 @@
 package com.hireline.adapter.email;
 
+import jakarta.mail.MessagingException;
+import jakarta.mail.internet.MimeMessage;
+
 import java.util.Set;
 
 import org.springframework.boot.autoconfigure.mail.MailProperties;
@@ -7,7 +10,7 @@ import org.springframework.mail.MailAuthenticationException;
 import org.springframework.mail.MailException;
 import org.springframework.mail.MailSendException;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
-import org.springframework.mail.SimpleMailMessage;
+import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.stereotype.Component;
 
@@ -49,11 +52,32 @@ class SmtpEmailSender implements EmailSender {
 
     @Override
     public void send(OutgoingEmail email) {
-        SimpleMailMessage message = new SimpleMailMessage();
-        message.setFrom(routing.from());
-        message.setTo(email.to());
-        message.setSubject(email.subject());
-        message.setText(email.body());
+        // Multipart: the plain text and the HTML part, both made from our template when the email was queued.
+        MimeMessage message = mail.createMimeMessage();
+        MimeMessageHelper helper;
+        try {
+            helper = new MimeMessageHelper(message, true, "UTF-8");
+            // A sender address that does not parse is our setting, not this email's fault: the emails wait and are
+            // retried once MAIL_FROM is fixed, as when the server is down.
+            helper.setFrom(routing.from());
+            helper.setSubject(email.subject());
+            if (email.html() == null) {
+                helper.setText(email.body()); // queued before HTML emails
+            } else {
+                helper.setText(email.body(), email.html());
+            }
+        } catch (MessagingException e) {
+            throw new EmailServerUnavailableException("Could not build the email (check MAIL_FROM): " + e.getMessage(), e);
+        }
+        try {
+            helper.setTo(email.to());
+        } catch (MessagingException e) {
+            // With a redirect the address is our own setting (MAIL_REDIRECT_TO): hold for a retry, as for MAIL_FROM.
+            if (routing.redirects()) {
+                throw new EmailServerUnavailableException("Could not use MAIL_REDIRECT_TO: " + e.getMessage(), e);
+            }
+            throw new EmailRejectedException("Recipient address refused: " + e.getMessage(), e);
+        }
         try {
             mail.send(message);
         } catch (MailException e) {

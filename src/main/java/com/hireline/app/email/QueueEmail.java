@@ -7,6 +7,7 @@ import java.util.Optional;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import com.hireline.core.candidate.Stage;
@@ -29,7 +30,12 @@ public class QueueEmail {
     private final CandidateRepository candidates;
     private final QaLinks qaLinks;
 
-    public QueueEmail(EmailTemplates templates, EmailOutbox outbox, CandidateRepository candidates, QaLinks qaLinks) {
+    /** Where our own links start: only those become buttons in the HTML part (EmailHtml). */
+    private final String publicBaseUrl;
+
+    public QueueEmail(EmailTemplates templates, EmailOutbox outbox, CandidateRepository candidates, QaLinks qaLinks,
+                      @Value("${hireline.public-base-url}") String publicBaseUrl) {
+        this.publicBaseUrl = publicBaseUrl;
         this.templates = templates;
         this.outbox = outbox;
         this.candidates = candidates;
@@ -44,8 +50,11 @@ public class QueueEmail {
             log.info("Candidate {} has no email address; {} email not queued", candidateId, kind);
             return Optional.empty();
         }
-        EmailTemplate.Rendered email = templates.load(kind).render(withAskLink(candidateId, kind, values));
-        return Optional.of(outbox.queue(candidateId, kind, forStage, toAddress.strip(), email.subject(), email.body(), delay));
+        Map<String, String> all = withAskLink(candidateId, kind, values);
+        EmailTemplate template = templates.load(kind);
+        EmailTemplate.Rendered email = template.render(all);
+        return Optional.of(outbox.queue(candidateId, kind, forStage, toAddress.strip(), email.subject(), email.body(),
+                template.renderHtml(all, publicBaseUrl), delay));
     }
 
     /**
