@@ -196,14 +196,14 @@ final class DemoGoals {
                 row("Rajat Khanna", APPLIED, 26, "YYYYY", Stage.HIRED, STRONG),
                 row("Simran Kaur", UPLOAD, 22, "YYYYP", Stage.ROUND_3, STRONG),
                 row("Aman Verma", APPLIED, 15, "YYYPY", Stage.ROUND_2, STRONG),
-                new Row("Pallavi Singh", UPLOAD, 19, "YPYYY", false, Stage.ROUND_2, false, MIXED, BORDERLINE_ADVANCE),
+                new Row("Pallavi Singh", UPLOAD, 19, "YYPYY", false, Stage.ROUND_2, false, MIXED, BORDERLINE_ADVANCE),
                 // In the AI interview: every state
                 row("Nisha Malik", UPLOAD, 9, "YYYYY", Stage.ROUND_1, PENDING),
                 row("Deepak Rawat", APPLIED, 21, "YYYPY", Stage.ROUND_1, EXPIRED),
                 row("Sonal Jain", UPLOAD, 20, "YYYYP", Stage.ROUND_1, EXPIRED),
                 row("Kunal Bansal", APPLIED, 12, "YYYYY", Stage.ROUND_1, FLAGGED),
                 row("Ritika Sood", UPLOAD, 11, "YYPYY", Stage.ROUND_1, TIMED_OUT),
-                row("Mohit Sharma", UPLOAD, 10, "YPYYY", Stage.ROUND_1, WEAK),
+                row("Mohit Sharma", UPLOAD, 10, "YYPYY", Stage.ROUND_1, WEAK),
                 row("Tanya Goel", APPLIED, 8, "YYYYP", Stage.ROUND_1, MIXED),
                 // Screened (1), applied (3): one lacks SaaS only, one most must-haves
                 row("Varun Saini", APPLIED, 4, "YYYYY", Stage.SCREENED, null),

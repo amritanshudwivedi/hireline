@@ -192,6 +192,11 @@ class SeedDemoTest {
         DropReport.Card drop = drops.forGoal(inside).orElseThrow();
         assertThat(drop.from()).isEqualTo(Stage.APPLIED);
         assertThat(drop.why()).contains("SaaS sales experience");
+        // Code review: everyone past screening meets every must-have, as their screening reason says.
+        assertThat(jdbc.sql("""
+                SELECT count(*) FROM candidate c JOIN resume_score s ON s.candidate_id = c.id
+                WHERE c.stage NOT IN ('APPLIED', 'REJECTED') AND NOT s.must_haves_met
+                """).query(Integer.class).single()).isZero();
         // The AI interview in the states the SDR goal lacks.
         assertThat(interviewOf("Kunal Bansal")).satisfies(i -> {
             assertThat(i.manipulationSuspected()).isTrue();
