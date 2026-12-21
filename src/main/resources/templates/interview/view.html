@@ -2,6 +2,7 @@
 <html xmlns:th="http://www.thymeleaf.org">
 <head>
     <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Sales role-play</title>
     <link rel="stylesheet" href="/app.css">
 </head>
@@ -28,7 +29,7 @@
         <form method="post" th:action="@{/interview/{t}/start(t=${interview.token()})}">
             <label><input type="checkbox" name="consent" value="true" required data-testid="interview-consent">
                 I have read how this works and agree that my messages are stored and assessed.</label>
-            <button data-testid="interview-start">Start</button>
+            <button class="primary" data-testid="interview-start">Start</button>
         </form>
     </th:block>
 
@@ -67,7 +68,7 @@
             <p th:if="${sampleAiWritten != null}" class="muted" data-testid="sample-source"
                th:text="${sampleAiWritten} ? 'Demo: AI-written sample, a reply to this exact question. Edit it or send it.'
                                            : 'Demo: fixed sample for this part of the call (the AI-written one is not ready). Edit it or send it.'">source</p>
-            <button data-testid="interview-send">Send</button> <span class="muted">Enter to send, Shift+Enter for a new line</span>
+            <button class="primary" data-testid="interview-send">Send</button> <span class="muted">Enter to send, Shift+Enter for a new line</span>
         </form>
         <script>
             // Enter sends, Shift+Enter adds a line; one send at a time (the server also refuses a second one).

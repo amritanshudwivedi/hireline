@@ -2,6 +2,7 @@
 <html xmlns:th="http://www.thymeleaf.org">
 <head>
     <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Delete my data</title>
     <link rel="stylesheet" href="/app.css">
 </head>
@@ -11,7 +12,7 @@
     <p><span th:text="${candidate.name()}">Name</span>, this withdraws your application
         <span th:if="${goal != null}">for <b th:text="${goal.role()}">the role</b></span>
         and deletes your resume and everything we learned from it. This cannot be undone.</p>
-    <form method="post"><button>Withdraw and delete my data</button></form>
+    <form method="post"><button class="danger">Withdraw and delete my data</button></form>
 </th:block>
 <p th:if="${candidate == null}">There is nothing to delete for this link. Your data may already be deleted.</p>
 </body>

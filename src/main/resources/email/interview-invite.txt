@@ -2,10 +2,10 @@ Subject: Your next step for the {{role}} role: a short sales role-play
 
 Hi {{name}},
 
-Thank you for your interest in the {{role}} role. The next step is a short written sales role-play
-with an AI playing a customer. It takes about 20 minutes, and you can do it any time before {{expires}}.
+Thank you for your interest in the {{role}} role. The next step is a short written sales role-play with an AI playing a customer. It takes about 20 minutes, and you can do it any time before {{expires}}.
 
-Start here: {{interviewLink}}
+Start the role-play here:
+{{interviewLink}}
 
 A person reviews every result; the AI does not make the decision.
 

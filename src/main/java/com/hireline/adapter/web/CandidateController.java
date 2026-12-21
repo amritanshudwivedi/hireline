@@ -250,7 +250,8 @@ class CandidateController {
             UploadResumes.Result result = uploadResumes.upload(goalId, resumeFiles);
             if (result.uploaded() > 0) {
                 redirect.addFlashAttribute("uploadMessage",
-                        result.uploaded() + " resume(s) uploaded. The AI is reading them.");
+                        result.uploaded() + (result.uploaded() == 1
+                                ? " resume uploaded. The AI is reading it." : " resumes uploaded. The AI is reading them."));
             }
             redirect.addFlashAttribute("uploadProblems", result.problems());
         } catch (InvalidInputException e) {

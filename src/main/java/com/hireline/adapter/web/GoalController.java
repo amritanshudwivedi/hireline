@@ -474,18 +474,18 @@ class GoalController {
             return "Next: upload resumes or share the job link.";
         }
         if (failed > 0) {
-            return "Next: " + failed + " resume(s) could not be read. Read them again from the list.";
+            return "Next: " + failed + (failed == 1 ? " resume" : " resumes") + " could not be read. Read them again from the list.";
         }
         if (reading > 0) {
-            return "Next: the AI is reading " + reading + " resume(s). The List view updates on its own.";
+            return "Next: the AI is reading " + reading + (reading == 1 ? " resume." : " resumes.") + " The List view updates on its own.";
         }
         long applied = counts.getOrDefault(Stage.APPLIED, 0L);
         if (applied > 0) {
-            return "Next: " + applied + " candidate(s) wait for screening. Start with the highest score.";
+            return "Next: " + applied + (applied == 1 ? " candidate waits" : " candidates wait") + " for screening. Start with the highest score.";
         }
         long screened = counts.getOrDefault(Stage.SCREENED, 0L);
         if (screened > 0) {
-            return "Next: " + screened + " candidate(s) are screened and waiting for an AI interview invite.";
+            return "Next: " + screened + (screened == 1 ? " candidate is" : " candidates are") + " screened and waiting for an AI interview invite.";
         }
         return "Next: open a candidate to see what is waiting on you, or upload more resumes.";
     }

@@ -2,6 +2,7 @@
 <html xmlns:th="http://www.thymeleaf.org">
 <head>
     <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Your interview rounds</title>
     <link rel="stylesheet" href="/app.css">
 </head>
@@ -58,7 +59,8 @@
 
     <div th:if="${item.sent() != null}" data-testid="feedback-sent" th:with="f=${item.sent()}">
         <p><b>Sent</b> <span class="muted" th:text="|(${@labels.time(f.createdAt())})|">(19 Dec)</span>:
-            <span class="badge" th:text="${f.verdict().label()}">Strong hire</span>
+            <span class="badge" th:classappend="${f.verdict().name() == 'STRONG_HIRE'} ? 'approved' : (${f.verdict().name() == 'NO_HIRE'} ? 'failed' : 'pending')"
+                  th:text="${f.verdict().label()}">Strong hire</span>
             <span th:if="${f.feedback() != null}" th:text="${f.feedback()}">notes</span></p>
         <p class="muted" th:if="${f.summaryStatus() != null and f.summaryStatus().name() == 'SUMMARIZING'}">The AI is summarizing your transcript…</p>
         <div th:if="${f.summary() != null}" data-testid="interviewer-summary">
