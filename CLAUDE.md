@@ -119,7 +119,8 @@ Rule: core never imports from adapter or Spring. Dependencies point inward.
     own path, a block of "Label: value" template lines a small table, the text after the template's "--" the footer).
     Values (a name, a question, a reason, the recruiter's reply) are always escaped text: they never add a button, a
     table or the footer, and a value is a link only when it is wholly one of HireLine's own links
-    (hireline.public-base-url). The testing redirect adds its notice as a bar. A MAIL_FROM or MAIL_REDIRECT_TO that does
+    (hireline.public-base-url), or our link inside a sentence code writes (the booking confirmation's
+    change line). The testing redirect adds its notice as a bar. A MAIL_FROM or MAIL_REDIRECT_TO that does
     not parse holds emails for a retry. The candidate page's Emails record shows the HTML in a sandboxed frame
     (/candidates/{id}/emails/{e}/html, that candidate's emails only, CSP sandbox), with the plain text under it.
     Stage emails: "next round" on moves into a human round (after 15 min), a rejection without the reason (with the
