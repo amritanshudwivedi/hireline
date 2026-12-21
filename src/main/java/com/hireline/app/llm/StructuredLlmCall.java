@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Supplier;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -47,22 +48,29 @@ public class StructuredLlmCall {
     /** One line per AI answer (see {@link #line}): a logger of its own, so it can be filtered or turned off. */
     private static final Logger calls = LoggerFactory.getLogger("hireline.ai");
 
-    private final LlmClient llm;
     private final LlmCache cache;
     private final ObjectMapper json;
     private final UsageMeter usage;
 
-    /** Tried in order: the main provider, then the fallback if one is configured. */
-    private final List<LlmClient> providers;
+    /** The providers for one call, read when it starts: the in-app setting applies from the next call (AiProviders). */
+    private final Supplier<AiProviders.Plan> providers;
 
     @org.springframework.beans.factory.annotation.Autowired
-    public StructuredLlmCall(LlmClient llm, LlmCache cache, ObjectMapper json, UsageMeter usage,
-                             Optional<FallbackLlm> fallback) {
-        this.llm = llm;
+    public StructuredLlmCall(AiProviders providers, LlmCache cache, ObjectMapper json, UsageMeter usage) {
         this.cache = cache;
         this.json = json;
         this.usage = usage;
-        this.providers = fallback.map(f -> List.of(llm, f.client())).orElse(List.of(llm));
+        this.providers = providers::plan;
+    }
+
+    /** A fixed order, the main provider then the fallback if given: for tests that build one by hand. */
+    public StructuredLlmCall(LlmClient llm, LlmCache cache, ObjectMapper json, UsageMeter usage,
+                             Optional<FallbackLlm> fallback) {
+        this.cache = cache;
+        this.json = json;
+        this.usage = usage;
+        List<LlmClient> fixed = fallback.map(f -> List.of(llm, f.client())).orElse(List.of(llm));
+        this.providers = () -> new AiProviders.Plan(fixed, fixed);
     }
 
     public StructuredLlmCall(LlmClient llm, LlmCache cache, ObjectMapper json, UsageMeter usage) {
@@ -101,8 +109,10 @@ public class StructuredLlmCall {
     private <T> Result<T> call(LlmRequest request, OutputReader<T> reader, boolean useCache) {
         // Any provider's cached answer first (main first), so the same input never pays twice (rule 8): an answer
         // the fallback gave in an outage is reused without asking the main provider again.
+        AiProviders.Plan plan = providers.get();
+        List<LlmClient> ask = plan.ask();
         if (useCache) {
-            for (LlmClient provider : providers) {
+            for (LlmClient provider : plan.lookUp()) {
                 Optional<Result<T>> cached = cached(cacheKey(request, provider.model()), request, reader);
                 if (cached.isPresent()) {
                     return cached.get();
@@ -110,13 +120,13 @@ public class StructuredLlmCall {
             }
         }
         List<String> failures = new ArrayList<>();
-        for (int i = 0; i < providers.size(); i++) {
-            LlmClient provider = providers.get(i);
+        for (int i = 0; i < ask.size(); i++) {
+            LlmClient provider = ask.get(i);
             if (i > 0) {
                 log.warn("AI call '{}' failed on {}; trying the fallback provider ({})",
-                        request.promptName(), llm.model(), provider.model());
+                        request.promptName(), ask.getFirst().model(), provider.model());
             }
-            boolean another = i < providers.size() - 1;
+            boolean another = i < ask.size() - 1;
             Optional<Result<T>> result = callProvider(provider, another, i > 0, request, reader, useCache, failures);
             if (result.isPresent()) {
                 return result.get();

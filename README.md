@@ -35,6 +35,11 @@ open http://localhost:8080        # Mailpit inbox: http://localhost:8025
 | `LLM_FALLBACK_TEMPERATURE` | `0` | Leave it empty for models that refuse temperature 0 (OpenAI's reasoning models). |
 | `LLM_FALLBACK_TOKEN_LIMIT_FIELD` | `max_completion_tokens` | The request field for the answer's length (OpenAI's name). |
 
+With both providers set up, the **Settings** page (sidebar) chooses which one answers first and whether the other backs it up
+(Fallback AI: None turns it off). The choice is saved in the database and applies from the next AI call, with no
+restart; with nothing saved, the order above applies. Keys stay in `.env`: the page only orders the providers. With the
+fake AI there is only one provider, so there is nothing to choose.
+
 **Email.** By default every email goes to Mailpit and reaches no one. `MAIL_REDIRECT_TO` sends every email to one
 address instead (with a `+tag` per candidate). The demo profile never sends to a real candidate address.
 `RECRUITER_EMAIL` is where a candidate's question the AI passed on is emailed (default `recruiter@example.com`;
@@ -150,7 +155,8 @@ flowchart LR
 - `core/` never imports Spring or an adapter; `ArchitectureTest` fails the build if it does.
 - Every AI call goes through `LlmClient` and `StructuredLlmCall`: a versioned prompt file, JSON checked against the
   expected shape, one retry, then the item is marked failed. Results are cached by input and prompt version. With a
-  fallback provider set, a call the main provider fails goes to it before failing. Every answer, paid or cached, is
+  fallback provider set, a call the main provider fails goes to it before failing; the Settings page can swap the two
+  or turn the fallback off, read at the start of each call (`AiProviders`). Every answer, paid or cached, is
   recorded with its tokens and cost (`UsageMeter`).
 - Emails go into an outbox table first. A background sender delivers them, so an email can be delayed, cancelled
   before it goes, retried during a mail outage and shown on the candidate page.

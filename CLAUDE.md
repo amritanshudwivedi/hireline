@@ -70,7 +70,7 @@ Rule: core never imports from adapter or Spring. Dependencies point inward.
 9. **Fake LLM for tests and dev.** A `FakeLlmClient` returns canned JSON, so tests run offline and fast,
    and the demo still works if the AI provider is down.
 10. **Seed data for the demo.** `--seed-demo` (demo profile only; refused otherwise, nothing changed) empties every
-    app table except the Flyway history and the interviewers, then loads one SDR goal and 34 made-up candidates
+    app table except the Flyway history, the interviewers and the AI provider setting, then loads one SDR goal and 34 made-up candidates
     (example.com) with backdated stage history, so 4 of the 6 step rates are measured. Same state every run
     (ids, tokens and times relative to now differ: ids keep counting, so background work on old rows cannot land
     on new ones). Written through the app's ports and checked with its
@@ -216,6 +216,9 @@ Rule: core never imports from adapter or Spring. Dependencies point inward.
 21. `manager_decision`: goal_id, candidate_id, turn_id, decision (SHORTLIST/PASS), reason (the manager's), status
     (PROPOSED/CONFIRMED/DISMISSED/STALE), for_stage (where the candidate was when proposed), created_at, decided_at.
     At most one PROPOSED per candidate. Also `hiring_goal.manager_token`: the manager's private link.
+22. `ai_provider_setting`: one row at most (id = 1): main_provider and fallback_provider (LLM or LLM_FALLBACK, the
+    environment's providers; fallback NULL = none; never the same), changed_at. No row = the environment's order.
+    Kept by the demo seed, like the interviewers.
 
 ## Stages (state machine)
 
@@ -621,6 +624,15 @@ Candidate communication (added; built in this order, one step at a time):
      Known limit: in an outage each call still waits for one timeout of the main provider (hireline.llm.read-timeout,
      120 s) before the fallback is asked.
    Code: core/port (FallbackLlm), adapter/llm (LlmClientConfig, FallbackLlmProperties), app/llm (StructuredLlmCall).
+   - In-app setting (21 Dec, from the user): the Settings page (sidebar) picks the main AI and the fallback (or None)
+     from the providers the environment configures (LLM_* and LLM_FALLBACK_*; one that is not set up is listed
+     disabled). Saved in ai_provider_setting (one row; core/llm ProviderChoice); StructuredLlmCall reads the order at
+     the start of each call (app/llm AiProviders), so it applies from the next call with no restart. No row, or a saved
+     choice naming a provider no longer set up: the environment's order, as before. Keys never reach the table or a
+     page. The cache lookup still covers every configured provider, the chosen ones first (rule 8). Rule 9 holds: with
+     the fake AI there is one provider and nothing to choose. A setting that cannot be read never stops a call (the
+     environment's order). Code: core/llm (ProviderChoice), app/llm (AiProviders), adapter/db (JdbcProviderChoiceStore),
+     adapter/web (SettingsController).
 ✓ Rejection feedback (after the UI declutter, not a numbered phase; from the user: "candidate must get feedback
    also in the reject email"; the user chose the AI drafts and the recruiter approves).
    - The Reject form has "Feedback for the candidate (optional; goes in the rejection email)" and "Draft with AI",
