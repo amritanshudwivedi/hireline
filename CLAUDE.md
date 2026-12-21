@@ -113,14 +113,15 @@ Rule: core never imports from adapter or Spring. Dependencies point inward.
     Redirect (MAIL_REDIRECT_TO) sends every email to one address with a +tag per candidate (you+c21@...);
     a real mail server needs it unless real recipients are allowed on purpose, and the demo profile never allows them.
     Credentials (MAIL_PASSWORD) come from the environment only. Test addresses use example.com.
-    HTML: every email goes as plain text (the template, what the outbox stores) plus an HTML part built from that text
-    by code (core/email EmailHtml: a header, paragraphs, a line that is only a link becomes a button named by our own
-    path, "Label: value" blocks a small table, the text after "--" the footer; every piece of text escaped). Only links
-    to HireLine (hireline.public-base-url) become links or buttons: a link typed into a question or a reason stays plain
-    text, so it cannot pose as ours; and only the templates' own markers shape the layout (the redirect notice at the
-    very top, a footer whose every line carries our link). A MAIL_FROM that does not parse holds emails for a retry.
-    The candidate page's Emails record shows the HTML in a sandboxed frame (/candidates/{id}/emails/{e}/html, that
-    candidate's emails only, CSP sandbox), with the plain text under it.
+    HTML: every email goes as plain text plus an HTML part, both made from our template when it is queued (QueueEmail;
+    email_message.html, NULL on older emails, which go as plain text). Only the template shapes the HTML (core/email
+    EmailHtml: a header, its paragraphs, a template line that is only a link placeholder becomes a button named by our
+    own path, a block of "Label: value" template lines a small table, the text after the template's "--" the footer).
+    Values (a name, a question, a reason, the recruiter's reply) are always escaped text: they never add a button, a
+    table or the footer, and a value is a link only when it is wholly one of HireLine's own links
+    (hireline.public-base-url). The testing redirect adds its notice as a bar. A MAIL_FROM or MAIL_REDIRECT_TO that does
+    not parse holds emails for a retry. The candidate page's Emails record shows the HTML in a sandboxed frame
+    (/candidates/{id}/emails/{e}/html, that candidate's emails only, CSP sandbox), with the plain text under it.
     Stage emails: "next round" on moves into a human round (after 15 min), a rejection without the reason (with the
     recruiter's feedback when they kept some; after 24 h) only to people who applied or reached round 1; none for OFFER/HIRED. Every move cancels the
     candidate's unsent stage emails (invite included); undoing a reject sends none. The candidate page can cancel any unsent email.
@@ -178,7 +179,8 @@ Rule: core never imports from adapter or Spring. Dependencies point inward.
    call that paid for it (0 on rows from before AI usage), so a cache hit can count what it saved
 9. `email_message`: candidate_id, kind (THANK_YOU, INTERVIEW_INVITE, NEXT_ROUND, REJECTION, BOOKING_CONFIRMED,
    BOOKING_REMINDER, INTERVIEWER_BOOKING, RECRUITER_QUESTION, RECRUITER_REPLY, MANAGER_DECISION), for_stage (the stage
-   a stage email was for; NULL for THANK_YOU), to, subject, body, status, send_after, sent_at
+   a stage email was for; NULL for THANK_YOU), to, subject, body, html (the HTML part; NULL on older
+   emails), status, send_after, sent_at
 10. `interviewer`: name, role, skills (text), active, email, department, team, access_token (the private link to
     their own page, step 10; unique, from gen_random_uuid). Shared by every goal; seeded with 7 made-up people
     (the 7th, a Senior SDR, added later by V23 so a round run by a Senior SDR has someone to pick; V27 gave them

@@ -71,9 +71,6 @@ class CandidateController {
     private final ResumeScoreRepository scores;
     private final RoleProfileRepository profiles;
     private final EmailOutbox emails;
-    /** Where HireLine's own links start: only those become buttons in an email's HTML preview (EmailHtml). */
-    @org.springframework.beans.factory.annotation.Value("${hireline.public-base-url}")
-    private String publicBaseUrl;
     private final RetryEmail retryEmail;
     private final RetryScreening retryScreening;
     private final InviteToInterview inviteToInterview;
@@ -185,16 +182,16 @@ class CandidateController {
     }
 
     /**
-     * One email's HTML part, as the sender builds it (EmailHtml), for the preview frame on the candidate page. Only an
+     * One email's HTML part, as it was queued and sent (EmailHtml), for the preview frame on the candidate page. Only an
      * email of this candidate; the frame is sandboxed, and the header below stops any script even if opened directly.
      */
     @GetMapping(value = "/candidates/{id}/emails/{emailId}/html", produces = "text/html;charset=UTF-8")
     @ResponseBody
     org.springframework.http.ResponseEntity<String> emailHtml(@PathVariable long id, @PathVariable long emailId) {
-        return emails.findByCandidate(id).stream().filter(e -> e.id() == emailId).findFirst()
+        return emails.findByCandidate(id).stream().filter(e -> e.id() == emailId && e.html() != null).findFirst()
                 .map(e -> org.springframework.http.ResponseEntity.ok()
                         .header("Content-Security-Policy", "sandbox; default-src 'none'; style-src 'unsafe-inline'")
-                        .body(com.hireline.core.email.EmailHtml.render(e.subject(), e.body(), publicBaseUrl)))
+                        .body(e.html()))
                 .orElseGet(() -> org.springframework.http.ResponseEntity.notFound().build());
     }
 

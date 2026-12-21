@@ -14,6 +14,7 @@ public interface EmailOutbox {
     /** Due after the delay, measured by the database clock: the same clock that decides what is due. */
     /** @param forStage the stage a stage email is for, or null (see {@link EmailKind#isStageEmail()}) */
     EmailMessage queue(long candidateId, EmailKind kind, Stage forStage, String toAddress, String subject, String body,
+                       String html,
                        Duration delay);
 
     /**

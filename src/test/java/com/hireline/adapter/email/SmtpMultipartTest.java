@@ -29,11 +29,10 @@ class SmtpMultipartTest {
         };
         var props = new MailProperties();
         props.setHost("localhost");
-        var sender = new SmtpEmailSender(mail, new MailRouting("hiring@example.com", "", false), props,
-                "http://localhost:8080");
+        var sender = new SmtpEmailSender(mail, new MailRouting("hiring@example.com", "", false), props);
 
         sender.send(new OutgoingEmail("priya@example.com", "Thanks for applying: SDR",
-                "Hi Priya,\n\nPick your time here:\nhttp://localhost:8080/book/t\n"));
+                "Hi Priya,\n\nPick your time here:\nhttp://localhost:8080/book/t\n", "<p>Pick a time</p>"));
 
         var raw = new ByteArrayOutputStream();
         sent.getFirst().writeTo(raw);
@@ -49,9 +48,22 @@ class SmtpMultipartTest {
         var props = new MailProperties();
         props.setHost("localhost");
         var sender = new SmtpEmailSender(new JavaMailSenderImpl(), new MailRouting("HireLine <jobs@x>>", "", false),
-                props, "http://localhost:8080");
+                props);
 
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> sender.send(new OutgoingEmail("p@example.com", "s", "b")))
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> sender.send(new OutgoingEmail("p@example.com", "s", "b", null)))
+                .isInstanceOf(com.hireline.core.email.EmailServerUnavailableException.class);
+    }
+
+    @Test
+    void aRedirectAddressThatDoesNotParseHoldsTheEmailForARetry() {
+        // Found in review: with a redirect, the address is our setting, not the candidate's.
+        var props = new MailProperties();
+        props.setHost("localhost");
+        var sender = new SmtpEmailSender(new JavaMailSenderImpl(), new MailRouting("hiring@example.com", "me@x.com", false),
+                props);
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() ->
+                        sender.send(new OutgoingEmail("me@x.com,team+c21@x.com", "s", "b", null)))
                 .isInstanceOf(com.hireline.core.email.EmailServerUnavailableException.class);
     }
 }

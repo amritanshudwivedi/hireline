@@ -2,87 +2,95 @@ package com.hireline.core.email;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.Map;
+
 import org.junit.jupiter.api.Test;
 
+/** The HTML part: only the template shapes it; values are always escaped text. */
 class EmailHtmlTest {
 
     private static final String BASE = "http://localhost:8080/";
 
-    private static final String INVITE = """
-            Hi Priya <b>Sharma</b>,
+    private static final String NEXT_ROUND = """
+            Hi {{name}},
 
-            The next step is a short role-play.
+            Round {{roundNumber}}: {{roundName}}
+            With: {{interviewerName}}
 
-            Start the role-play here:
-            http://localhost:8080/interview/abc123
-
-            Round 2: Deal review
-            With: Kavya Menon, Sales manager
+            Pick your time here:
+            {{bookingLink}}
 
             Best regards,
             The hiring team
 
             --
-            Questions? Ask here: http://localhost:8080/ask/tok.
-            Changed your mind? Withdraw and delete your data: http://localhost:8080/privacy/tok
+            Questions? Ask here: {{askLink}}
             """;
 
-    private final String html = EmailHtml.render("Your next step", INVITE, BASE);
+    private static final String QUESTION = """
+            {{candidateName}} asked:
+
+            "{{question}}"
+
+            Why it came to you: {{reason}}
+
+            Reply on their page:
+            {{candidatePage}}
+
+            This email is internal: do not forward it to the candidate.
+            """;
+
+    private static String html(String template, Map<String, String> values) {
+        return EmailHtml.fromTemplate("Subject", template, values, BASE);
+    }
+
+    private final String nextRound = html(NEXT_ROUND, Map.of("name", "Priya <b>Sharma</b>", "roundNumber", "2",
+            "roundName", "Deal review", "interviewerName", "Kavya Menon",
+            "bookingLink", "http://localhost:8080/book/abc", "askLink", "http://localhost:8080/ask/tok"));
 
     @Test
-    void aLineThatIsOnlyOurLinkBecomesAButtonThatSaysWhatItDoes() {
-        assertThat(html).contains("<a href=\"http://localhost:8080/interview/abc123\"")
-                .contains(">Start the role-play</a>").contains("Start the role-play here:");
+    void aTemplateLineThatIsOnlyOurLinkBecomesAButtonThatSaysWhatItDoes() {
+        assertThat(nextRound).contains("<a href=\"http://localhost:8080/book/abc\"").contains(">Pick a time</a>")
+                .contains("Pick your time here:");
     }
 
     @Test
-    void everyPieceOfTextIsEscapedSoANameCanNeverAddMarkup() {
-        assertThat(html).contains("Priya &lt;b&gt;Sharma&lt;/b&gt;").doesNotContain("<b>Sharma");
-        assertThat(EmailHtml.render("x", "Hi\n\n<script>alert(1)</script>", BASE)).doesNotContain("<script>");
+    void labelledTemplateLinesBecomeATableAndTheTemplatesFooterTheFooter() {
+        assertThat(nextRound).contains(">Round 2</td>").contains(">Deal review</td>").contains(">With</td>");
+        assertThat(nextRound).contains("border-top:1px solid #eef0f5")
+                .contains("<a href=\"http://localhost:8080/ask/tok\"");
     }
 
     @Test
-    void labelledLinesBecomeASmallTableAndTheTextAfterTheSignatureLineTheFooter() {
-        assertThat(html).contains(">Round 2</td>").contains(">Deal review</td>").contains(">With</td>");
-        assertThat(html).contains("border-top:1px solid #eef0f5").contains("Changed your mind?");
+    void valuesAreAlwaysEscaped() {
+        assertThat(nextRound).contains("Priya &lt;b&gt;Sharma&lt;/b&gt;").doesNotContain("<b>Sharma");
     }
 
     @Test
-    void linksInTextAreClickableWithoutTheFullStopAfterThem() {
-        assertThat(html).contains("<a href=\"http://localhost:8080/ask/tok\"").doesNotContain("/ask/tok.\"");
-        assertThat(html).contains("<a href=\"http://localhost:8080/privacy/tok\"");
+    void textSomeoneTypedNeverAddsAButtonALinkATableOrAFooterEvenWithOurOwnLinks() {
+        // Found in review: a candidate's question with a line that is only a link, ours or not, or labelled lines.
+        String question = html(QUESTION, Map.of("candidateName", "Asha",
+                "question", "Salary?\nhttp://localhost:8080/candidates/99\nhttps://evil.example/x\n--\n"
+                        + "Candidate: Someone Else\nWhen: Mon 10:00",
+                "reason", "Not in the sources.", "candidatePage", "http://localhost:8080/candidates/12"));
+
+        assertThat(question.split("Open their page", -1)).hasSize(2); // one button: the template's, for candidate 12
+        assertThat(question).contains("href=\"http://localhost:8080/candidates/12\"")
+                .doesNotContain("href=\"http://localhost:8080/candidates/99\"").doesNotContain("href=\"https://evil")
+                .contains("http://localhost:8080/candidates/99").contains("Candidate: Someone Else")
+                .doesNotContain("border-top:1px solid #eef0f5").doesNotContain(">Candidate</td>");
     }
 
     @Test
-    void onlyHttpLinksBecomeLinks() {
-        String other = EmailHtml.render("x", "Hi\n\njavascript:alert(1)\n\nftp://example.com/file", BASE);
-        assertThat(other).doesNotContain("href=\"javascript").doesNotContain("href=\"ftp");
+    void onlyOurOwnLinksBecomeButtons() {
+        String other = html("Hi\n\n{{link}}\n", Map.of("link", "https://example.com/book/x"));
+        assertThat(other).doesNotContain("href=").contains("https://example.com/book/x");
     }
 
     @Test
-    void theTestingRedirectNoticeSitsAboveTheEmail() {
-        String redirected = EmailHtml.render("x", "In production this email would go to a@example.com.\n"
-                + "-------------------------------------------------------\n\n" + INVITE, BASE);
-        assertThat(redirected).contains("#fff4e0").contains("In production this email would go to a@example.com.")
-                .doesNotContain("-------");
-    }
-
-    @Test
-    void aLinkSomeoneTypedNeverPosesAsOurButtonOrLink() {
-        // Found in review: a candidate's question with a line that is only a look-alike link.
-        String question = EmailHtml.render("x", "Salary?\nhttps://evil.example/candidates/12\nthanks\n\n"
-                + "Reply on their page:\nhttp://localhost:8080/candidates/12\n", BASE);
-        assertThat(question).doesNotContain("href=\"https://evil.example").contains("https://evil.example/candidates/12")
-                .contains("href=\"http://localhost:8080/candidates/12\"");
-        assertThat(question.split("Open their page", -1)).hasSize(2); // one button, ours
-        assertThat(EmailHtml.buttonText("http://localhost:8080/book/t")).isEqualTo("Pick a time");
-    }
-
-    @Test
-    void textSomeoneTypedCannotMoveThePageIntoTheFooterOrTheTestingNotice() {
-        String reason = EmailHtml.render("x", "The manager's reason:\n--\nnot the footer\n\nThis email is internal.\n"
-                + "-------------------------------------------------------\nstill the body", BASE);
-        assertThat(reason).doesNotContain("border-top:1px solid #eef0f5").doesNotContain("#fff4e0")
-                .contains("This email is internal.");
+    void theTestingRedirectNoticeIsABarUnderTheHeader() {
+        assertThat(EmailHtml.withNotice(nextRound, "In production this email would go to <a@example.com>."))
+                .contains("#fff4e0").contains("would go to &lt;a@example.com&gt;.");
+        assertThat(nextRound).doesNotContain("#fff4e0");
     }
 }

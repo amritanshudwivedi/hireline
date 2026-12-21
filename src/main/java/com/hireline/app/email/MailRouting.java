@@ -29,11 +29,13 @@ public record MailRouting(String from, String redirectTo, boolean allowRealRecip
 
     public OutgoingEmail route(EmailMessage message) {
         if (!redirects()) {
-            return new OutgoingEmail(message.toAddress(), message.subject(), message.body());
+            return new OutgoingEmail(message.toAddress(), message.subject(), message.body(), message.html());
         }
         return new OutgoingEmail(tagged(redirectTo.strip(), message.candidateId()),
                 "[to: " + message.toAddress() + "] " + message.subject(),
                 "In production this email would go to " + message.toAddress() + ".\n"
-                        + "-------------------------------------------------------\n\n" + message.body());
+                        + "-------------------------------------------------------\n\n" + message.body(),
+                message.html() == null ? null : com.hireline.core.email.EmailHtml.withNotice(message.html(),
+                        "In production this email would go to " + message.toAddress() + "."));
     }
 }

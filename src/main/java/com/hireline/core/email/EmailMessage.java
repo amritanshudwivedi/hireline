@@ -12,6 +12,7 @@ public record EmailMessage(
         String toAddress,
         String subject,
         String body,
+        String html,
         EmailStatus status,
         Instant sendAfter,
         int attempts,

@@ -29,10 +29,10 @@ class JdbcEmailOutbox implements EmailOutbox {
 
     @Override
     public EmailMessage queue(long candidateId, EmailKind kind, Stage forStage, String toAddress, String subject,
-                              String body, Duration delay) {
+                              String body, String html, Duration delay) {
         return jdbc.sql("""
-                INSERT INTO email_message (candidate_id, kind, for_stage, to_address, subject, body, send_after)
-                VALUES (:candidateId, :kind, :forStage, :to, :subject, :body,
+                INSERT INTO email_message (candidate_id, kind, for_stage, to_address, subject, body, html, send_after)
+                VALUES (:candidateId, :kind, :forStage, :to, :subject, :body, :html,
                         now() + make_interval(secs => :delaySeconds))
                 RETURNING *
                 """)
@@ -42,6 +42,7 @@ class JdbcEmailOutbox implements EmailOutbox {
                 .param("to", toAddress)
                 .param("subject", subject)
                 .param("body", body)
+                .param("html", html)
                 .param("delaySeconds", delay.toMillis() / 1000.0)
                 .query(this::map)
                 .single();
@@ -153,6 +154,7 @@ class JdbcEmailOutbox implements EmailOutbox {
                 rs.getString("to_address"),
                 rs.getString("subject"),
                 rs.getString("body"),
+                rs.getString("html"),
                 EmailStatus.valueOf(rs.getString("status")),
                 instant(rs, "send_after"),
                 rs.getInt("attempts"),

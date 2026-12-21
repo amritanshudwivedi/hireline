@@ -485,11 +485,12 @@
             <td>
                 <b th:text="${@labels.emailKind(e.kind())}">Invite</b>: <span th:text="${e.subject()}">subject</span>
                 <!-- The HTML part as the candidate sees it; sandboxed: no script runs and no link opens from here. -->
-                <details><summary class="muted">view email</summary>
+                <details th:if="${e.html() != null}"><summary class="muted">view email</summary>
                     <iframe class="email-preview" sandbox="" title="Email preview" data-testid="email-preview" loading="lazy"
                             th:src="@{/candidates/{id}/emails/{e}/html(id=${candidate.id()},e=${e.id()})}"></iframe>
                     <details><summary class="muted">plain text</summary><pre class="resume" th:text="${e.body()}">body</pre></details>
                 </details>
+                <details th:if="${e.html() == null}"><summary class="muted">text</summary><pre class="resume" th:text="${e.body()}">body</pre></details>
             </td>
             <td>
                 <span th:text="${e.toAddress()}">to</span>

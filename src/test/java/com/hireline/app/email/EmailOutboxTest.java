@@ -177,7 +177,7 @@ class EmailOutboxTest {
     @Test
     void redirectSendsToOneAddressWithATagPerCandidateAndSaysWhoItWasFor() {
         MailRouting routing = new MailRouting("HireLine <jobs@hireline.local>", "me@example.com", false);
-        EmailMessage message = new EmailMessage(1, 21, EmailKind.THANK_YOU, "asha@example.com", "Thanks", "Hi Asha",
+        EmailMessage message = new EmailMessage(1, 21, EmailKind.THANK_YOU, "asha@example.com", "Thanks", "Hi Asha", null,
                 EmailStatus.QUEUED, Instant.now(), 0, null, null, null, null);
 
         OutgoingEmail routed = routing.route(message);

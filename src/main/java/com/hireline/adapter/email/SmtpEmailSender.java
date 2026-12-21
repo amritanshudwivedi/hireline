@@ -5,7 +5,6 @@ import jakarta.mail.internet.MimeMessage;
 
 import java.util.Set;
 
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.mail.MailProperties;
 import org.springframework.mail.MailAuthenticationException;
 import org.springframework.mail.MailException;
@@ -16,7 +15,6 @@ import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.stereotype.Component;
 
 import com.hireline.app.email.MailRouting;
-import com.hireline.core.email.EmailHtml;
 import com.hireline.core.email.EmailRejectedException;
 import com.hireline.core.email.EmailServerUnavailableException;
 import com.hireline.core.email.OutgoingEmail;
@@ -37,15 +35,11 @@ class SmtpEmailSender implements EmailSender {
 
     private final JavaMailSender mail;
     private final MailRouting routing;
-    /** Where HireLine's own links start: only those become buttons in the HTML part (EmailHtml). */
-    private final String baseUrl;
 
-    SmtpEmailSender(JavaMailSender mail, MailRouting routing, MailProperties smtp,
-                    @Value("${hireline.public-base-url}") String baseUrl) {
+    SmtpEmailSender(JavaMailSender mail, MailRouting routing, MailProperties smtp) {
         checkSafe(smtp.getHost(), routing);
         this.mail = mail;
         this.routing = routing;
-        this.baseUrl = baseUrl;
     }
 
     static void checkSafe(String host, MailRouting routing) {
@@ -58,7 +52,7 @@ class SmtpEmailSender implements EmailSender {
 
     @Override
     public void send(OutgoingEmail email) {
-        // Multipart: the plain text (what the outbox stores) and the HTML built from it (EmailHtml).
+        // Multipart: the plain text and the HTML part, both made from our template when the email was queued.
         MimeMessage message = mail.createMimeMessage();
         MimeMessageHelper helper;
         try {
@@ -67,13 +61,21 @@ class SmtpEmailSender implements EmailSender {
             // retried once MAIL_FROM is fixed, as when the server is down.
             helper.setFrom(routing.from());
             helper.setSubject(email.subject());
-            helper.setText(email.body(), EmailHtml.render(email.subject(), email.body(), baseUrl));
+            if (email.html() == null) {
+                helper.setText(email.body()); // queued before HTML emails
+            } else {
+                helper.setText(email.body(), email.html());
+            }
         } catch (MessagingException e) {
             throw new EmailServerUnavailableException("Could not build the email (check MAIL_FROM): " + e.getMessage(), e);
         }
         try {
             helper.setTo(email.to());
         } catch (MessagingException e) {
+            // With a redirect the address is our own setting (MAIL_REDIRECT_TO): hold for a retry, as for MAIL_FROM.
+            if (routing.redirects()) {
+                throw new EmailServerUnavailableException("Could not use MAIL_REDIRECT_TO: " + e.getMessage(), e);
+            }
             throw new EmailRejectedException("Recipient address refused: " + e.getMessage(), e);
         }
         try {

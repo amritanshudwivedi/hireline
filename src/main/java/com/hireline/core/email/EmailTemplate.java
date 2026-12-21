@@ -38,6 +38,11 @@ public final class EmailTemplate {
     public record Rendered(String subject, String body) {
     }
 
+    /** The HTML part from the same template and values (EmailHtml): only the template shapes it, values stay text. */
+    public String renderHtml(Map<String, String> values, String baseUrl) {
+        return EmailHtml.fromTemplate(fill(subject, values).replaceAll("[\\r\\n]+", " "), body, values, baseUrl);
+    }
+
     private static String fill(String text, Map<String, String> values) {
         Matcher matcher = PLACEHOLDER.matcher(text);
         StringBuilder out = new StringBuilder();
