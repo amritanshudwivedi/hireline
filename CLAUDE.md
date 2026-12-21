@@ -414,7 +414,10 @@ Candidate communication (added; built in this order, one step at a time):
    skill most often scored below 3; human round: "Do not hire" verdicts; offer: none recorded), and one fix: "Draft
    this change" only when "lower the bar" itself offers that must-have (worth 0.5 hires or more, never the last
    one; the draft then shows its preview), ask the agent for fresh invites when people in Round 1 have expired ones
-   now, or share the job link.
+   now, or share the job link. When even that
+   lowest step moves 80% or more on (BiggestDrop.HEALTHY), the card says "No big drop" with the lowest step and hides
+   the why and fix (21 Dec, from the user: "only 86%" read as alarming on a goal on track). A must-have not offered as a
+   fix is explained as worth under half a hire (the old "(or the goal is on track)" was wrong: being on track is never checked).
    A plain "Dashboard" link sits next to Goals until the declutter adds the sidebar.
 7. ✓ Pipeline agent: hands the recruiter ready-to-approve actions, never just alerts
    ("acts, not just alerts", from PeopleStrong's recruitment page). Each action shows what it will do and why,

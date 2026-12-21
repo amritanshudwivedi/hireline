@@ -175,6 +175,11 @@ class SeedDemoTest {
         assertThat(aeForecast.hired()).isEqualTo(4);
         assertThat(aeForecast.isShort()).isFalse();
         assertThat(barRelaxation.suggest(ae)).isEmpty();
+        // Its lowest step moves 86% on: the card says there is no big drop (and Inside Sales still shows one).
+        assertThat(http.getForObject("/dashboard?goal=" + ae, String.class)).contains("data-testid=\"drop-none\"")
+                .doesNotContain("data-testid=\"drop-why\"");
+        assertThat(http.getForObject("/dashboard?goal=" + inside, String.class)).contains("data-testid=\"drop-why\"")
+                .doesNotContain("data-testid=\"drop-none\"");
         assertThat(jdbc.sql("""
                 SELECT c.name || ' ' || f.verdict FROM round_feedback f JOIN candidate c ON c.id = f.candidate_id
                 WHERE c.goal_id = :goal AND c.stage = 'ROUND_3' ORDER BY c.name

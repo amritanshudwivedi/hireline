@@ -40,6 +40,11 @@ public class DropReport {
      */
     public record Card(Stage from, String where, double rate, boolean measured, int decisions, String why, String fix,
                        FixKind fixKind, String criterion) {
+
+        /** Even this, the lowest step, moves at least {@link BiggestDrop#HEALTHY} on: no step is a real drop. */
+        public boolean healthy() {
+            return rate >= BiggestDrop.HEALTHY;
+        }
     }
 
     private final PipelineForecast pipeline;
@@ -105,7 +110,7 @@ public class DropReport {
                                 "Make \"" + missed.what() + "\" a nice-to-have: it starts a draft that shows who changes before you approve.",
                                 FixKind.RELAX, missed.what())
                         : new Reason(missed.count() + " of " + missed.of() + " rejected here missed \"" + missed.what() + "\".",
-                                "Relaxing it would not add enough hires to suggest (or the goal is on track): share the job link for more applicants.",
+                                "Relaxing it would add under half a hire, so it is not suggested: share the job link for more applicants.",
                                 FixKind.MORE_APPLICANTS, null))
                 .orElseGet(this::noCommonReason);
     }

@@ -19,6 +19,12 @@ public final class BiggestDrop {
     /** Fewer decisions than this at a step say too little to call it the biggest drop. */
     public static final int MIN_DECISIONS = 3;
 
+    /**
+     * When even the lowest step moves at least this share on, no step is a real drop: the dashboard says "No big drop"
+     * rather than "only 86% move on" (21 Dec, from the user, on the Account Executive demo goal).
+     */
+    public static final double HEALTHY = 0.8;
+
     private BiggestDrop() {
     }
 
