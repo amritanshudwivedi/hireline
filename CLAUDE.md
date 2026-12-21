@@ -845,6 +845,15 @@ the goal, rejected ones included (ReviewRoleProfile.approve screens them all). T
 ("one AI call for each of 1,200 resumes, about $3 and 10 minutes"), estimated from llm_usage (the average tokens and
 price of extract-resume-facts so far; a time estimate needs each call's duration saved, which only the hireline.ai log
 line has today), and offer to read only the people still in the pipeline, leaving rejected ones unread for it.
+Measuring whether the AI is right (21 Dec, from the user: "let's add this to the future scope: evals, disagree count
+and 3rd point"; README "Later"; nothing built): (1) an eval set of resumes and interview transcripts with a recruiter's
+known right answer, run on every prompt or model change and compared with the last run, covering kinds of cases
+(clear yes, clear no, borderline; tricky inputs; prompt-injection attacks; fairness pairs, the same resume with only
+the name or gender changed, whose score must not move; and every recruiter override, added as a new case); fixed-format
+answers checked by code, free text against a short rubric by a person or a second AI; (2) a disagreement rate: how often
+the recruiter goes against the AI's interview recommendation (stage_event.overrides_recommendation) or its resume
+ranking, tracked over time as an early warning of drift; (3) outcomes: whether the people the AI ranked high go on to
+pass the human rounds and get hired, from data already stored.
 Internal candidates first: score existing employees against the same role profile before outside hiring,
 similar to PeopleStrong's Career Hub.
 Also: goal list sorting; history of every assumption round (only the latest is kept); duplicate-candidate
