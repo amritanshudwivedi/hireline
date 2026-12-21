@@ -71,6 +71,9 @@ class CandidateController {
     private final ResumeScoreRepository scores;
     private final RoleProfileRepository profiles;
     private final EmailOutbox emails;
+    /** Where HireLine's own links start: only those become buttons in an email's HTML preview (EmailHtml). */
+    @org.springframework.beans.factory.annotation.Value("${hireline.public-base-url}")
+    private String publicBaseUrl;
     private final RetryEmail retryEmail;
     private final RetryScreening retryScreening;
     private final InviteToInterview inviteToInterview;
@@ -191,7 +194,7 @@ class CandidateController {
         return emails.findByCandidate(id).stream().filter(e -> e.id() == emailId).findFirst()
                 .map(e -> org.springframework.http.ResponseEntity.ok()
                         .header("Content-Security-Policy", "sandbox; default-src 'none'; style-src 'unsafe-inline'")
-                        .body(com.hireline.core.email.EmailHtml.render(e.subject(), e.body())))
+                        .body(com.hireline.core.email.EmailHtml.render(e.subject(), e.body(), publicBaseUrl)))
                 .orElseGet(() -> org.springframework.http.ResponseEntity.notFound().build());
     }
 

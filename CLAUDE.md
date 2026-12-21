@@ -115,9 +115,12 @@ Rule: core never imports from adapter or Spring. Dependencies point inward.
     Credentials (MAIL_PASSWORD) come from the environment only. Test addresses use example.com.
     HTML: every email goes as plain text (the template, what the outbox stores) plus an HTML part built from that text
     by code (core/email EmailHtml: a header, paragraphs, a line that is only a link becomes a button named by our own
-    path, "Label: value" blocks a small table, the text after "--" the footer; every piece of text escaped, only
-    http(s) links). The candidate page's Emails record shows it in a sandboxed frame (/candidates/{id}/emails/{e}/html,
-    that candidate's emails only), with the plain text under it.
+    path, "Label: value" blocks a small table, the text after "--" the footer; every piece of text escaped). Only links
+    to HireLine (hireline.public-base-url) become links or buttons: a link typed into a question or a reason stays plain
+    text, so it cannot pose as ours; and only the templates' own markers shape the layout (the redirect notice at the
+    very top, a footer whose every line carries our link). A MAIL_FROM that does not parse holds emails for a retry.
+    The candidate page's Emails record shows the HTML in a sandboxed frame (/candidates/{id}/emails/{e}/html, that
+    candidate's emails only, CSP sandbox), with the plain text under it.
     Stage emails: "next round" on moves into a human round (after 15 min), a rejection without the reason (with the
     recruiter's feedback when they kept some; after 24 h) only to people who applied or reached round 1; none for OFFER/HIRED. Every move cancels the
     candidate's unsent stage emails (invite included); undoing a reject sends none. The candidate page can cancel any unsent email.

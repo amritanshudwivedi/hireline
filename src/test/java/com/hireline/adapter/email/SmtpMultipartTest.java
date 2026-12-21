@@ -29,7 +29,8 @@ class SmtpMultipartTest {
         };
         var props = new MailProperties();
         props.setHost("localhost");
-        var sender = new SmtpEmailSender(mail, new MailRouting("hiring@example.com", "", false), props);
+        var sender = new SmtpEmailSender(mail, new MailRouting("hiring@example.com", "", false), props,
+                "http://localhost:8080");
 
         sender.send(new OutgoingEmail("priya@example.com", "Thanks for applying: SDR",
                 "Hi Priya,\n\nPick your time here:\nhttp://localhost:8080/book/t\n"));
@@ -40,5 +41,17 @@ class SmtpMultipartTest {
         assertThat(mime).contains("multipart/alternative").contains("text/plain").contains("text/html")
                 .contains("Pick a time");
         assertThat(sent.getFirst().getSubject()).isEqualTo("Thanks for applying: SDR");
+    }
+
+    @Test
+    void aSenderAddressThatDoesNotParseHoldsTheEmailForARetryInsteadOfFailingIt() {
+        // Found in review: before HTML, such an address surfaced from send() and the emails waited.
+        var props = new MailProperties();
+        props.setHost("localhost");
+        var sender = new SmtpEmailSender(new JavaMailSenderImpl(), new MailRouting("HireLine <jobs@x>>", "", false),
+                props, "http://localhost:8080");
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> sender.send(new OutgoingEmail("p@example.com", "s", "b")))
+                .isInstanceOf(com.hireline.core.email.EmailServerUnavailableException.class);
     }
 }

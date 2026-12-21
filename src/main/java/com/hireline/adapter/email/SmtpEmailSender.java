@@ -5,6 +5,7 @@ import jakarta.mail.internet.MimeMessage;
 
 import java.util.Set;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.mail.MailProperties;
 import org.springframework.mail.MailAuthenticationException;
 import org.springframework.mail.MailException;
@@ -36,11 +37,15 @@ class SmtpEmailSender implements EmailSender {
 
     private final JavaMailSender mail;
     private final MailRouting routing;
+    /** Where HireLine's own links start: only those become buttons in the HTML part (EmailHtml). */
+    private final String baseUrl;
 
-    SmtpEmailSender(JavaMailSender mail, MailRouting routing, MailProperties smtp) {
+    SmtpEmailSender(JavaMailSender mail, MailRouting routing, MailProperties smtp,
+                    @Value("${hireline.public-base-url}") String baseUrl) {
         checkSafe(smtp.getHost(), routing);
         this.mail = mail;
         this.routing = routing;
+        this.baseUrl = baseUrl;
     }
 
     static void checkSafe(String host, MailRouting routing) {
@@ -55,14 +60,21 @@ class SmtpEmailSender implements EmailSender {
     public void send(OutgoingEmail email) {
         // Multipart: the plain text (what the outbox stores) and the HTML built from it (EmailHtml).
         MimeMessage message = mail.createMimeMessage();
+        MimeMessageHelper helper;
         try {
-            MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
+            helper = new MimeMessageHelper(message, true, "UTF-8");
+            // A sender address that does not parse is our setting, not this email's fault: the emails wait and are
+            // retried once MAIL_FROM is fixed, as when the server is down.
             helper.setFrom(routing.from());
-            helper.setTo(email.to());
             helper.setSubject(email.subject());
-            helper.setText(email.body(), EmailHtml.render(email.subject(), email.body()));
+            helper.setText(email.body(), EmailHtml.render(email.subject(), email.body(), baseUrl));
         } catch (MessagingException e) {
-            throw new EmailRejectedException("Could not build the email: " + e.getMessage(), e);
+            throw new EmailServerUnavailableException("Could not build the email (check MAIL_FROM): " + e.getMessage(), e);
+        }
+        try {
+            helper.setTo(email.to());
+        } catch (MessagingException e) {
+            throw new EmailRejectedException("Recipient address refused: " + e.getMessage(), e);
         }
         try {
             mail.send(message);
