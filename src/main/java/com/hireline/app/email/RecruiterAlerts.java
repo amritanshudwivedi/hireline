@@ -53,7 +53,14 @@ public class RecruiterAlerts {
 
     /** @param flagged the manipulation flag (code's phrase check or the AI scorer), which blocks advance */
     public void interviewScored(long candidateId, Decision decision, boolean flagged) {
-        candidates.find(candidateId).ifPresent(candidate -> send(candidate, EmailKind.INTERVIEW_SCORED, Map.of(
+        java.util.Optional<Candidate> found;
+        try {
+            found = candidates.find(candidateId); // inside the guard too: a failed lookup must not fail the scoring
+        } catch (RuntimeException e) {
+            log.warn("Could not queue the INTERVIEW_SCORED email to the recruiter for candidate {}", candidateId, e);
+            return;
+        }
+        found.ifPresent(candidate -> send(candidate, EmailKind.INTERVIEW_SCORED, Map.of(
                 "decision", switch (decision) {
                     case ADVANCE -> "Advance";
                     case BORDERLINE -> "Borderline: your call";
