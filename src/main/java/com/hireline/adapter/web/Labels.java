@@ -79,6 +79,9 @@ public class Labels {
             case RECRUITER_QUESTION -> "To the recruiter: a question for you";
             case RECRUITER_REPLY -> "Your reply to their question";
             case MANAGER_DECISION -> "To the recruiter: the hiring manager decided";
+            case OFFER -> "Offer";
+            case INTERVIEWER_VERDICT -> "To the recruiter: the interviewer's verdict";
+            case INTERVIEW_SCORED -> "To the recruiter: AI interview scored";
         };
     }
 

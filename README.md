@@ -160,6 +160,10 @@ flowchart LR
   recorded with its tokens and cost (`UsageMeter`).
 - Emails go into an outbox table first. A background sender delivers them, so an email can be delayed, cancelled
   before it goes, retried during a mail outage and shown on the candidate page.
+- Candidates get an email for each step: thanks, the AI interview invite, the next round with a booking link,
+  booking confirmations and reminders, the offer ("the recruiter will contact you"; no terms) and a rejection. The
+  recruiter is emailed at once when something waits on them: an interviewer's verdict, an AI interview scored, a
+  question the AI passed on, the hiring manager's decision.
 
 ## Key decisions and why
 
@@ -294,7 +298,9 @@ Not built, on purpose or for time. Each is a talking point, not a promise.
 - **"Ask the manager"**: the recruiter asks the hiring manager's opinion on a borderline candidate; the manager is
   emailed, and their chat answers "Anything pending on me?". Advice only: the recruiter still decides.
 - **Manager notices**: tell the manager when the recruiter rejects a finalist they shortlisted, and cancel the
-  manager-decision email if the candidate moves before it goes.
+  manager-decision email if the candidate moves before it goes; email the manager when a finalist is ready for them.
+- **Daily recruiter summary**: one email a day with new applicants, the gap to the target, the agent's waiting
+  proposals and expired booking links. Urgent things already go at once.
 - **Hiring manager, more**: moving a candidate from the chat (today the recruiter makes every move), and the intake
   and approval from the chat too.
 - **Voice interviews**, and auto-posting to job sites (with a real job-portal integration).

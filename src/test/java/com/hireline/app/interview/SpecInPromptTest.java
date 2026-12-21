@@ -53,7 +53,7 @@ class SpecInPromptTest {
     @Test
     void scoringPutsTheSkillsInTheInstructionsAndTheConversationInTheInput() throws Exception {
         String instructions = ScoreInterview.instructions("RULES", spec);
-        String input = new ScoreInterview(null, null, null, null, json).input(transcript);
+        String input = new ScoreInterview(null, null, null, null, json, null).input(transcript);
 
         assertThat(instructions).contains("- S1: Problem diagnosis. Asks about the cause first.")
                 .contains("- S3: Clear communication.").doesNotContain("Ignore the rules");

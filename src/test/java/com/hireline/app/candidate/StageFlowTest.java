@@ -20,6 +20,9 @@ import com.hireline.app.goal.ReviewRoleProfile;
 import com.hireline.app.interview.InviteToInterview;
 import com.hireline.core.candidate.Actor;
 import com.hireline.core.candidate.Stage;
+import com.hireline.core.email.EmailStatus;
+import com.hireline.core.email.EmailMessage;
+import com.hireline.core.email.EmailKind;
 import com.hireline.core.candidate.StageEvent;
 import com.hireline.core.goal.AiDraftStatus;
 import com.hireline.core.interview.Decision;
@@ -46,6 +49,7 @@ class StageFlowTest {
     @Autowired InterviewRepository interviews;
     @Autowired InterviewerRepository interviewers;
     @Autowired JdbcClient jdbc;
+    @Autowired com.hireline.core.port.EmailOutbox outbox;
     @Autowired TestRestTemplate http;
 
     @Test
@@ -62,7 +66,19 @@ class StageFlowTest {
         moveStage.move(id, Stage.ROUND_2, Stage.ROUND_3, "Strong mock deal; slightly rushed close.", rohan);
         moveStage.move(id, Stage.ROUND_3, Stage.ROUND_4, null, kavya);
         moveStage.move(id, Stage.ROUND_4, Stage.OFFER, "Culture fit: good.", null);
+        // The offer email: after the next-round delay, no terms and none of the recruiter's notes.
+        var offer = outbox.findByCandidate(id).stream().filter(e -> e.kind() == EmailKind.OFFER).toList();
+        assertThat(offer).singleElement().satisfies(e -> {
+            assertThat(e.toAddress()).isEqualTo("full@example.com");
+            assertThat(e.forStage()).isEqualTo(Stage.OFFER);
+            assertThat(e.status()).isEqualTo(EmailStatus.QUEUED);
+            assertThat(e.body()).contains("we would like to make you an offer").contains("/privacy/")
+                    .doesNotContain("Culture fit");
+        });
         moveStage.move(id, Stage.OFFER, Stage.HIRED, "Signed.", null);
+        // Hired sends none, and the move cancels the offer email if it had not gone yet.
+        assertThat(outbox.findByCandidate(id)).filteredOn(e -> e.kind() == EmailKind.OFFER).singleElement()
+                .extracting(EmailMessage::status).isEqualTo(EmailStatus.CANCELLED);
 
         assertThat(candidates.find(id).orElseThrow().stage()).isEqualTo(Stage.HIRED);
         List<StageEvent.Logged> history = events.findByCandidate(id);

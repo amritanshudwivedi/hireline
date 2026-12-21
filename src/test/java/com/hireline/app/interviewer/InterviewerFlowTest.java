@@ -131,6 +131,12 @@ class InterviewerFlowTest {
         assertThat(sent.promptVersion()).isEqualTo("v1");
         assertThat(sent.summary().strengths()).hasSize(2).allMatch(p -> p.quoteVerified());
         assertThat(sent.summary().flagged()).isFalse();
+        // The recruiter is told at once: who, which round, the verdict, and a link; the notes stay on the page.
+        EmailMessage toRecruiter = email(id, EmailKind.INTERVIEWER_VERDICT);
+        assertThat(toRecruiter.toAddress()).isEqualTo("recruiter@example.com");
+        assertThat(toRecruiter.subject()).startsWith("Strong hire: ");
+        assertThat(toRecruiter.body()).contains("Kavya Menon sent their verdict").contains("Verdict: Strong hire")
+                .contains("/candidates/" + id).doesNotContain("Calm under the price push-back.");
 
         String page = http.getForObject("/candidates/" + id, String.class);
         assertThat(page).contains("data-testid=\"interviewer-verdict\"").contains("Strong hire")

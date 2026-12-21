@@ -6,6 +6,7 @@ import java.util.List;
 import org.springframework.stereotype.Service;
 
 import com.hireline.app.InvalidInputException;
+import com.hireline.app.email.RecruiterAlerts;
 import com.hireline.core.candidate.Candidate;
 import com.hireline.core.candidate.HireVerdict;
 import com.hireline.core.candidate.RoundFeedback;
@@ -27,9 +28,11 @@ public class SendRoundFeedback {
     private final CandidateRepository candidates;
     private final RoundFeedbackRepository feedback;
     private final SummarizeRound summarize;
+    private final RecruiterAlerts alerts;
 
     public SendRoundFeedback(InterviewerRepository interviewers, CandidateRepository candidates,
-                             RoundFeedbackRepository feedback, SummarizeRound summarize) {
+                             RoundFeedbackRepository feedback, SummarizeRound summarize, RecruiterAlerts alerts) {
+        this.alerts = alerts;
         this.interviewers = interviewers;
         this.candidates = candidates;
         this.feedback = feedback;
@@ -65,6 +68,7 @@ public class SendRoundFeedback {
         if (saved.summaryStatus() == RoundFeedback.SummaryStatus.SUMMARIZING) {
             summarize.summarizeInBackground(saved.id());
         }
+        alerts.verdictIn(candidate, round, interviewer, verdict);
         return saved;
     }
 

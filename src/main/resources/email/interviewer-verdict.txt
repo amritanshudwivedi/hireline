@@ -1,0 +1,13 @@
+Subject: {{verdict}}: {{candidateName}}, round {{roundNumber}} ({{role}})
+
+{{interviewerName}} sent their verdict on {{candidateName}} for {{role}}.
+
+Round: {{roundNumber}}
+Verdict: {{verdict}}
+
+Their notes, and a summary if they pasted a transcript, are on the candidate's page. The next move is yours:
+{{candidatePage}}
+
+This email is internal: do not forward it to the candidate.
+
+HireLine

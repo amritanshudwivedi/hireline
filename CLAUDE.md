@@ -100,7 +100,7 @@ Rule: core never imports from adapter or Spring. Dependencies point inward.
     never from the AI, with one exception the recruiter approves: feedback in a rejection, which the AI drafts and the
     recruiter edits in the Reject form before it goes (Rejection feedback, below); what is sent is the recruiter's
     text. (Two kinds go to someone else: INTERVIEWER_BOOKING to the interviewer, step 10, and
-    RECRUITER_QUESTION to the recruiter, step 11; each is about the candidate, so it sits on their page, and has no
+    RECRUITER_QUESTION, MANAGER_DECISION, INTERVIEWER_VERDICT and INTERVIEW_SCORED to the recruiter; each is about the candidate, so it sits on their page, and has no
     "delete my data" link. RECRUITER_REPLY carries the recruiter's own words, typed in the app, inside our template.) Locally, Mailpit (Docker Compose) catches every email; nothing reaches a real person
     unless a real mail provider is configured through environment variables. Every email has a
     "delete my data" link. The outbox is the durable queue: when the mail server is down, the run stops
@@ -123,10 +123,17 @@ Rule: core never imports from adapter or Spring. Dependencies point inward.
     change line). The testing redirect adds its notice as a bar. A MAIL_FROM or MAIL_REDIRECT_TO that does
     not parse holds emails for a retry. The candidate page's Emails record shows the HTML in a sandboxed frame
     (/candidates/{id}/emails/{e}/html, that candidate's emails only, CSP sandbox), with the plain text under it.
+    Recruiter alerts (21 Dec, from the user: "why not recruiter receive mails about candidate and interview updates?";
+    app/email RecruiterAlerts): sent at once to hireline.recruiter-email when something waits on them: an interviewer
+    sent their verdict (INTERVIEWER_VERDICT: who, the round, the verdict; not their notes) and an AI interview was
+    scored (INTERVIEW_SCORED: the rule's decision and whether the manipulation check flagged it; no scores or quotes).
+    Each links the candidate's page; queuing one never breaks the action (logged). A failed scoring sends none.
     Stage emails: "next round" on moves into a human round (after 15 min), a rejection without the reason (with the
-    recruiter's feedback when they kept some; after 24 h) only to people who applied or reached round 1; none for OFFER/HIRED. Every move cancels the
+    recruiter's feedback when they kept some; after 24 h) only to people who applied or reached round 1; an offer email on a move into OFFER ("we would like to make
+    you an offer; the recruiter will contact you", no terms; after the next-round delay; from the user, 21 Dec: "no
+    offer mail came through"); none for HIRED. Every move cancels the
     candidate's unsent stage emails (invite included); undoing a reject sends none. The candidate page can cancel any unsent email.
-    "Send now" on a waiting next-round or rejection email not yet tried (SendEmailNow; any profile): it becomes due at once
+    "Send now" on a waiting next-round, offer or rejection email not yet tried (SendEmailNow; any profile): it becomes due at once
     by the database clock and the sender takes it on its next run, with its usual checks; never for a booking reminder
     (meant for a later day) or a retry. When a reject sends no email (the candidate never applied and never reached
     round 1, or has no address: StageEmails.whyNoRejectionEmail), the Reject form says so, and so does their Emails
@@ -179,7 +186,7 @@ Rule: core never imports from adapter or Spring. Dependencies point inward.
 8. `llm_cache`: hash of (prompt, version, model, input) → validated answer, with the input and output tokens of the
    call that paid for it (0 on rows from before AI usage), so a cache hit can count what it saved
 9. `email_message`: candidate_id, kind (THANK_YOU, INTERVIEW_INVITE, NEXT_ROUND, REJECTION, BOOKING_CONFIRMED,
-   BOOKING_REMINDER, INTERVIEWER_BOOKING, RECRUITER_QUESTION, RECRUITER_REPLY, MANAGER_DECISION), for_stage (the stage
+   BOOKING_REMINDER, INTERVIEWER_BOOKING, RECRUITER_QUESTION, RECRUITER_REPLY, MANAGER_DECISION, OFFER, INTERVIEWER_VERDICT, INTERVIEW_SCORED), for_stage (the stage
    a stage email was for; NULL for THANK_YOU), to, subject, body, html (the HTML part; NULL on older
    emails), status, send_after, sent_at
 10. `interviewer`: name, role, skills (text), active, email, department, team, access_token (the private link to
@@ -798,7 +805,11 @@ in the forecast; an offer-negotiation helper suggesting a range from urgency, bu
 interview performance (the recruiter decides; the range never depends on who the candidate is, ProtectedTrait).
 "Ask the manager": the recruiter asks the hiring manager's opinion on a borderline candidate, the manager is emailed,
 and their chat answers "Anything pending on me?"; advice only (rule 3). Tell the manager when a recruiter rejects a
-finalist they shortlisted, and cancel the manager-decision email if the candidate moves before it goes.
+finalist they shortlisted, and cancel the manager-decision email if the candidate moves before it goes. Email the
+manager when a finalist is ready for them (last round, feedback in).
+A daily summary email to the recruiter (21 Dec, from the user; nothing built): new applicants, the gap to the target,
+the agent's waiting proposals, expired booking links and who waits on them; urgent things stay instant (Recruiter
+alerts). Needs a scheduled job sent once a day (a row per day, so a restart does not send it twice).
 Learn must-haves from reject reasons (from the user: "make the reasons from reject feedback set as must haves so that
 most resumes who will be rejected in the future get rejected early"; README "Later"; nothing built). Design: on request,
 the AI groups the reasons recruiters gave for rejecting after screening (as data) and proposes at most one new
