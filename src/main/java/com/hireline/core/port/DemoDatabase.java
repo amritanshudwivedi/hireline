@@ -34,4 +34,10 @@ public interface DemoDatabase {
 
     /** The booking link's creation and from it its expiry (created + validFor) and, where booked, booking (a day later). */
     void backdateBooking(long bookingId, Duration ago, Duration validFor);
+
+    /**
+     * The candidate's emails still waiting in the outbox, as sent this long ago (to their own address): the demo
+     * shows the emails each step would have sent, and none of them is ever handed to the sender.
+     */
+    void markEmailsSent(long candidateId, Duration ago);
 }

@@ -71,11 +71,26 @@ Rule: core never imports from adapter or Spring. Dependencies point inward.
    and the demo still works if the AI provider is down.
 10. **Seed data for the demo.** `--seed-demo` (demo profile only; refused otherwise, nothing changed) empties every
     app table except the Flyway history, the interviewers and the AI provider setting, then loads one SDR goal and 34 made-up candidates
-    (example.com) with backdated stage history, so 4 of the 6 step rates are measured. Same state every run
+    (example.com) with backdated stage history, so 4 of the 6 step rates are measured. Three more goals (21 Dec, from the
+    user: "upload more goals (different kinds/possibilities) so that we can better show scenarios in the demo"; app/demo
+    DemoGoals): Account Executive, nearly done (4 of 5 hired, one at offer, finalists with a Strong and a Weak hire
+    verdict, on track, nothing for the agent); Inside Sales, behind (most screening rejects lack only "SaaS sales
+    experience", so "lower the bar", Biggest drop and the agent point at it; AI interviews invited and not opened yet,
+    flagged by the phrase check, and ended by the time limit with a skill not reached; two expired invites); Customer
+    Success, just started (the intake chat with one question skipped, and a draft profile with its own customer-call
+    interview waiting for approval; no candidates). No in-progress AI interview: InterviewKeeper would end and score it
+    with a real AI call minutes after startup. Same state every run
     (ids, tokens and times relative to now differ: ids keep counting, so background work on old rows cannot land
     on new ones). Written through the app's ports and checked with its
     own rules (ProfileRules, StageRules, quote checks, InterviewDecision); SQL only empties and backdates.
-    No AI calls, no emails: seeded AI results record prompt version and model "seed". The log ends with a demo
+    No AI calls and nothing sent: seeded AI results record prompt version and model "seed". The emails each step would
+    have sent (thank-you, invite, next round for people still in a human round, offer, rejection where the rule sends
+    one, and the recruiter's INTERVIEW_SCORED and INTERVIEWER_VERDICT) are made from our templates and marked SENT at
+    the step's time in the seed's transaction, so the sender never takes one (app/demo DemoEmails; no booking
+    confirmations or reminders). llm_usage gets one PAID row per seeded AI answer (resume reads, scorings, profile
+    drafts, intake turns, the transcript summary, Q&A answers; not the scripted buyer lines) with made-up token
+    estimates priced at the configured deepseek-flash price, so the AI usage page compares goals and cost per hire
+    (app/demo DemoUsage). The log ends with a demo
     guide (which candidate to open for each talking point). Step 8: candidates still in a human round have a
     booking link (two booked an upcoming slot, one link still open, the rest expired). Code: app/demo (SeedDemo, DemoData).
     The demo runs on its own database, hireline_demo (docker/initdb creates it with a new volume), so seeding never

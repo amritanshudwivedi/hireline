@@ -55,12 +55,14 @@ class SeedDemoTest {
         // Ids keep counting (work on the old rows must not land on new ones); everything else is the same.
         assertThat(second.goalId()).isGreaterThan(first.goalId());
         assertThat(snapshot()).isEqualTo(before);
-        assertThat(count("hiring_goal")).isEqualTo(1);
-        assertThat(count("candidate")).isEqualTo(34);
+        assertThat(count("hiring_goal")).isEqualTo(4);
+        assertThat(count("candidate")).isEqualTo(34 + 15 + 24);
         assertThat(jdbc.sql("SELECT email FROM candidate").query(String.class).list()).allMatch(e -> e.endsWith("@example.com"));
-        // Kept: the interviewers. Nothing sent, nothing cached, no AI called.
+        // Kept: the interviewers. Nothing cached, no AI called; the seeded emails are all marked sent, so the
+        // sender never takes one.
         assertThat(count("interviewer")).isEqualTo(7);
-        assertThat(count("email_message")).isZero();
+        assertThat(count("email_message")).isPositive();
+        assertThat(jdbc.sql("SELECT DISTINCT status FROM email_message").query(String.class).list()).containsExactly("SENT");
         assertThat(count("llm_cache")).isZero();
         assertThat(jdbc.sql("SELECT DISTINCT prompt_version FROM resume_fact").query(String.class).list()).containsExactly("seed");
     }
@@ -159,6 +161,87 @@ class SeedDemoTest {
                     SELECT 1 FROM interview i WHERE i.candidate_id = e.candidate_id
                       AND i.scoring_status = 'DONE' AND i.prompt_version = 'seed')
                 """).query(Integer.class).single()).isZero();
+    }
+
+    @Test
+    void theOtherGoalsEachShowTheirOwnScenario() {
+        seedDemo.reset();
+        long ae = goalId(DemoGoals.ACCOUNT_EXECUTIVE);
+        long inside = goalId(DemoGoals.INSIDE_SALES);
+        long cs = goalId(DemoGoals.CUSTOMER_SUCCESS);
+
+        // Account Executive: nearly done and on track, finalists with verdicts in, nothing to relax.
+        Funnel.Forecast aeForecast = pipeline.forecast(ae).orElseThrow().forecast();
+        assertThat(aeForecast.hired()).isEqualTo(4);
+        assertThat(aeForecast.isShort()).isFalse();
+        assertThat(barRelaxation.suggest(ae)).isEmpty();
+        assertThat(jdbc.sql("""
+                SELECT c.name || ' ' || f.verdict FROM round_feedback f JOIN candidate c ON c.id = f.candidate_id
+                WHERE c.goal_id = :goal AND c.stage = 'ROUND_3' ORDER BY c.name
+                """).param("goal", ae).query(String.class).list())
+                .containsExactly("Maya Krishnan STRONG_HIRE", "Sahil Kohli WEAK_HIRE");
+
+        // Inside Sales: behind; most screening rejects lack SaaS alone, so relaxing it is offered (about one hire)
+        // and the Biggest drop card points at screening.
+        assertThat(pipeline.forecast(inside).orElseThrow().forecast().isShort()).isTrue();
+        assertThat(barRelaxation.suggest(inside)).singleElement().satisfies(s -> {
+            assertThat(s.criterion()).isEqualTo("SaaS sales experience");
+            assertThat(s.addedPeople()).isEqualTo(7);
+            assertThat(s.fromRejected()).isEqualTo(6);
+        });
+        DropReport.Card drop = drops.forGoal(inside).orElseThrow();
+        assertThat(drop.from()).isEqualTo(Stage.APPLIED);
+        assertThat(drop.why()).contains("SaaS sales experience");
+        // The AI interview in the states the SDR goal lacks.
+        assertThat(interviewOf("Kunal Bansal")).satisfies(i -> {
+            assertThat(i.manipulationSuspected()).isTrue();
+            assertThat(i.decision()).isEqualTo(com.hireline.core.interview.Decision.BORDERLINE);
+        });
+        assertThat(interviewOf("Ritika Sood")).satisfies(i -> {
+            assertThat(i.endedBy()).isEqualTo(com.hireline.core.interview.EndedBy.TIME_LIMIT);
+            assertThat(i.skillScores()).filteredOn(com.hireline.core.interview.SkillScore::notReached)
+                    .extracting(com.hireline.core.interview.SkillScore::skill).containsExactly("Asking for next steps");
+        });
+        assertThat(interviewOf("Nisha Malik")).satisfies(i -> {
+            assertThat(i.status()).isEqualTo(InterviewStatus.PENDING);
+            assertThat(i.expiresAt()).isAfter(Instant.now());
+        });
+
+        // Customer Success: just started, the intake answered and a draft waiting for approval, no candidates.
+        assertThat(jdbc.sql("SELECT count(*) FROM candidate WHERE goal_id = :g").param("g", cs).query(Integer.class)
+                .single()).isZero();
+        assertThat(jdbc.sql("SELECT approved_at IS NULL FROM role_profile WHERE goal_id = :g").param("g", cs)
+                .query(Boolean.class).single()).isTrue();
+        assertThat(http.getForObject("/goals/" + cs, String.class)).contains("Customer call role-play")
+                .contains("How many clinic accounts");
+        assertThat(http.getForEntity("/dashboard?goal=" + cs, String.class).getStatusCode().is2xxSuccessful()).isTrue();
+
+        // Emails: what each step sent, all marked sent; a rejection only to people who applied or reached round 1.
+        assertThat(kinds("Rhea Sharma")).contains("INTERVIEW_INVITE", "INTERVIEW_SCORED", "OFFER");
+        assertThat(kinds("Fatima Sheikh")).containsExactly("THANK_YOU", "REJECTION");
+        assertThat(kinds("Omkar Patil")).isEmpty();
+        assertThat(kinds("Maya Krishnan")).contains("NEXT_ROUND", "INTERVIEWER_VERDICT");
+
+        // AI usage: every goal has spend (priced at the configured price), so the page compares them.
+        assertThat(jdbc.sql("SELECT count(DISTINCT goal_id) FROM llm_usage WHERE cost_usd > 0").query(Integer.class)
+                .single()).isEqualTo(4);
+        assertThat(http.getForObject("/usage", String.class)).contains("Inside Sales Representative");
+    }
+
+    private long goalId(String role) {
+        return jdbc.sql("SELECT id FROM hiring_goal WHERE role = :r").param("r", role).query(Long.class).single();
+    }
+
+    private Interview interviewOf(String name) {
+        long id = jdbc.sql("SELECT id FROM candidate WHERE name = :n").param("n", name).query(Long.class).single();
+        return interviews.findByCandidate(id).getFirst();
+    }
+
+    private List<String> kinds(String name) {
+        return jdbc.sql("""
+                SELECT e.kind FROM email_message e JOIN candidate c ON c.id = e.candidate_id
+                WHERE c.name = :n ORDER BY e.created_at, e.id
+                """).param("n", name).query(String.class).list();
     }
 
     private int count(String table) {

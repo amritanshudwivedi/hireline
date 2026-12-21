@@ -91,4 +91,18 @@ class JdbcDemoDatabase implements DemoDatabase {
                 """).param("secs", ago.toSeconds()).param("valid", validFor.toSeconds()).param("id", bookingId)
                 .update();
     }
+
+    @Override
+    public void markEmailsSent(long candidateId, Duration ago) {
+        jdbc.sql("""
+                UPDATE email_message SET
+                    status       = 'SENT',
+                    delivered_to = to_address,
+                    attempts     = 1,
+                    created_at   = now() - make_interval(secs => :secs),
+                    send_after   = now() - make_interval(secs => :secs),
+                    sent_at      = now() - make_interval(secs => :secs)
+                WHERE candidate_id = :id AND status = 'QUEUED'
+                """).param("secs", ago.toSeconds()).param("id", candidateId).update();
+    }
 }

@@ -80,9 +80,14 @@ DB_URL=jdbc:postgresql://localhost:5432/hireline_demo SPRING_PROFILES_ACTIVE=dem
   mvn spring-boot:run -Dspring-boot.run.arguments=--seed-demo
 ```
 
-It loads one SDR goal with 34 made-up candidates spread across every stage, with backdated history, so the dashboard
-has measured rates. No AI calls and no emails. The log ends with a demo guide: which candidate to open for each
-talking point. Ids keep counting across re-seeds, so the goal, candidate and manager links change each time (the
+It loads four goals with 73 made-up candidates and backdated history, so each dashboard has measured rates and a
+different story: the SDR goal (34 candidates, short of 20), an Account Executive goal nearly done (on track, finalists
+with Strong and Weak hire verdicts), an Inside Sales goal behind (most rejects lack "SaaS sales experience", so "lower
+the bar", Biggest drop and the agent point at it; AI interviews flagged, timed out and not opened yet), and a Customer
+Success goal just started (intake answered, draft profile waiting for approval). No AI calls and nothing sent: the
+emails each step would have sent are on the candidates' pages as already sent, and the AI usage page shows made-up
+token counts priced at the configured deepseek-flash price. The log ends with a demo guide: which candidate to open
+for each talking point. Ids keep counting across re-seeds, so the goal, candidate and manager links change each time (the
 interviewers' links stay): take them from the new guide. Without the demo profile the command refuses and changes
 nothing. Stop it with Ctrl+C when it has started.
 
@@ -247,7 +252,7 @@ flowchart LR
   chat link to shortlist. There is no
   login, so the audit records the role, not the person.
 - One company, one app instance. The startup catch-up job and the email sender assume a single instance.
-- The 34 seeded candidates stand in for job-portal traffic; there is no real job-portal integration.
+- The 73 seeded candidates stand in for job-portal traffic; there is no real job-portal integration.
 - The hiring company, Medibook Labs, is made up; its documents are samples. In a real product, interviewers, teams
   and the company profile would come from the HR system rather than being typed in.
 - Interviewer free times are made up (`SeededSlotSource`), the same on every run; there is no real calendar.
