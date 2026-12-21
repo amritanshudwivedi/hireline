@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>HireLine · Settings</title>
+    <link rel="stylesheet" href="/app.css">
+</head>
+<body class="app">
+<nav th:replace="~{fragments/layout :: sidebar('settings')}"></nav>
+<main>
+<h1>Settings</h1>
+<p class="next" data-testid="next" th:text="${twoProviders}
+        ? 'Next: pick which AI answers first. The change applies from the next AI call, with no restart.'
+        : 'Next: nothing to choose yet. Only one AI provider is set up; add a second in .env to switch between them.'">
+    Next: pick which AI answers first.</p>
+
+<p class="ok" th:if="${saved}" data-testid="settings-saved">✓ Saved. The next AI call uses it.</p>
+<ul class="problems" th:unless="${problems.isEmpty()}">
+    <li th:each="p : ${problems}" th:text="${p}">problem</li>
+</ul>
+
+<section data-testid="ai-providers">
+    <h2>AI provider</h2>
+    <p class="muted">The main AI answers every call. When it fails (an error, a timeout, or an answer our checks refuse
+        twice), the same call goes to the fallback. Keys stay in <code>.env</code>; this page only chooses the order.
+        Every answer records which model gave it, and AI usage shows the cost of each.</p>
+    <form method="post" action="/settings/ai">
+        <label>Main AI
+            <select name="main" data-testid="main-ai">
+                <option th:each="o : ${options}" th:value="${o.slot()}" th:text="${o.label()}"
+                        th:selected="${o.slot() == current.main()}" th:disabled="${!o.configured()}">deepseek-flash</option>
+            </select></label>
+        <label>Fallback AI
+            <select name="fallback" data-testid="fallback-ai">
+                <option value="NONE" th:selected="${current.fallback() == null}">None</option>
+                <option th:each="o : ${options}" th:value="${o.slot()}" th:text="${o.label()}"
+                        th:selected="${o.slot() == current.fallback()}" th:disabled="${!o.configured()}">gpt</option>
+            </select></label>
+        <p class="muted" th:unless="${twoProviders}">To add a second provider, set LLM_FALLBACK_PROVIDER,
+            LLM_FALLBACK_API_KEY and LLM_FALLBACK_MODEL in <code>.env</code> and restart. A second provider is used only
+            behind a real one, never behind the fake AI.</p>
+        <p><button class="primary" data-testid="save-ai" th:disabled="${!twoProviders}">Save</button></p>
+    </form>
+</section>
+</main>
+</body>
+</html>
