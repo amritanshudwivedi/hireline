@@ -37,7 +37,8 @@ import com.hireline.core.scheduling.Slot;
  *       they are in our process (they applied, or reached round 1). A recruiter-uploaded CV that never heard
  *       from us gets nothing. It carries the recruiter's feedback when they wrote or kept some (the AI drafts it,
  *       DraftRejectionFeedback; the recruiter's reason and notes never go).</li>
- *   <li>OFFER and HIRED: none; the recruiter handles those personally.</li>
+ *   <li>Into OFFER: "we would like to make you an offer; the recruiter will contact you", after the next-round delay,
+ *       with no terms (salary and dates stay with the recruiter, who calls them). HIRED: none.</li>
  *   <li>Undoing a reject: none. It only cancels the unsent rejection; the candidate already had their
  *       "next round" email. If the rejection went out, the recruiter contacts them personally.</li>
  * </ul>
@@ -47,7 +48,7 @@ public class StageEmails {
 
     /** Every move cancels these when unsent, the invite included (a re-sent invite must not reach someone rejected). */
     static final List<EmailKind> STAGE_KINDS = List.of(EmailKind.INTERVIEW_INVITE, EmailKind.NEXT_ROUND, EmailKind.REJECTION,
-            EmailKind.BOOKING_CONFIRMED, EmailKind.BOOKING_REMINDER, EmailKind.INTERVIEWER_BOOKING);
+            EmailKind.BOOKING_CONFIRMED, EmailKind.BOOKING_REMINDER, EmailKind.INTERVIEWER_BOOKING, EmailKind.OFFER);
     private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.ENGLISH);
 
     private final QueueEmail queueEmail;
@@ -102,6 +103,11 @@ public class StageEmails {
                     "bookingExpires", DAY.format(bookingLink.expiresAt().atZone(scheduling.zone())),
                     "deleteLink", deleteLink), nextRoundDelay);
             queueReminders(candidate, to, round, interviewer, bookingLink, role, deleteLink);
+        } else if (to == Stage.OFFER) {
+            queueEmail.queue(candidate.id(), candidate.email(), EmailKind.OFFER, to, Map.of(
+                    "name", candidate.name(),
+                    "role", role,
+                    "deleteLink", deleteLink), nextRoundDelay);
         } else if (to == Stage.REJECTED && knowsTheyAreInOurProcess(candidate)) {
             queueEmail.queue(candidate.id(), candidate.email(), EmailKind.REJECTION, to, Map.of(
                     "name", candidate.name(),

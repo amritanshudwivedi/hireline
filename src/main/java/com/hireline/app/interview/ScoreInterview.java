@@ -14,6 +14,7 @@ import org.springframework.stereotype.Service;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.hireline.app.email.RecruiterAlerts;
 import com.hireline.app.llm.LlmCallFailedException;
 import com.hireline.app.llm.StructuredLlmCall;
 import com.hireline.core.interview.CandidateInput;
@@ -48,9 +49,11 @@ public class ScoreInterview {
     private final PromptLibrary prompts;
     private final StructuredLlmCall llm;
     private final ObjectMapper json;
+    private final RecruiterAlerts alerts;
 
     public ScoreInterview(InterviewRepository interviews, InterviewSpecs specs, PromptLibrary prompts,
-                          StructuredLlmCall llm, ObjectMapper json) {
+                          StructuredLlmCall llm, ObjectMapper json, RecruiterAlerts alerts) {
+        this.alerts = alerts;
         this.interviews = interviews;
         this.specs = specs;
         this.prompts = prompts;
@@ -90,6 +93,7 @@ public class ScoreInterview {
             InterviewDecision.Result decision = InterviewDecision.decide(scores, note != null);
             interviews.saveScoring(interviewId, scores, scored.summary(), decision.decision(), decision.reasons(),
                     note != null, note, result.promptVersion(), result.model());
+            alerts.interviewScored(interview.candidateId(), decision.decision(), note != null);
         } catch (LlmCallFailedException e) {
             failed(interviewId, e.getMessage());
         } catch (RuntimeException e) {

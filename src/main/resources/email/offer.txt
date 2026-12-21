@@ -1,0 +1,14 @@
+Subject: An offer for the {{role}} role
+
+Hi {{name}},
+
+Good news: we would like to make you an offer for the {{role}} role.
+
+The recruiter will contact you in the next few days to go through the details with you and answer your questions.
+
+Best regards,
+The hiring team
+
+--
+Questions about the job or the team? Ask here: {{askLink}}
+Changed your mind? Withdraw and delete your data: {{deleteLink}}

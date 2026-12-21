@@ -18,7 +18,7 @@ import com.hireline.core.port.EmailOutbox;
 @Service
 public class SendEmailNow {
 
-    static final Set<EmailKind> KINDS = Set.of(EmailKind.NEXT_ROUND, EmailKind.REJECTION);
+    static final Set<EmailKind> KINDS = Set.of(EmailKind.NEXT_ROUND, EmailKind.REJECTION, EmailKind.OFFER);
 
     private final EmailOutbox outbox;
 

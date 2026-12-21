@@ -93,6 +93,15 @@ class InterviewFlowTest {
         assertThat(scored.model()).isEqualTo("fake");
         // The invite moved them into round 1; the AI's result moves no one (a recruiter does).
         assertThat(candidates.find(candidateId).orElseThrow().stage()).isEqualTo(Stage.ROUND_1);
+        // The recruiter is told at once, with the rule's decision and a link; scores and quotes stay on the page.
+        var scoredEmail = outbox.findByCandidate(candidateId).stream().filter(e -> e.kind() == EmailKind.INTERVIEW_SCORED)
+                .toList();
+        assertThat(scoredEmail).singleElement().satisfies(e -> {
+            assertThat(e.toAddress()).isEqualTo("recruiter@example.com");
+            assertThat(e.body()).contains("Decision by the rules: Advance").contains("Manipulation check: Nothing found")
+                    .contains("/candidates/" + candidateId).doesNotContain("Asks before pitching").doesNotContain("/privacy/");
+            assertThat(e.html()).contains(">Open their page</a>");
+        });
 
         assertThat(http.getForObject("/interview/" + interview.token(), String.class)).contains("the conversation is over")
                 .doesNotContain("ADVANCE");

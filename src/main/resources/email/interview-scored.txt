@@ -1,0 +1,13 @@
+Subject: AI interview scored: {{candidateName}} ({{role}})
+
+{{candidateName}}'s AI interview for {{role}} has been scored.
+
+Decision by the rules: {{decision}}
+Manipulation check: {{flag}}
+
+The skill scores, the quotes behind them and the summary are on their page. The next move is yours:
+{{candidatePage}}
+
+This email is internal: do not forward it to the candidate.
+
+HireLine
