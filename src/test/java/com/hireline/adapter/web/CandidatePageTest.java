@@ -12,7 +12,6 @@ import com.hireline.app.scheduling.BookingLinks;
 import com.hireline.core.candidate.Actor;
 import com.hireline.core.candidate.Stage;
 import com.hireline.core.candidate.StageEvent;
-import com.hireline.core.interviewer.Interviewer;
 import com.hireline.core.profile.Round;
 import com.hireline.core.profile.RoundOwner;
 import com.hireline.core.profile.RoundPlan;

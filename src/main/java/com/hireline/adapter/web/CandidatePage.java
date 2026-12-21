@@ -3,7 +3,6 @@ package com.hireline.adapter.web;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 
 import com.hireline.app.candidate.MoveStage;
 import com.hireline.app.scheduling.BookingLinks;
