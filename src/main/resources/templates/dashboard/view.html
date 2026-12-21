@@ -82,7 +82,11 @@
         <h2>Biggest drop</h2>
         <p th:if="${drop == null}" class="muted">Not enough decisions yet to say where people drop: a step needs at least
             3 people moved on or rejected.</p>
-        <th:block th:if="${drop != null}">
+        <p th:if="${drop != null and drop.healthy()}" data-testid="drop-none"><b>No big drop:</b> every step with enough
+            decisions moves at least 80% of people on. The lowest is <span th:text="${drop.where()}">Applied → Screened</span>,
+            <span th:text="|${#numbers.formatDecimal(drop.rate() * 100, 1, 0)}%|">86%</span>
+            <span class="muted" th:text="|(${drop.decisions()} decisions).|">(14 decisions).</span></p>
+        <th:block th:if="${drop != null and !drop.healthy()}">
             <p><b data-testid="drop-where" th:text="${drop.where()}">Screened → Round 1</b>:
                 only <b th:text="|${#numbers.formatDecimal(drop.rate() * 100, 1, 0)}%|">76%</b> move on
                 <span class="muted" th:text="|(${drop.decisions()} decisions${drop.measured() ? '' : ', too few for the forecast to use yet'})|">(17 decisions)</span></p>
