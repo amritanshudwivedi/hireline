@@ -11,7 +11,6 @@ import com.hireline.core.candidate.Stage;
 import com.hireline.core.scheduling.Booking;
 import com.hireline.core.scheduling.BookingChange;
 import com.hireline.core.scheduling.Slot;
-import com.hireline.core.scheduling.SlotTakenException;
 
 /** Booking links and booked slots. Expiry and "still ahead" use the database clock. */
 public interface BookingRepository {
@@ -40,7 +39,7 @@ public interface BookingRepository {
      * OPEN and not expired → BOOKED with this slot. False if the link was not open any more (used, closed by a
      * move, or expired).
      *
-     * @throws SlotTakenException if the interviewer is already booked at that time
+     * @throws com.hireline.core.scheduling.SlotTakenException if the interviewer is already booked at that time
      */
     boolean book(long bookingId, Slot slot);
 
@@ -48,7 +47,7 @@ public interface BookingRepository {
      * Moves a booked time and records the change. Call in a transaction.
      *
      * @return false when the booking is no longer booked at {@code from} (changed or closed meanwhile)
-     * @throws SlotTakenException someone else holds {@code to} with this interviewer
+     * @throws com.hireline.core.scheduling.SlotTakenException someone else holds {@code to} with this interviewer
      */
     boolean reschedule(long bookingId, Slot from, Slot to);
 
