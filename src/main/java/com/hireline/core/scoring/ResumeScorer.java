@@ -7,7 +7,6 @@ import java.util.Map;
 
 import com.hireline.core.profile.Criterion;
 import com.hireline.core.profile.Importance;
-import com.hireline.core.resume.Match;
 import com.hireline.core.resume.ResumeFact;
 
 /**
